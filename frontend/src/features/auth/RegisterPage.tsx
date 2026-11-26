@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -23,6 +23,8 @@ type RegisterFormData = z.infer<typeof registerSchema>;
 
 export const RegisterPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const returnTo = (location.state as { from?: string } | null)?.from || "/app";
   const setUser = useAuthStore((s) => s.setUser);
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -59,7 +61,7 @@ export const RegisterPage: React.FC = () => {
 
       setAccessToken(resData.access_token);
       setUser(resData.user);
-      navigate("/app");
+      navigate(returnTo, { replace: true });
     } catch {
       setServerError("Unable to connect to server. Please try again.");
     }
@@ -71,15 +73,15 @@ export const RegisterPage: React.FC = () => {
         <div className="text-center mb-8">
           <Link to="/" className="inline-flex flex-col items-center gap-2 mb-4 group">
             <img
-              src="/logo-icon.png"
+              src="/logo-mark.png"
               alt="RepoGPT Logo"
               className="h-20 object-contain drop-shadow-md transition-transform hover:scale-105"
             />
             <span className="font-extrabold text-2xl tracking-tight text-zinc-950">
-              Repo<span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-600 to-teal-500">GPT</span>
+              Repo<span className="text-emerald-700">GPT</span>
             </span>
           </Link>
-          <h2 className="text-2xl font-bold tracking-tight text-zinc-950 text-balance">Create your account</h2>
+          <h1 className="text-2xl font-bold tracking-tight text-zinc-950 text-balance">Create your account</h1>
           <p className="text-sm text-zinc-600 mt-1 text-pretty">
             Get started with AI-driven repository intelligence
           </p>
@@ -87,7 +89,7 @@ export const RegisterPage: React.FC = () => {
 
         <div className="bg-white border border-zinc-200 rounded-2xl p-7 shadow-xl shadow-zinc-200/50">
           {serverError && (
-            <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 flex items-center gap-2 text-sm text-red-700">
+            <div role="alert" className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 flex items-center gap-2 text-sm text-red-700">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{serverError}</span>
             </div>
@@ -95,65 +97,71 @@ export const RegisterPage: React.FC = () => {
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div>
-              <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+              <label htmlFor="register-full-name" className="block text-xs font-medium text-zinc-700 mb-1.5">
                 Full Name
               </label>
-              <input
+              <input id="register-full-name"
                 type="text"
                 {...register("name")}
+                aria-invalid={errors.name ? true : undefined}
+                aria-describedby={errors.name ? "register-name-error" : undefined}
                 placeholder="Ada Lovelace"
-                className="w-full bg-zinc-50 border border-zinc-200 focus:bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 rounded-lg px-3 py-2 text-sm text-zinc-900 placeholder-zinc-400 outline-none transition-all"
+                className="w-full bg-zinc-50 border border-zinc-200 focus:bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 rounded-lg px-3 py-2 text-sm text-zinc-900 placeholder-zinc-500 outline-none transition-all"
               />
               {errors.name && (
-                <p className="mt-1 text-xs text-red-600">{errors.name.message}</p>
+                <p id="register-name-error" className="mt-1 text-xs text-red-700">{errors.name.message}</p>
               )}
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+              <label htmlFor="register-email-address" className="block text-xs font-medium text-zinc-700 mb-1.5">
                 Email address
               </label>
-              <input
+              <input id="register-email-address"
                 type="email"
                 {...register("email")}
+                aria-invalid={errors.email ? true : undefined}
+                aria-describedby={errors.email ? "register-email-error" : undefined}
                 placeholder="name@example.com"
-                className="w-full bg-zinc-50 border border-zinc-200 focus:bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 rounded-lg px-3 py-2 text-sm text-zinc-900 placeholder-zinc-400 outline-none transition-all"
+                className="w-full bg-zinc-50 border border-zinc-200 focus:bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 rounded-lg px-3 py-2 text-sm text-zinc-900 placeholder-zinc-500 outline-none transition-all"
               />
               {errors.email && (
-                <p className="mt-1 text-xs text-red-600">{errors.email.message}</p>
+                <p id="register-email-error" className="mt-1 text-xs text-red-700">{errors.email.message}</p>
               )}
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+              <label htmlFor="register-password" className="block text-xs font-medium text-zinc-700 mb-1.5">
                 Password
               </label>
-              <input
+              <input id="register-password"
                 type="password"
                 {...register("password")}
+                aria-invalid={errors.password ? true : undefined}
+                aria-describedby={errors.password ? "register-password-error" : undefined}
                 placeholder="At least 10 characters"
-                className="w-full bg-zinc-50 border border-zinc-200 focus:bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 rounded-lg px-3 py-2 text-sm text-zinc-900 placeholder-zinc-400 outline-none transition-all"
+                className="w-full bg-zinc-50 border border-zinc-200 focus:bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 rounded-lg px-3 py-2 text-sm text-zinc-900 placeholder-zinc-500 outline-none transition-all"
               />
               {errors.password && (
-                <p className="mt-1 text-xs text-red-600">{errors.password.message}</p>
+                <p id="register-password-error" className="mt-1 text-xs text-red-700">{errors.password.message}</p>
               )}
 
               {/* Password strength indicator */}
               <div className="mt-2 flex items-center gap-1.5">
                 <div
                   className={`h-1 flex-1 rounded-full transition-all ${
-                    passwordVal.length >= 10 ? "bg-emerald-500" : "bg-zinc-200"
+                    passwordVal.length >= 10 ? "bg-emerald-700" : "bg-zinc-200"
                   }`}
                 />
                 <div
                   className={`h-1 flex-1 rounded-full transition-all ${
-                    passwordVal.length >= 14 ? "bg-emerald-500" : "bg-zinc-200"
+                    passwordVal.length >= 14 ? "bg-emerald-700" : "bg-zinc-200"
                   }`}
                 />
                 <div
                   className={`h-1 flex-1 rounded-full transition-all ${
                     /[A-Z]/.test(passwordVal) && /[0-9]/.test(passwordVal) && passwordVal.length >= 10
-                      ? "bg-emerald-500"
+                      ? "bg-emerald-700"
                       : "bg-zinc-200"
                   }`}
                 />
@@ -161,17 +169,19 @@ export const RegisterPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+              <label htmlFor="register-confirm-password" className="block text-xs font-medium text-zinc-700 mb-1.5">
                 Confirm Password
               </label>
-              <input
+              <input id="register-confirm-password"
                 type="password"
                 {...register("confirmPassword")}
+                aria-invalid={errors.confirmPassword ? true : undefined}
+                aria-describedby={errors.confirmPassword ? "register-confirmPassword-error" : undefined}
                 placeholder="Re-enter password"
-                className="w-full bg-zinc-50 border border-zinc-200 focus:bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 rounded-lg px-3 py-2 text-sm text-zinc-900 placeholder-zinc-400 outline-none transition-all"
+                className="w-full bg-zinc-50 border border-zinc-200 focus:bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 rounded-lg px-3 py-2 text-sm text-zinc-900 placeholder-zinc-500 outline-none transition-all"
               />
               {errors.confirmPassword && (
-                <p className="mt-1 text-xs text-red-600">
+                <p id="register-confirmPassword-error" className="mt-1 text-xs text-red-700">
                   {errors.confirmPassword.message}
                 </p>
               )}
@@ -180,7 +190,7 @@ export const RegisterPage: React.FC = () => {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full mt-2 bg-emerald-600 hover:bg-emerald-700 text-white font-medium py-2.5 rounded-lg text-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50 shadow-md shadow-emerald-600/20 cursor-pointer"
+              className="w-full mt-2 bg-emerald-700 hover:bg-emerald-800 text-white font-medium py-2.5 rounded-lg text-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50 shadow-md shadow-emerald-600/20 cursor-pointer"
             >
               {isSubmitting ? (
                 <>

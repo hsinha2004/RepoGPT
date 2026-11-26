@@ -13,7 +13,7 @@ import { RunsTab } from "./RunsTab";
 import { RunDetailView } from "./RunDetailView";
 import { LiveMetricsTab } from "./LiveMetricsTab";
 import { CodeReviewTab } from "./CodeReviewTab";
-import { getAccessToken } from "../../api/client";
+import { getAccessToken, authFetch } from "../../api/client";
 
 export const EvaluationPage: React.FC = () => {
   const { runId } = useParams<{ runId?: string }>();
@@ -38,8 +38,8 @@ export const EvaluationPage: React.FC = () => {
       };
 
       const [benchmarksRes, runsRes] = await Promise.all([
-        fetch("/api/v1/eval/benchmarks", { headers }),
-        fetch("/api/v1/eval/runs", { headers }),
+        authFetch("/api/v1/eval/benchmarks", { headers }),
+        authFetch("/api/v1/eval/runs", { headers }),
       ]);
 
       if (benchmarksRes.ok) {
@@ -74,7 +74,7 @@ export const EvaluationPage: React.FC = () => {
   const handleRerun = async (benchmarkId: string, strategies: string[]) => {
     try {
       const token = getAccessToken();
-      const res = await fetch("/api/v1/eval/runs", {
+      const res = await authFetch("/api/v1/eval/runs", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -116,7 +116,7 @@ export const EvaluationPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-zinc-900 text-balance flex items-center gap-2.5">
-            <BarChart3 className="size-6 text-emerald-600" />
+            <BarChart3 className="size-6 text-emerald-700" />
             Evaluation Dashboard
           </h1>
           <p className="text-sm text-zinc-500 mt-1 text-pretty">
@@ -140,7 +140,7 @@ export const EvaluationPage: React.FC = () => {
           onClick={() => setActiveTab("runs")}
           className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px cursor-pointer ${
             activeTab === "runs"
-              ? "border-emerald-600 text-emerald-600"
+              ? "border-emerald-600 text-emerald-700"
               : "border-transparent text-zinc-500 hover:text-zinc-900"
           }`}
         >
@@ -157,7 +157,7 @@ export const EvaluationPage: React.FC = () => {
           onClick={() => setActiveTab("benchmarks")}
           className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px cursor-pointer ${
             activeTab === "benchmarks"
-              ? "border-emerald-600 text-emerald-600"
+              ? "border-emerald-600 text-emerald-700"
               : "border-transparent text-zinc-500 hover:text-zinc-900"
           }`}
         >
@@ -174,7 +174,7 @@ export const EvaluationPage: React.FC = () => {
           onClick={() => setActiveTab("live")}
           className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px cursor-pointer ${
             activeTab === "live"
-              ? "border-emerald-600 text-emerald-600"
+              ? "border-emerald-600 text-emerald-700"
               : "border-transparent text-zinc-500 hover:text-zinc-900"
           }`}
         >
@@ -186,13 +186,13 @@ export const EvaluationPage: React.FC = () => {
           onClick={() => setActiveTab("review")}
           className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px cursor-pointer ${
             activeTab === "review"
-              ? "border-emerald-600 text-emerald-600"
+              ? "border-emerald-600 text-emerald-700"
               : "border-transparent text-zinc-500 hover:text-zinc-900"
           }`}
         >
           <GitPullRequest className="size-4" />
           Code Review
-          <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
+          <span className="text-[11px] uppercase font-mono px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
             Phase 2
           </span>
         </button>

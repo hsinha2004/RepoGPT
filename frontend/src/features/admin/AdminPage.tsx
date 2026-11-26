@@ -14,7 +14,8 @@ import {
   FolderGit2,
   Cpu,
 } from "lucide-react";
-import { getAccessToken } from "../../api/client";
+import { getAccessToken, authFetch } from "../../api/client";
+import { DialogOverlay } from "../../components/ui/DialogOverlay";
 
 interface AdminUser {
   id: string;
@@ -91,16 +92,16 @@ export const AdminPage: React.FC = () => {
 
     try {
       if (activeTab === "users") {
-        const res = await fetch("/api/v1/admin/users", { headers });
+        const res = await authFetch("/api/v1/admin/users", { headers });
         if (res.ok) setUsers(await res.json());
       } else if (activeTab === "jobs") {
-        const res = await fetch("/api/v1/admin/jobs", { headers });
+        const res = await authFetch("/api/v1/admin/jobs", { headers });
         if (res.ok) setJobs(await res.json());
       } else if (activeTab === "stats") {
-        const res = await fetch("/api/v1/admin/stats", { headers });
+        const res = await authFetch("/api/v1/admin/stats", { headers });
         if (res.ok) setStats(await res.json());
       } else if (activeTab === "audit") {
-        const res = await fetch("/api/v1/admin/audit-logs", { headers });
+        const res = await authFetch("/api/v1/admin/audit-logs", { headers });
         if (res.ok) setAuditLogs(await res.json());
       }
     } catch {
@@ -113,7 +114,7 @@ export const AdminPage: React.FC = () => {
   const handleToggleUserActive = async (user: AdminUser) => {
     try {
       const token = getAccessToken();
-      const res = await fetch(`/api/v1/admin/users/${user.id}`, {
+      const res = await authFetch(`/api/v1/admin/users/${user.id}`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -135,7 +136,7 @@ export const AdminPage: React.FC = () => {
     const nextRole = user.role === "admin" ? "user" : "admin";
     try {
       const token = getAccessToken();
-      const res = await fetch(`/api/v1/admin/users/${user.id}`, {
+      const res = await authFetch(`/api/v1/admin/users/${user.id}`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -159,7 +160,7 @@ export const AdminPage: React.FC = () => {
     setIsResetting(true);
     try {
       const token = getAccessToken();
-      const res = await fetch(`/api/v1/admin/users/${resetPasswordUserId}/reset-password`, {
+      const res = await authFetch(`/api/v1/admin/users/${resetPasswordUserId}/reset-password`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -184,7 +185,7 @@ export const AdminPage: React.FC = () => {
   const handleRetryJob = async (jobId: string) => {
     try {
       const token = getAccessToken();
-      const res = await fetch(`/api/v1/admin/jobs/${jobId}/retry`, {
+      const res = await authFetch(`/api/v1/admin/jobs/${jobId}/retry`, {
         method: "POST",
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -220,7 +221,7 @@ export const AdminPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-zinc-200">
         <div>
           <div className="flex items-center gap-2.5">
-            <div className="size-8 rounded-lg bg-rose-50 text-rose-600 border border-rose-200 flex items-center justify-center font-bold">
+            <div className="size-8 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 flex items-center justify-center font-bold">
               <ShieldAlert className="size-5" />
             </div>
             <h1 className="text-xl font-bold text-zinc-900 text-balance">Administration Panel</h1>
@@ -302,13 +303,13 @@ export const AdminPage: React.FC = () => {
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <div className="relative w-72">
-              <Search className="size-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-              <input
+              <Search className="size-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
+              <input aria-label="Search by name or email"
                 type="text"
                 placeholder="Search by name or email..."
                 value={userSearch}
                 onChange={(e) => setUserSearch(e.target.value)}
-                className="w-full bg-white border border-zinc-200 rounded-lg pl-8 pr-3 py-1.5 text-xs text-zinc-800 placeholder:text-zinc-400 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 shadow-xs"
+                className="w-full bg-white border border-zinc-200 rounded-lg pl-8 pr-3 py-1.5 text-xs text-zinc-800 placeholder:text-zinc-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 shadow-xs"
               />
             </div>
             <span className="text-xs text-zinc-500 tabular-nums">{filteredUsers.length} registered accounts</span>
@@ -336,7 +337,7 @@ export const AdminPage: React.FC = () => {
                       <button
                         onClick={() => handleToggleUserRole(u)}
                         title="Click to toggle role"
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-mono uppercase font-semibold border cursor-pointer ${
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-mono uppercase font-semibold border cursor-pointer ${
                           u.role === "admin"
                             ? "bg-rose-50 text-rose-700 border-rose-200"
                             : "bg-emerald-50 text-emerald-700 border-emerald-200"
@@ -349,7 +350,7 @@ export const AdminPage: React.FC = () => {
                       <button
                         onClick={() => handleToggleUserActive(u)}
                         title="Click to toggle status"
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border cursor-pointer ${
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border cursor-pointer ${
                           u.is_active
                             ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                             : "bg-zinc-100 text-zinc-500 border-zinc-200"
@@ -369,7 +370,7 @@ export const AdminPage: React.FC = () => {
                         }}
                         className="p-1 rounded bg-white hover:bg-zinc-50 text-zinc-700 hover:text-zinc-900 border border-zinc-200 text-xs inline-flex items-center gap-1 px-2 py-1 shadow-xs cursor-pointer transition-colors"
                       >
-                        <KeyRound className="size-3.5 text-amber-500" />
+                        <KeyRound className="size-3.5 text-amber-700" />
                         Reset Pass
                       </button>
                     </td>
@@ -385,7 +386,7 @@ export const AdminPage: React.FC = () => {
       {activeTab === "jobs" && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <select
+            <select aria-label="Filter jobs by status"
               value={jobStatusFilter}
               onChange={(e) => setJobStatusFilter(e.target.value)}
               className="bg-white border border-zinc-200 rounded-lg px-2.5 py-1.5 text-xs text-zinc-800 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 shadow-xs"
@@ -416,7 +417,7 @@ export const AdminPage: React.FC = () => {
                     <td className="py-2.5 px-4 font-mono font-medium text-zinc-900">{j.type}</td>
                     <td className="py-2.5 px-4">
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-mono uppercase border ${
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-mono uppercase border ${
                           j.status === "completed"
                             ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                             : j.status === "running"
@@ -439,7 +440,7 @@ export const AdminPage: React.FC = () => {
                           onClick={() => handleRetryJob(j.id)}
                           className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white hover:bg-zinc-50 text-zinc-700 hover:text-zinc-900 border border-zinc-200 text-xs shadow-xs cursor-pointer transition-colors"
                         >
-                          <RotateCcw className="size-3.5 text-emerald-600" />
+                          <RotateCcw className="size-3.5 text-emerald-700" />
                           Retry
                         </button>
                       )}
@@ -458,28 +459,28 @@ export const AdminPage: React.FC = () => {
           <div className="bg-white border border-zinc-200 rounded-xl p-5 space-y-2 shadow-xs">
             <div className="text-xs text-zinc-500 flex items-center justify-between">
               <span>Total Accounts</span>
-              <Users className="size-4 text-emerald-600" />
+              <Users className="size-4 text-emerald-700" />
             </div>
             <div className="text-3xl font-bold text-zinc-900 tabular-nums">{stats.total_users}</div>
-            <p className="text-[11px] text-zinc-400">Registered users in database</p>
+            <p className="text-[11px] text-zinc-500">Registered users in database</p>
           </div>
 
           <div className="bg-white border border-zinc-200 rounded-xl p-5 space-y-2 shadow-xs">
             <div className="text-xs text-zinc-500 flex items-center justify-between">
               <span>Repositories</span>
-              <FolderGit2 className="size-4 text-emerald-600" />
+              <FolderGit2 className="size-4 text-emerald-700" />
             </div>
             <div className="text-3xl font-bold text-zinc-900 tabular-nums">{stats.total_repositories}</div>
-            <p className="text-[11px] text-zinc-400">Indexed codebases</p>
+            <p className="text-[11px] text-zinc-500">Indexed codebases</p>
           </div>
 
           <div className="bg-white border border-zinc-200 rounded-xl p-5 space-y-2 shadow-xs">
             <div className="text-xs text-zinc-500 flex items-center justify-between">
               <span>Background Tasks</span>
-              <Cpu className="size-4 text-amber-600" />
+              <Cpu className="size-4 text-amber-700" />
             </div>
             <div className="text-3xl font-bold text-zinc-900 tabular-nums">{stats.total_jobs}</div>
-            <p className="text-[11px] text-zinc-400">Ingestion and sync jobs</p>
+            <p className="text-[11px] text-zinc-500">Ingestion and sync jobs</p>
           </div>
         </div>
       )}
@@ -488,7 +489,7 @@ export const AdminPage: React.FC = () => {
       {activeTab === "audit" && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <select
+            <select aria-label="Filter audit logs by action"
               value={auditActionFilter}
               onChange={(e) => setAuditActionFilter(e.target.value)}
               className="bg-white border border-zinc-200 rounded-lg px-2.5 py-1.5 text-xs text-zinc-800 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 shadow-xs"
@@ -534,7 +535,7 @@ export const AdminPage: React.FC = () => {
 
       {/* Reset Password Modal */}
       {resetPasswordUserId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+        <DialogOverlay label="Reset account password" onClose={() => setResetPasswordUserId(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
           <div className="bg-white border border-zinc-200 rounded-xl max-w-sm w-full p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-zinc-200">
               <h3 className="text-sm font-semibold text-zinc-900">Reset Account Password</h3>
@@ -542,24 +543,24 @@ export const AdminPage: React.FC = () => {
                 type="button"
                 onClick={() => setResetPasswordUserId(null)}
                 aria-label="Close dialog"
-                className="text-zinc-400 hover:text-zinc-600 cursor-pointer"
+                className="text-zinc-500 hover:text-zinc-600 cursor-pointer"
               >
                 <X className="size-4" />
               </button>
             </div>
             <form onSubmit={handleResetPassword} className="space-y-3">
               <div>
-                <label className="block text-xs font-medium text-zinc-700 mb-1">
-                  New Password (min 8 chars)
+                <label htmlFor="admin-new-password" className="block text-xs font-medium text-zinc-700 mb-1">
+                  New Password (min 10 chars)
                 </label>
-                <input
+                <input id="admin-new-password"
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  minLength={8}
+                  minLength={10}
                   required
                   placeholder="Enter temporary password..."
-                  className="w-full bg-white border border-zinc-200 rounded-lg px-3 py-1.5 text-xs text-zinc-800 placeholder:text-zinc-400 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 shadow-xs"
+                  className="w-full bg-white border border-zinc-200 rounded-lg px-3 py-1.5 text-xs text-zinc-800 placeholder:text-zinc-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 shadow-xs"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">
@@ -572,15 +573,15 @@ export const AdminPage: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={isResetting || newPassword.length < 8}
-                  className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-lg text-xs font-medium transition-colors cursor-pointer shadow-xs"
+                  disabled={isResetting || newPassword.length < 10}
+                  className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white rounded-lg text-xs font-medium transition-colors cursor-pointer shadow-xs"
                 >
                   {isResetting ? "Resetting..." : "Save Password"}
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </DialogOverlay>
       )}
     </div>
   );

@@ -30,15 +30,15 @@ interface SymbolOutlineProps {
 function getSymbolIcon(kind: string) {
   const k = kind.toLowerCase();
   if (k === "class" || k === "interface" || k === "struct") {
-    return <Boxes className="size-3.5 text-teal-600 shrink-0" />;
+    return <Boxes className="size-3.5 text-teal-700 shrink-0" />;
   }
   if (k === "function" || k === "method") {
-    return <FunctionSquare className="size-3.5 text-emerald-600 shrink-0" />;
+    return <FunctionSquare className="size-3.5 text-emerald-700 shrink-0" />;
   }
   if (k === "component") {
-    return <Sparkles className="size-3.5 text-emerald-600 shrink-0" />;
+    return <Sparkles className="size-3.5 text-emerald-700 shrink-0" />;
   }
-  return <Code2 className="size-3.5 text-zinc-400 shrink-0" />;
+  return <Code2 className="size-3.5 text-zinc-500 shrink-0" />;
 }
 
 export const SymbolOutline: React.FC<SymbolOutlineProps> = ({
@@ -59,14 +59,14 @@ export const SymbolOutline: React.FC<SymbolOutlineProps> = ({
       <div className="p-2.5 border-b border-zinc-200 space-y-2">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-800">
-            <Layers className="size-3.5 text-emerald-600" />
+            <Layers className="size-3.5 text-emerald-700" />
             <span>Outline ({symbols.length})</span>
           </div>
         </div>
 
         <div className="relative">
-          <Search className="size-3.5 absolute left-2.5 top-2.5 text-zinc-400 pointer-events-none" />
-          <input
+          <Search className="size-3.5 absolute left-2.5 top-2.5 text-zinc-500 pointer-events-none" />
+          <input aria-label="Filter symbols"
             type="text"
             placeholder="Filter symbols..."
             value={search}
@@ -78,7 +78,7 @@ export const SymbolOutline: React.FC<SymbolOutlineProps> = ({
 
       <div className="flex-1 overflow-y-auto py-1 px-1 custom-scrollbar space-y-0.5">
         {filteredSymbols.length === 0 ? (
-          <div className="p-4 text-center text-xs text-zinc-400 text-pretty">
+          <div className="p-4 text-center text-xs text-zinc-500 text-pretty">
             {symbols.length === 0 ? "No symbols found" : "No matching symbols"}
           </div>
         ) : (
@@ -99,12 +99,12 @@ export const SymbolOutline: React.FC<SymbolOutlineProps> = ({
                 {getSymbolIcon(s.kind)}
                 <div className="flex-1 min-w-0">
                   <div className="truncate font-mono text-[11px] font-medium">{s.name}</div>
-                  <div className="text-[10px] text-zinc-500 truncate capitalize font-sans">
+                  <div className="text-[11px] text-zinc-500 truncate capitalize font-sans">
                     {s.kind}
                     {s.parent ? ` · in ${s.parent}` : ""}
                   </div>
                 </div>
-                <span className="text-[10px] text-zinc-400 font-mono shrink-0 tabular-nums">
+                <span className="text-[11px] text-zinc-500 font-mono shrink-0 tabular-nums">
                   :{s.start_line}
                 </span>
               </button>

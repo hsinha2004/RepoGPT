@@ -11,14 +11,11 @@ import {
   BarChart3,
   Settings,
   ShieldAlert,
-  Moon,
-  Sun,
   ArrowRight,
   Code2,
 } from "lucide-react";
 import { authFetch } from "../../api/client";
 import { useAuthStore } from "../../stores/authStore";
-import { useThemeStore } from "../../stores/themeStore";
 
 interface RepositoryItem {
   id: string;
@@ -31,7 +28,7 @@ interface PaletteAction {
   id: string;
   title: string;
   subtitle?: string;
-  category: "search" | "repository" | "repo_views" | "navigation" | "theme";
+  category: "search" | "repository" | "repo_views" | "navigation";
   icon: React.ElementType;
   badge?: string;
   onSelect: () => void;
@@ -50,7 +47,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 }) => {
   const navigate = useNavigate();
   const { user } = useAuthStore();
-  const { theme, setTheme } = useThemeStore();
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [repos, setRepos] = useState<RepositoryItem[]>([]);
@@ -266,22 +262,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     }
 
     // 5. Theme Toggle Action
-    if (!trimmed || "theme dark light mode".includes(trimmed)) {
-      list.push({
-        id: "theme-toggle",
-        title: `Switch to ${theme === "dark" ? "Light" : "Dark"} Theme`,
-        subtitle: `Currently using ${theme} theme`,
-        category: "theme",
-        icon: theme === "dark" ? Sun : Moon,
-        onSelect: () => {
-          setTheme(theme === "dark" ? "light" : "dark");
-          onClose();
-        },
-      });
-    }
 
     return list;
-  }, [query, currentRepoId, repos, user?.role, theme, setTheme, navigate, onClose]);
+  }, [query, currentRepoId, repos, user?.role, navigate, onClose]);
 
   // Reset selectedIndex if it goes out of bounds
   useEffect(() => {
@@ -339,7 +322,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         <span id={titleId} className="sr-only">Command Palette</span>
         {/* Search Input Bar */}
         <div className="flex items-center gap-3 px-4 py-3.5 border-b border-zinc-200 bg-zinc-50">
-          <Search className="size-5 text-emerald-600 shrink-0" />
+          <Search className="size-5 text-emerald-700 shrink-0" />
           <input
             ref={inputRef}
             type="text"
@@ -349,10 +332,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               setSelectedIndex(0);
             }}
             placeholder="Type a command, search repository, symbol, file..."
-            className="flex-1 bg-transparent text-sm text-zinc-950 placeholder-zinc-400 outline-none"
+            className="flex-1 bg-transparent text-sm text-zinc-950 placeholder-zinc-500 outline-none"
             aria-label="Search repository, symbol, file or command"
           />
-          <kbd className="font-mono text-[10px] bg-white text-zinc-600 border border-zinc-200 px-1.5 py-0.5 rounded shadow-xs shrink-0">
+          <kbd className="font-mono text-[11px] bg-white text-zinc-600 border border-zinc-200 px-1.5 py-0.5 rounded shadow-xs shrink-0">
             ESC
           </kbd>
         </div>
@@ -396,7 +379,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                       <div className="text-xs font-medium text-zinc-950 flex items-center gap-2 truncate">
                         <span>{action.title}</span>
                         {action.badge && (
-                          <span className="font-mono text-[9px] uppercase px-1.5 py-0.2 rounded bg-zinc-100 text-zinc-600 border border-zinc-200 shrink-0">
+                          <span className="font-mono text-[11px] uppercase px-1.5 py-0.2 rounded bg-zinc-100 text-zinc-600 border border-zinc-200 shrink-0">
                             {action.badge}
                           </span>
                         )}
@@ -411,7 +394,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
                   <ArrowRight
                     className={`size-3.5 shrink-0 transition-transform ${
-                      isSelected ? "text-emerald-600 translate-x-0.5" : "text-transparent"
+                      isSelected ? "text-emerald-700 translate-x-0.5" : "text-transparent"
                     }`}
                   />
                 </button>
@@ -424,22 +407,22 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         <div className="px-4 py-2 border-t border-zinc-200 bg-zinc-50 flex items-center justify-between text-[11px] text-zinc-500">
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-1">
-              <kbd className="font-mono bg-white px-1 py-0.5 rounded border border-zinc-200 text-[10px] text-zinc-600 shadow-xs">
+              <kbd className="font-mono bg-white px-1 py-0.5 rounded border border-zinc-200 text-[11px] text-zinc-600 shadow-xs">
                 ↑
               </kbd>
-              <kbd className="font-mono bg-white px-1 py-0.5 rounded border border-zinc-200 text-[10px] text-zinc-600 shadow-xs">
+              <kbd className="font-mono bg-white px-1 py-0.5 rounded border border-zinc-200 text-[11px] text-zinc-600 shadow-xs">
                 ↓
               </kbd>{" "}
               navigate
             </span>
             <span className="flex items-center gap-1">
-              <kbd className="font-mono bg-white px-1 py-0.5 rounded border border-zinc-200 text-[10px] text-zinc-600 shadow-xs">
+              <kbd className="font-mono bg-white px-1 py-0.5 rounded border border-zinc-200 text-[11px] text-zinc-600 shadow-xs">
                 ↵
               </kbd>{" "}
               select
             </span>
           </div>
-          <div className="font-mono text-[10px] text-emerald-700 font-medium">RepoGPT Command Palette</div>
+          <div className="font-mono text-[11px] text-emerald-700 font-medium">RepoGPT Command Palette</div>
         </div>
       </div>
     </div>

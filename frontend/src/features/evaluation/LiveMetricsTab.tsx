@@ -23,7 +23,7 @@ import {
   Legend,
 } from "recharts";
 import { EvalLiveMetrics } from "./types";
-import { getAccessToken } from "../../api/client";
+import { getAccessToken, authFetch } from "../../api/client";
 
 export const LiveMetricsTab: React.FC = () => {
   const [metrics, setMetrics] = useState<EvalLiveMetrics | null>(null);
@@ -37,7 +37,7 @@ export const LiveMetricsTab: React.FC = () => {
     setIsLoading(true);
     try {
       const token = getAccessToken();
-      const res = await fetch("/api/v1/eval/live", {
+      const res = await authFetch("/api/v1/eval/live", {
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
@@ -68,7 +68,7 @@ export const LiveMetricsTab: React.FC = () => {
       <div className="flex items-center justify-between pb-3 border-b border-zinc-200">
         <div>
           <h2 className="text-base font-semibold text-zinc-900 flex items-center gap-2 text-balance">
-            <Activity className="size-4 text-emerald-600" />
+            <Activity className="size-4 text-emerald-700" />
             Live Chat Telemetry & Production Monitoring
           </h2>
           <p className="text-xs text-zinc-500 text-pretty">
@@ -90,7 +90,7 @@ export const LiveMetricsTab: React.FC = () => {
         <div className="bg-white border border-zinc-200 rounded-xl p-4 shadow-xs">
           <div className="flex items-center justify-between text-zinc-500 text-xs">
             <span className="font-mono uppercase">User Satisfaction</span>
-            <ThumbsUp className="size-4 text-emerald-600" />
+            <ThumbsUp className="size-4 text-emerald-700" />
           </div>
           <div className="text-2xl font-bold text-zinc-900 mt-2 tabular-nums">
             {satisfactionPct}% Positive
@@ -104,7 +104,7 @@ export const LiveMetricsTab: React.FC = () => {
         <div className="bg-white border border-zinc-200 rounded-xl p-4 shadow-xs">
           <div className="flex items-center justify-between text-zinc-500 text-xs">
             <span className="font-mono uppercase">Total Queries (7d)</span>
-            <TrendingUp className="size-4 text-emerald-600" />
+            <TrendingUp className="size-4 text-emerald-700" />
           </div>
           <div className="text-2xl font-bold text-zinc-900 mt-2 tabular-nums">
             {metrics.questions_per_day.reduce((acc, cur) => acc + cur.count, 0)}
@@ -121,7 +121,7 @@ export const LiveMetricsTab: React.FC = () => {
         <div className="bg-white border border-zinc-200 rounded-xl p-4 shadow-xs">
           <div className="flex items-center justify-between text-zinc-500 text-xs">
             <span className="font-mono uppercase">Total LLM Tokens</span>
-            <Cpu className="size-4 text-amber-600" />
+            <Cpu className="size-4 text-amber-700" />
           </div>
           <div className="text-2xl font-bold text-zinc-900 mt-2 tabular-nums">
             {metrics.tokens_and_cost
@@ -134,9 +134,9 @@ export const LiveMetricsTab: React.FC = () => {
         <div className="bg-white border border-zinc-200 rounded-xl p-4 shadow-xs">
           <div className="flex items-center justify-between text-zinc-500 text-xs">
             <span className="font-mono uppercase">Estimated Cost (7d)</span>
-            <DollarSign className="size-4 text-emerald-600" />
+            <DollarSign className="size-4 text-emerald-700" />
           </div>
-          <div className="text-2xl font-bold text-emerald-600 mt-2 tabular-nums">
+          <div className="text-2xl font-bold text-emerald-700 mt-2 tabular-nums">
             $
             {metrics.tokens_and_cost
               .reduce((acc, cur) => acc + cur.cost_usd, 0)
@@ -240,7 +240,7 @@ export const LiveMetricsTab: React.FC = () => {
                 Calibrated confidence histogram across live user chat responses.
               </p>
             </div>
-            <BarChart2 className="size-4 text-zinc-400" />
+            <BarChart2 className="size-4 text-zinc-500" />
           </div>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">

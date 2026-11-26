@@ -172,7 +172,7 @@ export const SearchPage: React.FC = () => {
         <div className="flex items-center justify-between mt-2">
           <div>
             <h1 className="text-2xl font-bold text-zinc-900 flex items-center gap-2 text-balance">
-              <Search className="size-6 text-emerald-600" />
+              <Search className="size-6 text-emerald-700" />
               Retrieval &amp; Router Playground
             </h1>
             <p className="text-sm text-zinc-600 mt-1 text-pretty">
@@ -194,19 +194,19 @@ export const SearchPage: React.FC = () => {
         <form onSubmit={handleSearch} className="space-y-3">
           <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center">
             <div className="relative flex-1">
-              <Search className="absolute left-3.5 top-3 size-5 text-zinc-400" />
-              <input
+              <Search className="absolute left-3.5 top-3 size-5 text-zinc-500" />
+              <input aria-label="Search query or symbol name"
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Enter query or symbol name (e.g. 'Where is auth implemented?', 'AuthService.login')..."
-                className="w-full pl-11 pr-4 py-2.5 rounded-lg bg-white border border-zinc-200 text-zinc-900 placeholder-zinc-400 text-sm focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors font-mono shadow-xs"
+                className="w-full pl-11 pr-4 py-2.5 rounded-lg bg-white border border-zinc-200 text-zinc-900 placeholder-zinc-500 text-sm focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors font-mono shadow-xs"
               />
             </div>
 
             {/* Strategy Picker */}
             <div className="flex items-center gap-2">
-              <select
+              <select aria-label="Retrieval strategy"
                 value={strategy}
                 onChange={(e) => setStrategy(e.target.value as StrategyOption)}
                 className="px-3 py-2.5 rounded-lg bg-white border border-zinc-200 text-zinc-800 text-sm focus:outline-none focus:border-emerald-500 transition-colors cursor-pointer shadow-xs"
@@ -235,7 +235,7 @@ export const SearchPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={searchMutation.isPending || !query.trim()}
-                className="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-medium text-sm transition-colors shadow-xs flex items-center gap-2 cursor-pointer"
+                className="px-5 py-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-medium text-sm transition-colors shadow-xs flex items-center gap-2 cursor-pointer"
               >
                 {searchMutation.isPending ? (
                   <>
@@ -257,23 +257,23 @@ export const SearchPage: React.FC = () => {
             <div className="pt-3 border-t border-zinc-200 flex flex-wrap gap-4 items-center text-xs">
               <div className="flex items-center gap-2">
                 <span className="text-zinc-500 font-mono">File Pattern:</span>
-                <input
+                <input aria-label="File pattern filter"
                   type="text"
                   value={filePattern}
                   onChange={(e) => setFilePattern(e.target.value)}
                   placeholder="e.g. *.py, src/*"
-                  className="px-2.5 py-1.5 rounded bg-zinc-50 border border-zinc-200 text-zinc-900 text-xs placeholder-zinc-400 focus:outline-none focus:border-emerald-500 font-mono"
+                  className="px-2.5 py-1.5 rounded bg-zinc-50 border border-zinc-200 text-zinc-900 text-xs placeholder-zinc-500 focus:outline-none focus:border-emerald-500 font-mono"
                 />
               </div>
 
               <div className="flex items-center gap-2">
                 <span className="text-zinc-500 font-mono">Language:</span>
-                <input
+                <input aria-label="Language filter"
                   type="text"
                   value={language}
                   onChange={(e) => setLanguage(e.target.value)}
                   placeholder="e.g. python, typescript"
-                  className="px-2.5 py-1.5 rounded bg-zinc-50 border border-zinc-200 text-zinc-900 text-xs placeholder-zinc-400 focus:outline-none focus:border-emerald-500 font-mono"
+                  className="px-2.5 py-1.5 rounded bg-zinc-50 border border-zinc-200 text-zinc-900 text-xs placeholder-zinc-500 focus:outline-none focus:border-emerald-500 font-mono"
                 />
               </div>
 
@@ -284,7 +284,7 @@ export const SearchPage: React.FC = () => {
                     setFilePattern("");
                     setLanguage("");
                   }}
-                  className="text-xs text-emerald-600 hover:underline cursor-pointer"
+                  className="text-xs text-emerald-700 hover:underline cursor-pointer"
                 >
                   Clear filters
                 </button>
@@ -297,7 +297,7 @@ export const SearchPage: React.FC = () => {
         {!data && (
           <div className="mt-4 pt-3 border-t border-zinc-100">
             <div className="flex items-center gap-1.5 text-xs text-zinc-500 mb-2">
-              <Sparkles className="size-3.5 text-emerald-600" />
+              <Sparkles className="size-3.5 text-emerald-700" />
               <span>Try sample queries:</span>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -318,7 +318,7 @@ export const SearchPage: React.FC = () => {
 
       {/* Error Banner */}
       {searchMutation.isError && (
-        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm text-pretty shadow-xs">
+        <div role="alert" className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm text-pretty shadow-xs">
           Failed to perform search. Ensure the repository has been indexed.
         </div>
       )}
@@ -330,7 +330,7 @@ export const SearchPage: React.FC = () => {
           <div className="bg-white border border-zinc-200 rounded-xl p-5 shadow-xs space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-3">
               <div className="flex items-center gap-2">
-                <Compass className="size-5 text-emerald-600" />
+                <Compass className="size-5 text-emerald-700" />
                 <h3 className="text-sm font-semibold text-zinc-900 text-balance">Router Decision &amp; Telemetry</h3>
               </div>
               <div className="flex items-center gap-2">
@@ -366,7 +366,7 @@ export const SearchPage: React.FC = () => {
                       </span>
                     ))
                   ) : (
-                    <span className="text-zinc-400 italic">None extracted</span>
+                    <span className="text-zinc-500 italic">None extracted</span>
                   )}
                 </div>
               </div>
@@ -400,7 +400,7 @@ export const SearchPage: React.FC = () => {
               {/* Latency Telemetry */}
               <div className="space-y-1.5">
                 <span className="text-zinc-500 font-medium flex items-center gap-1">
-                  <Clock className="size-3.5 text-zinc-400" />
+                  <Clock className="size-3.5 text-zinc-500" />
                   Latency Breakdown:
                 </span>
                 <div className="flex flex-wrap gap-1.5 text-[11px] text-zinc-700 font-mono tabular-nums">
@@ -449,7 +449,7 @@ export const SearchPage: React.FC = () => {
           {activeTab === "results" && (
             <div className="space-y-4">
               {data.results.length === 0 ? (
-                <div className="p-12 text-center text-zinc-400 border border-dashed border-zinc-200 rounded-xl text-pretty bg-white">
+                <div className="p-12 text-center text-zinc-500 border border-dashed border-zinc-200 rounded-xl text-pretty bg-white">
                   No matching chunks retrieved for this query.
                 </div>
               ) : (
@@ -464,7 +464,7 @@ export const SearchPage: React.FC = () => {
                         <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono text-xs font-semibold tabular-nums">
                           #{idx + 1}
                         </span>
-                        <FileCode className="size-4 text-zinc-400" />
+                        <FileCode className="size-4 text-zinc-500" />
                         <span className="font-mono text-xs text-zinc-900 font-medium">
                           {chunk.path}:{chunk.start_line}-{chunk.end_line}
                         </span>
@@ -474,7 +474,7 @@ export const SearchPage: React.FC = () => {
                             {chunk.symbol_kind ? ` (${chunk.symbol_kind})` : ""}
                           </span>
                         )}
-                        <span className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-600 text-[10px] uppercase font-mono">
+                        <span className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-600 text-[11px] uppercase font-mono">
                           {chunk.chunk_type}
                         </span>
                       </div>
@@ -484,7 +484,7 @@ export const SearchPage: React.FC = () => {
                         to={`/app/repos/${repoId}/explorer?file=${encodeURIComponent(
                           chunk.path
                         )}#L${chunk.start_line}-L${chunk.end_line}`}
-                        className="flex items-center gap-1 text-xs text-emerald-600 hover:text-emerald-700 font-medium transition-colors"
+                        className="flex items-center gap-1 text-xs text-emerald-700 hover:text-emerald-700 font-medium transition-colors"
                       >
                         <span>Open in Explorer</span>
                         <ExternalLink className="size-3" />
@@ -529,7 +529,7 @@ export const SearchPage: React.FC = () => {
                           const lineNum = chunk.start_line + lIdx;
                           return (
                             <div key={lIdx} className="table-row">
-                              <span className="table-cell pr-4 text-zinc-400 select-none text-right tabular-nums">
+                              <span className="table-cell pr-4 text-zinc-500 select-none text-right tabular-nums">
                                 {lineNum}
                               </span>
                               <span className="table-cell">{line}</span>
@@ -559,7 +559,7 @@ export const SearchPage: React.FC = () => {
                 >
                   {copiedContext ? (
                     <>
-                      <Check className="size-3.5 text-emerald-600" />
+                      <Check className="size-3.5 text-emerald-700" />
                       <span>Copied!</span>
                     </>
                   ) : (

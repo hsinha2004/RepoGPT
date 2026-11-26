@@ -34,7 +34,7 @@ export const LandingPage: React.FC = () => {
   }, [isDemoOpen]);
 
   return (
-    <div className="min-h-dvh bg-[#fafafa] text-zinc-900 flex flex-col font-sans selection:bg-emerald-500/20 selection:text-emerald-900">
+    <div className="min-h-dvh bg-[#fafafa] text-zinc-900 flex flex-col font-sans selection:bg-emerald-700/20 selection:text-emerald-900">
       {/* Top Scroll Progress Bar */}
       <motion.div
         style={{ scaleX }}
@@ -43,22 +43,22 @@ export const LandingPage: React.FC = () => {
 
       {/* Top Navigation */}
       <header className="border-b border-zinc-200/80 bg-white/85 backdrop-blur-md sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3.5">
-            <img src="/logo-icon.png" alt="RepoGPT Logo" className="size-11 object-contain drop-shadow-sm" />
-            <span className="font-extrabold text-2xl tracking-tight text-zinc-950">RepoGPT</span>
+            <img src="/logo-mark.png" alt="" className="size-9 sm:size-11 object-contain drop-shadow-sm" />
+            <span className="font-extrabold text-xl sm:text-2xl tracking-tight text-zinc-950">RepoGPT</span>
           </div>
 
-          <nav className="flex items-center gap-6">
+          <nav aria-label="Primary" className="flex items-center gap-3 md:gap-6">
             <a
               href="#features"
-              className="text-sm text-zinc-600 hover:text-zinc-950 transition-colors"
+              className="hidden md:inline text-sm text-zinc-600 hover:text-zinc-950 transition-colors"
             >
               Features
             </a>
             <a
               href="#how-it-works"
-              className="text-sm text-zinc-600 hover:text-zinc-950 transition-colors"
+              className="hidden md:inline text-sm text-zinc-600 hover:text-zinc-950 transition-colors"
             >
               How it Works
             </a>
@@ -67,20 +67,20 @@ export const LandingPage: React.FC = () => {
               id="top-nav-demo-btn"
               data-testid="top-nav-demo-btn"
               onClick={() => setIsDemoOpen(true)}
-              className="text-sm text-zinc-600 hover:text-zinc-950 transition-colors flex items-center gap-1.5 cursor-pointer font-medium"
+              className="hidden md:flex text-sm text-zinc-600 hover:text-zinc-950 transition-colors items-center gap-1.5 cursor-pointer font-medium"
             >
-              <Play className="size-3.5 text-emerald-600 fill-emerald-600/20" />
+              <Play className="size-3.5 text-emerald-700 fill-emerald-600/20" />
               Demo
             </button>
             <Link
               to="/login"
-              className="text-sm font-medium text-zinc-600 hover:text-zinc-950 transition-colors"
+              className="whitespace-nowrap text-sm font-medium text-zinc-600 hover:text-zinc-950 transition-colors"
             >
               Sign In
             </Link>
             <Link
               to="/register"
-              className="text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-md transition-all shadow-sm shadow-emerald-600/15 cursor-pointer"
+              className="whitespace-nowrap text-sm font-medium bg-emerald-700 hover:bg-emerald-800 text-white px-3 sm:px-4 py-2 rounded-md transition-all shadow-sm shadow-emerald-600/15 cursor-pointer"
             >
               Get Started
             </Link>
@@ -89,7 +89,7 @@ export const LandingPage: React.FC = () => {
       </header>
 
       {/* Hero Section */}
-      <section className="relative pt-16 pb-16 px-6 max-w-7xl mx-auto text-center flex-1 flex flex-col items-center justify-center overflow-hidden">
+      <section className="relative w-full pt-12 sm:pt-16 pb-16 px-4 sm:px-6 max-w-7xl mx-auto text-center flex-1 flex flex-col items-center justify-center overflow-hidden">
         {/* Subtle Green Ambient Glow */}
         <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[640px] h-[320px] bg-gradient-to-b from-emerald-500/10 via-teal-500/5 to-transparent blur-3xl pointer-events-none -z-10" />
 
@@ -103,12 +103,12 @@ export const LandingPage: React.FC = () => {
           <div className="relative group flex flex-col items-center gap-2">
             <div className="absolute -inset-4 bg-gradient-to-r from-emerald-500/15 via-teal-500/10 to-blue-500/15 rounded-3xl blur-2xl opacity-75 group-hover:opacity-100 transition-opacity" />
             <img
-              src="/logo-icon.png"
+              src="/logo-mark.png"
               alt="RepoGPT Official Logo"
               className="relative h-28 md:h-36 object-contain drop-shadow-[0_10px_25px_rgba(0,0,0,0.1)] transition-transform duration-300 group-hover:scale-105"
             />
             <span className="relative font-extrabold text-3xl md:text-5xl tracking-tight text-zinc-950 font-sans">
-              Repo<span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-600">GPT</span>
+              Repo<span className="text-emerald-700">GPT</span>
             </span>
           </div>
         </motion.div>
@@ -117,10 +117,10 @@ export const LandingPage: React.FC = () => {
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
-          className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-emerald-200 bg-emerald-50 text-xs text-emerald-800 mb-8 font-medium shadow-xs"
+          className="inline-flex max-w-full items-center gap-2 px-3.5 py-1.5 rounded-full border border-emerald-200 bg-emerald-50 text-xs text-emerald-800 mb-8 font-medium shadow-xs text-left"
         >
-          <Sparkles className="size-3.5 text-emerald-600" />
-          <span>Agentic AI System for Codebase Understanding & Review</span>
+          <Sparkles aria-hidden="true" className="size-3.5 shrink-0 text-emerald-700" />
+          <span className="min-w-0">Agentic AI System for Codebase Understanding & Review</span>
         </motion.div>
 
         <motion.h1
@@ -130,7 +130,7 @@ export const LandingPage: React.FC = () => {
           className="text-4xl md:text-6xl font-extrabold tracking-tight max-w-4xl leading-tight text-balance text-zinc-950"
         >
           Understand Any Complex Codebase in Seconds,{" "}
-          <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-600">
+          <span className="text-emerald-700">
             With Exact Citations
           </span>
         </motion.h1>
@@ -139,11 +139,11 @@ export const LandingPage: React.FC = () => {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, delay: 0.4, ease: [0.16, 1, 0.3, 1] }}
-          className="mt-8 flex flex-wrap gap-4 justify-center"
+          className="mt-8 flex w-full flex-wrap gap-3 sm:gap-4 justify-center"
         >
           <Link
             to="/register"
-            className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium px-6 py-3 rounded-lg transition-all shadow-md shadow-emerald-600/20 flex items-center gap-2 cursor-pointer"
+            className="bg-emerald-700 hover:bg-emerald-800 text-white font-medium px-6 py-3 rounded-lg transition-all shadow-md shadow-emerald-600/20 flex items-center gap-2 cursor-pointer"
           >
             Start Exploring Code
             <Sparkles className="w-4 h-4" />
@@ -155,7 +155,7 @@ export const LandingPage: React.FC = () => {
             onClick={() => setIsDemoOpen(true)}
             className="border border-zinc-200 bg-white hover:bg-zinc-50 hover:border-emerald-500/50 text-zinc-900 font-medium px-6 py-3 rounded-lg transition-all cursor-pointer flex items-center gap-2.5 group shadow-xs"
           >
-            <Play className="w-4 h-4 text-emerald-600 group-hover:scale-110 transition-transform fill-emerald-600/20" />
+            <Play className="w-4 h-4 text-emerald-700 group-hover:scale-110 transition-transform fill-emerald-600/20" />
             <span>View Demo</span>
           </button>
         </motion.div>
@@ -168,12 +168,12 @@ export const LandingPage: React.FC = () => {
           whileHover={{ y: -4, transition: { duration: 0.2 } }}
           className="mt-16 w-full max-w-4xl border border-zinc-200 rounded-xl bg-white shadow-xl shadow-zinc-200/50 overflow-hidden text-left"
         >
-          <div className="h-10 border-b border-zinc-200 bg-zinc-50 px-4 flex items-center justify-between">
+          <div className="min-h-10 py-2 gap-3 border-b border-zinc-200 bg-zinc-50 px-4 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <div className="w-3 h-3 rounded-full bg-[#ef4444]" />
               <div className="w-3 h-3 rounded-full bg-[#f59e0b]" />
               <div className="w-3 h-3 rounded-full bg-[#22c55e]" />
-              <span className="ml-2 text-xs text-zinc-600 font-mono font-medium">
+              <span className="ml-2 text-xs text-zinc-600 font-mono font-medium break-all">
                 TaskFlow / backend/app/auth/security.py
               </span>
             </div>
@@ -185,11 +185,11 @@ export const LandingPage: React.FC = () => {
                 onClick={() => setIsDemoOpen(true)}
                 className="hidden sm:flex items-center gap-1.5 text-xs text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded font-medium transition-colors cursor-pointer"
               >
-                <Play className="size-3 fill-emerald-600/30 text-emerald-600" />
+                <Play className="size-3 fill-emerald-600/30 text-emerald-700" />
                 Watch Demo
               </button>
               <div className="text-xs text-zinc-600 bg-zinc-200/80 px-2 py-0.5 rounded font-mono">
-                Hybrid + Rerank
+                Illustrative example
               </div>
             </div>
           </div>
@@ -205,7 +205,7 @@ export const LandingPage: React.FC = () => {
             </div>
 
             <div className="flex items-start gap-3 pt-2">
-              <div className="w-7 h-7 rounded bg-emerald-600 flex items-center justify-center text-xs text-white font-bold shrink-0">
+              <div className="w-7 h-7 rounded bg-emerald-700 flex items-center justify-center text-xs text-white font-bold shrink-0">
                 AI
               </div>
               <div className="text-sm text-zinc-700 space-y-2 leading-relaxed">
@@ -215,7 +215,7 @@ export const LandingPage: React.FC = () => {
                     create_access_token()
                   </code>{" "}
                   located in{" "}
-                  <span className="inline-flex items-center gap-1 text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded text-xs font-mono border border-emerald-200 font-medium">
+                  <span className="inline max-w-full break-all text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded text-xs font-mono border border-emerald-200 font-medium">
                     [S1] backend/app/auth/security.py:28-42
                   </span>
                   .
@@ -229,19 +229,17 @@ export const LandingPage: React.FC = () => {
                   <code className="text-zinc-900 bg-zinc-100 border border-zinc-200 px-1.5 py-0.5 rounded font-mono text-xs">
                     JWT_ACCESS_TTL_MINUTES
                   </code>{" "}
-                  <span className="inline-flex items-center gap-1 text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded text-xs font-mono border border-emerald-200 font-medium">
+                  <span className="inline max-w-full break-all text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded text-xs font-mono border border-emerald-200 font-medium">
                     [S2] backend/app/config.py:18
                   </span>
                   .
                 </p>
                 <div className="pt-2 flex items-center gap-3 text-xs">
                   <span className="text-emerald-700 font-semibold flex items-center gap-1">
-                    <CheckCircle className="w-3.5 h-3.5 text-emerald-600" /> High Confidence (0.94)
+                    <CheckCircle className="w-3.5 h-3.5 text-emerald-700" /> Confidence score
                   </span>
-                  <span className="text-zinc-300">·</span>
-                  <span className="text-zinc-600">Latency: 480ms</span>
-                  <span className="text-zinc-300">·</span>
-                  <span className="text-zinc-600">Evidence: 2 verified sources</span>
+                  <span className="text-zinc-500">·</span>
+                  <span className="text-zinc-600">2 cited sources</span>
                 </div>
               </div>
             </div>
@@ -370,10 +368,10 @@ export const LandingPage: React.FC = () => {
               whileHover={{ scale: 1.03, transition: { duration: 0.2 } }}
               className="flex flex-col items-center text-center p-5 rounded-xl bg-white border border-zinc-200/80 shadow-xs hover:border-emerald-300 transition-colors group"
             >
-              <div className="size-12 rounded-full border border-emerald-600/30 bg-emerald-50 text-emerald-700 font-bold flex items-center justify-center mb-4 text-base group-hover:bg-emerald-600 group-hover:text-white transition-colors tabular-nums">
+              <div className="size-12 rounded-full border border-emerald-600/30 bg-emerald-50 text-emerald-700 font-bold flex items-center justify-center mb-4 text-base group-hover:bg-emerald-800 group-hover:text-white transition-colors tabular-nums">
                 1
               </div>
-              <h4 className="font-semibold text-zinc-950 mb-2">Safe Ingest & Extract</h4>
+              <h3 className="font-semibold text-zinc-950 mb-2">Safe Ingest & Extract</h3>
               <p className="text-sm text-zinc-600 text-pretty">
                 Ingest via GitHub URL or ZIP. Filter binaries, apply gitignore, and redact secrets before indexing.
               </p>
@@ -387,10 +385,10 @@ export const LandingPage: React.FC = () => {
               whileHover={{ scale: 1.03, transition: { duration: 0.2 } }}
               className="flex flex-col items-center text-center p-5 rounded-xl bg-white border border-zinc-200/80 shadow-xs hover:border-emerald-300 transition-colors group"
             >
-              <div className="size-12 rounded-full border border-emerald-600/30 bg-emerald-50 text-emerald-700 font-bold flex items-center justify-center mb-4 text-base group-hover:bg-emerald-600 group-hover:text-white transition-colors tabular-nums">
+              <div className="size-12 rounded-full border border-emerald-600/30 bg-emerald-50 text-emerald-700 font-bold flex items-center justify-center mb-4 text-base group-hover:bg-emerald-800 group-hover:text-white transition-colors tabular-nums">
                 2
               </div>
-              <h4 className="font-semibold text-zinc-950 mb-2">AST & Multi-Index</h4>
+              <h3 className="font-semibold text-zinc-950 mb-2">AST & Multi-Index</h3>
               <p className="text-sm text-zinc-600 text-pretty">
                 Parse Tier-1 languages with tree-sitter. Index into vector embeddings, BM25, and NetworkX graphs.
               </p>
@@ -404,10 +402,10 @@ export const LandingPage: React.FC = () => {
               whileHover={{ scale: 1.03, transition: { duration: 0.2 } }}
               className="flex flex-col items-center text-center p-5 rounded-xl bg-white border border-zinc-200/80 shadow-xs hover:border-emerald-300 transition-colors group"
             >
-              <div className="size-12 rounded-full border border-emerald-600/30 bg-emerald-50 text-emerald-700 font-bold flex items-center justify-center mb-4 text-base group-hover:bg-emerald-600 group-hover:text-white transition-colors tabular-nums">
+              <div className="size-12 rounded-full border border-emerald-600/30 bg-emerald-50 text-emerald-700 font-bold flex items-center justify-center mb-4 text-base group-hover:bg-emerald-800 group-hover:text-white transition-colors tabular-nums">
                 3
               </div>
-              <h4 className="font-semibold text-zinc-950 mb-2">Agentic Retrieval</h4>
+              <h3 className="font-semibold text-zinc-950 mb-2">Agentic Retrieval</h3>
               <p className="text-sm text-zinc-600 text-pretty">
                 Route natural language questions, fuse candidates with RRF, expand along the graph, and rerank.
               </p>
@@ -421,10 +419,10 @@ export const LandingPage: React.FC = () => {
               whileHover={{ scale: 1.03, transition: { duration: 0.2 } }}
               className="flex flex-col items-center text-center p-5 rounded-xl bg-white border border-zinc-200/80 shadow-xs hover:border-emerald-300 transition-colors group"
             >
-              <div className="size-12 rounded-full border border-emerald-600/30 bg-emerald-50 text-emerald-700 font-bold flex items-center justify-center mb-4 text-base group-hover:bg-emerald-600 group-hover:text-white transition-colors tabular-nums">
+              <div className="size-12 rounded-full border border-emerald-600/30 bg-emerald-50 text-emerald-700 font-bold flex items-center justify-center mb-4 text-base group-hover:bg-emerald-800 group-hover:text-white transition-colors tabular-nums">
                 4
               </div>
-              <h4 className="font-semibold text-zinc-950 mb-2">Verified Answers</h4>
+              <h3 className="font-semibold text-zinc-950 mb-2">Verified Answers</h3>
               <p className="text-sm text-zinc-600 text-pretty">
                 Generate streaming responses citing exact files and line ranges with computed confidence scores.
               </p>
@@ -444,7 +442,7 @@ export const LandingPage: React.FC = () => {
         <div className="max-w-7xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="text-center md:text-left">
             <div className="flex items-center justify-center md:justify-start gap-2.5 mb-2">
-              <img src="/logo-icon.png" alt="RepoGPT Logo" className="size-5 object-contain" />
+              <img src="/logo-mark.png" alt="RepoGPT Logo" className="size-5 object-contain" />
               <span className="font-bold text-zinc-950 tracking-tight">RepoGPT</span>
             </div>
             <p className="text-xs text-zinc-600">
@@ -497,7 +495,7 @@ export const LandingPage: React.FC = () => {
               {/* Modal Header */}
               <div className="h-14 border-b border-zinc-200 bg-zinc-50 px-5 flex items-center justify-between shrink-0">
                 <div className="flex items-center gap-2.5">
-                  <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="size-2 rounded-full bg-emerald-700 animate-pulse" />
                   <span className="font-semibold text-sm text-zinc-950">
                     RepoGPT Product Walkthrough &amp; Demo
                   </span>
@@ -536,7 +534,7 @@ export const LandingPage: React.FC = () => {
               <div className="px-5 py-3 border-t border-zinc-200 bg-zinc-50 flex items-center justify-between text-xs text-zinc-600">
                 <span className="text-zinc-500">
                   Press{" "}
-                  <kbd className="font-mono bg-white border border-zinc-300 px-1.5 py-0.5 rounded text-[10px] text-zinc-700 shadow-xs">
+                  <kbd className="font-mono bg-white border border-zinc-300 px-1.5 py-0.5 rounded text-[11px] text-zinc-700 shadow-xs">
                     ESC
                   </kbd>{" "}
                   or click outside to close
@@ -545,7 +543,7 @@ export const LandingPage: React.FC = () => {
                   <Link
                     to="/register"
                     onClick={() => setIsDemoOpen(false)}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium px-3.5 py-1.5 rounded-md transition-all shadow-sm shadow-emerald-600/15 flex items-center gap-1.5 cursor-pointer"
+                    className="bg-emerald-700 hover:bg-emerald-800 text-white font-medium px-3.5 py-1.5 rounded-md transition-all shadow-sm shadow-emerald-600/15 flex items-center gap-1.5 cursor-pointer"
                   >
                     Get Started Free
                     <Sparkles className="size-3.5" />
