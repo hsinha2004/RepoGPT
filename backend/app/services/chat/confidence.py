@@ -25,6 +25,19 @@ class ConfidenceResult(BaseModel):
     insufficient: bool = False
 
 
+def candidate_relevance(meta: dict[str, Any]) -> float:
+    """
+    Relevance of one retrieved candidate in [0, 1].
+
+    Cross-encoder logits are mapped through a sigmoid. Without reranking, the normalised
+    fusion score is used (1.0 = ranked first by every retriever that ran).
+    """
+    rerank_score = meta.get("rerank_score")
+    if rerank_score is not None:
+        return 1.0 / (1.0 + math.exp(-float(rerank_score)))
+    return max(0.0, min(1.0, float(meta.get("norm_score", 0.0))))
+
+
 def _calculate_retrieval_relevance(
     sources_map: dict[str, dict[str, Any]],
     valid_citations: list[ValidCitation],
@@ -36,20 +49,7 @@ def _calculate_retrieval_relevance(
     if not target_ids:
         return 0.0
 
-    scores: list[float] = []
-    for s_id in target_ids:
-        meta = sources_map.get(s_id, {})
-        rerank_score = meta.get("rerank_score")
-        if rerank_score is not None:
-            # Map cross-encoder score via sigmoid
-            sig = 1.0 / (1.0 + math.exp(-float(rerank_score)))
-            scores.append(max(0.0, min(1.0, sig)))
-        else:
-            base_score = float(meta.get("score", 0.0))
-            # clamp((score - 0.2) / 0.6, 0.0, 1.0)
-            norm = (base_score - 0.2) / 0.6 if 0.6 != 0 else base_score
-            scores.append(max(0.0, min(1.0, norm)))
-
+    scores = [candidate_relevance(sources_map.get(s_id, {})) for s_id in target_ids]
     return sum(scores) / len(scores) if scores else 0.0
 
 

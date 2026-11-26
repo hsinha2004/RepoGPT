@@ -67,7 +67,9 @@ def clear_auth_cookies(response: Response) -> None:
 @router.post(
     "/register",
     response_model=TokenResponse,
-    dependencies=[Depends(rate_limit(lambda _: 10, scope="auth"))],
+    dependencies=[
+        Depends(rate_limit(lambda _: get_settings().RATE_LIMIT_AUTH_PER_MINUTE, scope="auth"))
+    ],
     summary="Register account",
 )
 async def register(
@@ -92,7 +94,9 @@ async def register(
 @router.post(
     "/login",
     response_model=TokenResponse,
-    dependencies=[Depends(rate_limit(lambda _: 10, scope="auth"))],
+    dependencies=[
+        Depends(rate_limit(lambda _: get_settings().RATE_LIMIT_AUTH_PER_MINUTE, scope="auth"))
+    ],
     summary="User login",
 )
 async def login(

@@ -8,6 +8,7 @@ class QAState(TypedDict, total=False):
 
     repo_id: str
     commit_sha: str
+    embedding_model: str
     user_id: str
     repo_full_name: str
     languages: str

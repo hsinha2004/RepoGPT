@@ -8,9 +8,10 @@ from langgraph.graph import END, START, StateGraph
 
 from app.agents.state import QAState
 from app.core.config import Settings
+from app.core.metrics import record_retrieval
 from app.schemas.retrieval import RetrievalStrategy
 from app.services.chat.citations import verify_and_clean_citations
-from app.services.chat.confidence import compute_confidence
+from app.services.chat.confidence import candidate_relevance, compute_confidence
 from app.services.llm.base import ChatMessage, LLMProvider
 from app.services.llm.factory import get_llm_provider, resolve_model_name
 from app.services.llm.prompts.templates import (
@@ -204,7 +205,7 @@ class QAGraphRunner:
         strategy = route.get("strategy", "hybrid")
 
         all_candidates: list[dict[str, Any]] = []
-        embedding_model = self.settings.EMBEDDING_MODEL
+        embedding_model = state.get("embedding_model") or self.settings.EMBEDDING_MODEL
 
         # Retrieve for each query in list (max 3)
         for q in queries[:3]:
@@ -297,6 +298,7 @@ class QAGraphRunner:
                             "embed_text": cdoc.get("embed_text", ""),
                             "token_count": cdoc.get("token_count", 0),
                             "score": fc.rrf_score,
+                            "norm_score": fc.norm_score,
                             "ranks": fc.ranks,
                             "rerank_score": None,
                         }
@@ -311,6 +313,7 @@ class QAGraphRunner:
                 deduped.append(cand)
 
         t_ms = round((time.perf_counter() - t0) * 1000, 2)
+        record_retrieval(strategy, t_ms)
         return {
             "candidates": deduped,
             "timings": {**state.get("timings", {}), "retrieve": t_ms},
@@ -402,17 +405,7 @@ class QAGraphRunner:
         if not candidates:
             is_insufficient = True
         else:
-            top_scores: list[float] = []
-            for c in candidates[:3]:
-                if c.get("rerank_score") is not None:
-                    # Sigmoid map
-                    import math
-
-                    sig = 1.0 / (1.0 + math.exp(-c["rerank_score"]))
-                    top_scores.append(sig)
-                else:
-                    norm = (c.get("score", 0.0) - 0.2) / 0.6 if 0.6 != 0 else c.get("score", 0.0)
-                    top_scores.append(max(0.0, min(1.0, norm)))
+            top_scores = [candidate_relevance(c) for c in candidates[:3]]
 
             avg_score = sum(top_scores) / len(top_scores) if top_scores else 0.0
             if avg_score < min_evidence:
@@ -574,7 +567,8 @@ class QAGraphRunner:
                 grounding_verdict = g_data.get("verdict", "supported")
             except Exception as e:
                 logger.warning("grounding_check_failed", error=str(e))
-                grounding_verdict = "supported"
+                # Unknown, not "supported": the confidence score is renormalised without G.
+                grounding_verdict = None
         elif self.llm.name == "fake" and verify_res.valid:
             grounding_verdict = "supported"
 

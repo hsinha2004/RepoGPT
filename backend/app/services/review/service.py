@@ -5,14 +5,17 @@ finding persistence, and export/publishing (§10).
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 import structlog
 
 from app.agents.review_graph import ReviewGraphRunner, ReviewGraphState
 from app.core.config import Settings, get_settings
-from app.core.errors import BadRequestError, ForbiddenError, NotFoundError
+from app.core.errors import BadRequestError, NotFoundError, PayloadTooLargeError
+from app.db.repositories.chunks import ChunkRepository
 from app.db.repositories.files import FileRepository
+from app.db.repositories.graph import GraphRepository
 from app.db.repositories.repos import RepositoryRepository
 from app.db.repositories.reviews import ReviewRepository
 from app.db.repositories.symbols import SymbolRepository
@@ -20,6 +23,7 @@ from app.services.review.context import ReviewContextBuilder
 from app.services.review.diff_parser import apply_patch_to_text, parse_unified_diff
 from app.services.review.github import GitHubReviewClient, parse_github_pr_url
 from app.services.review.static_analysis import StaticAnalyzer
+from app.services.review.validator import ReviewValidator
 
 logger = structlog.get_logger(__name__)
 
@@ -45,11 +49,36 @@ class ReviewService:
         self.repo_repo = repo_repo
         self.file_repo = file_repo
         self.symbol_repo = symbol_repo
-        self.runner = runner or ReviewGraphRunner()
-        self.context_builder = context_builder or ReviewContextBuilder(symbol_repo, file_repo)
+        self.settings = settings or get_settings()
+        self.runner = runner or ReviewGraphRunner(
+            settings=self.settings,
+            validator=ReviewValidator(min_confidence=self.settings.REVIEW_MIN_CONFIDENCE),
+        )
+        self.context_builder = context_builder or ReviewContextBuilder(
+            symbol_repo,
+            file_repo,
+            graph_repo=GraphRepository(),
+            chunk_repo=ChunkRepository(),
+        )
         self.static_analyzer = static_analyzer or StaticAnalyzer()
         self.github_client = github_client or GitHubReviewClient()
-        self.settings = settings or get_settings()
+
+    def read_snapshot_file(self, repo_doc: dict[str, Any], path: str) -> str:
+        """Read a file of the indexed snapshot from disk (file docs do not store content)."""
+        commit_sha = repo_doc.get("commit_sha")
+        if not commit_sha:
+            return ""
+        root = os.path.realpath(
+            os.path.join(self.settings.DATA_DIR, "snapshots", str(repo_doc["_id"]), commit_sha)
+        )
+        disk_path = os.path.realpath(os.path.join(root, path))
+        if not disk_path.startswith(root + os.sep) or not os.path.isfile(disk_path):
+            return ""
+        try:
+            with open(disk_path, encoding="utf-8", errors="replace") as fh:
+                return fh.read()
+        except OSError:
+            return ""
 
     async def create_review_from_diff(
         self,
@@ -71,6 +100,15 @@ class ReviewService:
         parsed_diffs = parse_unified_diff(diff_text)
         if not parsed_diffs:
             raise BadRequestError("No valid file diffs or hunks found in provided patch.")
+        if len(parsed_diffs) > self.settings.REVIEW_MAX_FILES:
+            raise PayloadTooLargeError(
+                f"Diff touches {len(parsed_diffs)} files; the limit is {self.settings.REVIEW_MAX_FILES}."
+            )
+        changed_lines = sum(pd.added_line_count + pd.deleted_line_count for pd in parsed_diffs)
+        if changed_lines > self.settings.REVIEW_MAX_DIFF_LINES:
+            raise PayloadTooLargeError(
+                f"Diff changes {changed_lines} lines; the limit is {self.settings.REVIEW_MAX_DIFF_LINES}."
+            )
 
         # 2. Create pending review document in database
         review_source = source or {
@@ -93,8 +131,9 @@ class ReviewService:
 
         for pd in parsed_diffs:
             path = pd.path
-            base_file_doc = await self.file_repo.get_by_path(repo_id, path)
-            base_content = base_file_doc.get("content", "") if base_file_doc else ""
+            base_content = (
+                "" if pd.is_added else self.read_snapshot_file(repo_doc, pd.old_path or path)
+            )
 
             # Compute head content by applying patch (pure Python, §10.2)
             head_content = apply_patch_to_text(base_content, pd)
@@ -117,10 +156,14 @@ class ReviewService:
             file_contexts[path] = ctx
 
             # Run isolated static analysis on changed lines
-            static_issues = self.static_analyzer.analyze_python_file(
-                path=path,
-                head_content=head_content,
-                changed_lines=pd.changed_new_lines,
+            static_issues = (
+                self.static_analyzer.analyze_python_file(
+                    path=path,
+                    head_content=head_content,
+                    changed_lines=pd.changed_new_lines,
+                )
+                if self.settings.ENABLE_STATIC_ANALYSIS
+                else []
             )
             static_results[path] = static_issues
 
@@ -216,7 +259,7 @@ class ReviewService:
         if not repo_doc:
             raise NotFoundError(f"Repository {repo_id} not found.")
 
-        indexed_commit = repo_doc.get("last_synced_commit")
+        indexed_commit = repo_doc.get("commit_sha")
         base_sha = pr_details.get("base", {}).get("sha")
         head_sha = pr_details.get("head", {}).get("sha")
         mismatch = bool(indexed_commit and base_sha and indexed_commit != base_sha)
@@ -254,9 +297,6 @@ class ReviewService:
         if not review_doc:
             raise NotFoundError(f"Review {review_id} not found.")
 
-        if review_doc.get("user_id") != user_id:
-            raise ForbiddenError("Access forbidden to this review.")
-
         source = review_doc.get("source", {})
         if source.get("type") != "github" or not source.get("pr_url"):
             raise BadRequestError(
@@ -285,6 +325,7 @@ class ReviewService:
             custom_token=custom_token,
         )
 
+        logger.info("review_published", review_id=review_id, user_id=user_id)
         gh_id = str(res.get("id", ""))
         gh_url = res.get("html_url", "")
         updated = await self.review_repo.mark_published(review_id, gh_id, gh_url)

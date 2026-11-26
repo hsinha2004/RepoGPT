@@ -234,7 +234,7 @@ async def test_reviews_github_fetch_and_publish_flow(monkeypatch: pytest.MonkeyP
         "name": "Hello-World",
         "display_name": "Hello-World",
         "owner_id": user_id,
-        "last_synced_commit": "old_base_commit_111",
+        "commit_sha": "old_base_commit_111",
     }
 
     monkeypatch.setattr(mongo, "get_collection", mock_db.get_collection)

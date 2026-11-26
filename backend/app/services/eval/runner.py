@@ -16,6 +16,7 @@ from app.schemas.eval import (
 )
 from app.schemas.retrieval import RetrievalStrategy, SearchRequest
 from app.services.chat.citations import verify_and_clean_citations
+from app.services.chat.confidence import candidate_relevance, compute_confidence
 from app.services.eval.metrics import (
     compute_brier_score,
     compute_citation_metrics,
@@ -174,11 +175,8 @@ class EvaluationRunner:
 
                 t0 = time.perf_counter()
 
-                # 1. Search Request
-                search_strat = cast(
-                    RetrievalStrategy,
-                    strat if strat != "auto" else "hybrid_rerank",
-                )
+                # 1. Search Request ("auto" lets the query router pick the strategy)
+                search_strat = cast(RetrievalStrategy, strat)
                 req = SearchRequest(
                     query=q_text,
                     strategy=search_strat,
@@ -270,6 +268,8 @@ class EvaluationRunner:
                             "start_line": c.get("start_line", 1),
                             "end_line": c.get("end_line", 1),
                             "symbol": c.get("symbol_name") or c.get("symbol"),
+                            "rerank_score": c.get("rerank_score"),
+                            "norm_score": c.get("norm_score", 0.0),
                         }
                         for idx, c in enumerate(retrieved_chunks[:5])
                     }
@@ -318,14 +318,17 @@ class EvaluationRunner:
                         must_cov = compute_must_mention_coverage(answer_text, must_mention)
                         ans_corr = (must_cov >= 0.6 and cit_prec > 0.0) or (must_cov >= 0.8)
 
-                        # Calibrated confidence formula: 0.35R + 0.20C + 0.15K + 0.30G
-                        r_comp = min(h5, 1.0)
-                        c_comp = cit_prec
-                        k_comp = must_cov
-                        g_comp = cit_val
-                        conf_score = round(
-                            0.35 * r_comp + 0.20 * c_comp + 0.15 * k_comp + 0.30 * g_comp, 4
-                        )
+                        # Same confidence function the chat uses, computed only from signals
+                        # available at answer time (never from the benchmark's ground truth).
+                        conf_score = compute_confidence(
+                            text=answer_text,
+                            sources_map=sources_map,
+                            valid_citations=cit_res.valid,
+                            total_citations_found=cit_res.total_found,
+                            intent=predicted_intent,
+                            grounding_verdict=None,
+                            insufficient=False,
+                        ).score
 
                         tokens_used = llm_res.usage.total_tokens if llm_res.usage else 800
                         cost_usd = round(tokens_used * 0.000001, 5)
@@ -334,9 +337,15 @@ class EvaluationRunner:
                         logger.warning("eval_generation_failed", error=str(e))
                         answer_text = "Generation unavailable."
                 elif not generate_answers:
-                    # Deterministic correctness proxy from retrieval
+                    # Retrieval-only run: "correct" means an expected file is in the top 5, and
+                    # confidence is the retrieval relevance of the top candidates (no ground truth).
                     ans_corr = bool(h5 >= 1.0)
-                    conf_score = 0.85 if ans_corr else 0.15
+                    top = retrieved_chunks[:3]
+                    conf_score = (
+                        round(sum(candidate_relevance(c) for c in top) / len(top), 4)
+                        if top
+                        else 0.0
+                    )
 
                 gen_times.append(gen_time)
                 cit_validities.append(cit_val)

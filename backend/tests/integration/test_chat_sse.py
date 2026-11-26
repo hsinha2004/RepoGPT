@@ -134,8 +134,26 @@ class MockRepoRepo:
         return self.repos.get(repo_id)
 
 
+class _AccessCollection:
+    """Minimal Mongo collection used by the repository access check."""
+
+    def __init__(self, docs: dict):
+        self.docs = docs
+
+    async def find_one(self, query: dict):
+        if "_id" in query:
+            return self.docs.get(query["_id"])
+        return None
+
+
+class _AccessDB:
+    def __init__(self, repo_repo: MockRepoRepo):
+        self.repositories = _AccessCollection(repo_repo.repos)
+        self.repo_members = _AccessCollection({})
+
+
 @pytest.fixture
-def chat_app():
+def chat_app(monkeypatch):
     app = create_app()
     conv_repo = MockConversationRepo()
     msg_repo = MockMessageRepo()
@@ -275,6 +293,8 @@ def chat_app():
     app.dependency_overrides[get_msg_repo_feedback] = lambda: msg_repo
     app.dependency_overrides[get_repo_repository] = lambda: repo_repo
     app.dependency_overrides[get_chat_service] = lambda: mock_chat_service
+    access_db = _AccessDB(repo_repo)
+    monkeypatch.setattr("app.core.deps.get_database", lambda: access_db)
 
     return app, conv_repo, msg_repo, repo_id, user_id
 
@@ -388,3 +408,22 @@ async def test_message_feedback(chat_app) -> None:
         fb_data = res.json()
         assert fb_data["rating"] == "up"
         assert fb_data["comment"] == "Accurate citations"
+
+
+@pytest.mark.asyncio
+async def test_other_users_cannot_chat_with_a_private_repo(chat_app) -> None:
+    """A user who is not a member of the repository gets 404, never access."""
+    app, _, _, repo_id, _ = chat_app
+    app.dependency_overrides[get_current_user] = lambda: {
+        "_id": "someone_else",
+        "email": "intruder@repogpt.local",
+        "role": "user",
+    }
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        create_res = await client.post(
+            f"/api/v1/repos/{repo_id}/conversations", json={"title": "Snooping"}
+        )
+        assert create_res.status_code == 404
+        list_res = await client.get(f"/api/v1/repos/{repo_id}/conversations")
+        assert list_res.status_code == 404

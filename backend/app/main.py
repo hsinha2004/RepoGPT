@@ -12,6 +12,7 @@ import structlog
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from prometheus_fastapi_instrumentator import Instrumentator
 
 from app.api.v1.router import api_v1_router
 from app.core.config import get_settings
@@ -154,6 +155,11 @@ def create_app() -> FastAPI:
 
     # 4. Mount API v1 Routers
     app.include_router(api_v1_router)
+
+    # 5. Prometheus metrics at /metrics (not exposed publicly: Caddy answers 403 for it)
+    Instrumentator(excluded_handlers=["/metrics", "/api/v1/health/.*"]).instrument(app).expose(
+        app, include_in_schema=False
+    )
 
     return app
 

@@ -45,6 +45,7 @@ def get_llm_provider(settings: Settings | None = None) -> LLMProvider:
             api_key=cfg.LLM_API_KEY or "",
             limiter=limiter,
             pricing_json=cfg.LLM_PRICING_JSON,
+            timeout_seconds=cfg.LLM_TIMEOUT_SECONDS,
         )
 
     # All OpenAI-compatible providers (Gemini, OpenAI, Groq, OpenRouter, Ollama)
@@ -55,6 +56,7 @@ def get_llm_provider(settings: Settings | None = None) -> LLMProvider:
         base_url=base_url,
         limiter=limiter,
         pricing_json=cfg.LLM_PRICING_JSON,
+        timeout_seconds=cfg.LLM_TIMEOUT_SECONDS,
     )
 
 

@@ -78,54 +78,52 @@ def require_role(required_role: str) -> Callable[..., Any]:
     return role_dependency
 
 
+async def get_accessible_repo(
+    repo_id: str,
+    user: dict[str, Any],
+    min_role: str = "viewer",
+) -> dict[str, Any]:
+    """
+    Load a repository the user may access with at least `min_role`.
+
+    Admins always have access. Missing repositories, non-members and members
+    with too low a role all get the same 404 so existence is never revealed (§7.5).
+    """
+    db = get_database()
+    user_id = str(user["_id"])
+
+    try:
+        repo = await db.repositories.find_one({"_id": ObjectId(repo_id)})
+    except Exception:
+        repo = await db.repositories.find_one({"_id": repo_id})
+
+    if not repo:
+        raise NotFoundError("Repository not found", code="REPO_NOT_FOUND")
+
+    if user.get("role", "user") == "admin":
+        return dict(repo)
+
+    if str(repo.get("owner_id")) == user_id:
+        effective_role = "owner"
+    else:
+        member = await db.repo_members.find_one({"repo_id": str(repo["_id"]), "user_id": user_id})
+        if not member:
+            raise NotFoundError("Repository not found", code="REPO_NOT_FOUND")
+        effective_role = str(member.get("role", "viewer"))
+
+    if ROLE_HIERARCHY.get(effective_role, 1) < ROLE_HIERARCHY.get(min_role, 1):
+        raise NotFoundError("Repository not found", code="REPO_NOT_FOUND")
+
+    return dict(repo)
+
+
 def require_repo_access(min_role: str = "viewer") -> Callable[..., Any]:
-    """
-    Ensure user has repository access with at least min_role (viewer, editor, owner).
-    Admins automatically have access.
-    Crucial Security requirement (§7.5): Missing or unauthorized repo access returns 404 NOT FOUND.
-    """
+    """FastAPI dependency wrapper around `get_accessible_repo` for `{repo_id}` routes."""
 
     async def repo_access_dependency(
         repo_id: str,
         user: dict[str, Any] = Depends(get_current_user),
     ) -> dict[str, Any]:
-        db = get_database()
-        user_id = str(user["_id"])
-        user_role = user.get("role", "user")
-
-        # Find repository by ObjectId or str
-        try:
-            repo = await db.repositories.find_one({"_id": ObjectId(repo_id)})
-        except Exception:
-            repo = await db.repositories.find_one({"_id": repo_id})
-
-        if not repo:
-            raise NotFoundError("Repository not found", code="REPO_NOT_FOUND")
-
-        # Admins have all permissions
-        if user_role == "admin":
-            return dict(repo)
-
-        # Repo direct owner
-        if str(repo.get("owner_id")) == user_id:
-            effective_role = "owner"
-        else:
-            # Check membership
-            member = await db.repo_members.find_one(
-                {"repo_id": str(repo["_id"]), "user_id": user_id}
-            )
-            if not member:
-                # Security §7.5: return 404, do not reveal existence
-                raise NotFoundError("Repository not found", code="REPO_NOT_FOUND")
-            effective_role = str(member.get("role", "viewer"))
-
-        min_level = ROLE_HIERARCHY.get(min_role, 1)
-        user_level = ROLE_HIERARCHY.get(effective_role, 1)
-
-        if user_level < min_level:
-            # Security §7.5: 404 on insufficient permission to not reveal repo existence
-            raise NotFoundError("Repository not found", code="REPO_NOT_FOUND")
-
-        return dict(repo)
+        return await get_accessible_repo(repo_id, user, min_role)
 
     return repo_access_dependency

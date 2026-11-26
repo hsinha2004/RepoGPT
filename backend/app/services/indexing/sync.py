@@ -39,6 +39,7 @@ from app.services.ingestion.github_fetcher import GitHubFetcher
 from app.services.keyword.bm25_index import BM25Index, get_bm25_manager
 from app.services.parsing.registry import ParsedFile, ParserRegistry
 from app.services.redaction.redactor import SecretRedactor
+from app.services.retrieval.embedding_model import repo_embedding_model
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +63,12 @@ class RepoDeletionService:
     async def delete_repository_data(self, repo_id: str) -> None:
         """Completely purges all data belonging to repo_id."""
         logger.info("Purging repository data for repo_id=%s", repo_id)
+        repo_doc = await self.repo_repo.get_by_id(repo_id)
+        embedding_model = (
+            repo_embedding_model(repo_doc, self.settings)
+            if repo_doc
+            else self.settings.EMBEDDING_MODEL
+        )
 
         # 1. Mongo documents
         await self.chunk_repo.delete_for_repo(repo_id)
@@ -82,7 +89,7 @@ class RepoDeletionService:
             vector_store = get_vector_store(
                 store_type=self.settings.VECTOR_STORE,
                 repo_id=repo_id,
-                model_slug=self.settings.EMBEDDING_MODEL,
+                model_slug=embedding_model,
             )
             vector_store.drop()
         except Exception as e:
