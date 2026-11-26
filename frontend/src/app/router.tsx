@@ -1,6 +1,7 @@
 import React, { Suspense } from "react";
 import { BrowserRouter, Route, Routes, Navigate } from "react-router";
 import { AppLayout } from "../components/layout/AppLayout";
+import { RequireAuth } from "./RequireAuth";
 import { LandingPage } from "../features/landing/LandingPage";
 import { LoginPage } from "../features/auth/LoginPage";
 import { RegisterPage } from "../features/auth/RegisterPage";
@@ -54,7 +55,14 @@ export const AppRouter: React.FC = () => {
         <Route path="/register" element={<RegisterPage />} />
 
         {/* Authenticated Application Shell */}
-        <Route path="/app" element={<AppLayout />}>
+        <Route
+          path="/app"
+          element={
+            <RequireAuth>
+              <AppLayout />
+            </RequireAuth>
+          }
+        >
           <Route index element={<DashboardPage />} />
           <Route
             path="repos/:repoId/overview"

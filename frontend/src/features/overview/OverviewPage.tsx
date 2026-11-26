@@ -22,6 +22,7 @@ import {
   Sparkles,
   ArrowRight,
 } from "lucide-react";
+import { DialogOverlay } from "../../components/ui/DialogOverlay";
 
 interface OverviewSourceItem {
   id: string;
@@ -185,7 +186,7 @@ export const OverviewPage: React.FC = () => {
   if (repoLoading || overviewLoading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[450px] text-center">
-        <RefreshCw className="size-7 text-emerald-600 animate-spin mb-3" />
+        <RefreshCw className="size-7 text-emerald-700 animate-spin mb-3" />
         <h3 className="text-base font-medium text-zinc-900 text-balance">Synthesizing Architecture Overview...</h3>
         <p className="text-xs text-zinc-500 max-w-sm mt-1 text-pretty">
           Extracting AST symbols, mapping dependencies, and generating verified reading paths.
@@ -250,7 +251,7 @@ export const OverviewPage: React.FC = () => {
       {/* Surface Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-zinc-200">
         <div className="flex items-center gap-3">
-          <div className="size-9 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
+          <div className="size-9 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700">
             <Layers className="size-4" />
           </div>
           <div>
@@ -279,7 +280,7 @@ export const OverviewPage: React.FC = () => {
           >
             <RefreshCw
               className={`size-3.5 ${
-                regenerateMutation.isPending || overviewRefetching ? "animate-spin text-emerald-600" : ""
+                regenerateMutation.isPending || overviewRefetching ? "animate-spin text-emerald-700" : ""
               }`}
             />
             <span>Regenerate Summary</span>
@@ -294,7 +295,7 @@ export const OverviewPage: React.FC = () => {
           <span className="text-base font-semibold font-mono text-zinc-900 tabular-nums block mt-0.5">
             {totalFiles}
           </span>
-          <span className="text-[10px] text-zinc-400 block font-mono tabular-nums">
+          <span className="text-[11px] text-zinc-500 block font-mono tabular-nums">
             {stats?.file_counts_by_kind?.code ?? totalFiles} code, {stats?.file_counts_by_kind?.doc ?? 0} docs
           </span>
         </div>
@@ -304,15 +305,15 @@ export const OverviewPage: React.FC = () => {
           <span className="text-base font-semibold font-mono text-zinc-900 tabular-nums block mt-0.5">
             {totalLoc.toLocaleString()}
           </span>
-          <span className="text-[10px] text-zinc-400 block">across repository</span>
+          <span className="text-[11px] text-zinc-500 block">across repository</span>
         </div>
 
         <div className="px-3 sm:px-4 py-1.5">
           <span className="text-[11px] text-zinc-500 block font-medium">AST Symbols</span>
-          <span className="text-base font-semibold font-mono text-emerald-600 tabular-nums block mt-0.5">
+          <span className="text-base font-semibold font-mono text-emerald-700 tabular-nums block mt-0.5">
             {totalSymbols}
           </span>
-          <span className="text-[10px] text-zinc-400 block">functions &amp; classes</span>
+          <span className="text-[11px] text-zinc-500 block">functions &amp; classes</span>
         </div>
 
         <div className="px-3 sm:px-4 py-1.5">
@@ -320,16 +321,16 @@ export const OverviewPage: React.FC = () => {
           <span className="text-base font-semibold font-mono text-zinc-900 tabular-nums block mt-0.5">
             {totalChunks}
           </span>
-          <span className="text-[10px] text-zinc-400 block">indexed for retrieval</span>
+          <span className="text-[11px] text-zinc-500 block">indexed for retrieval</span>
         </div>
 
         <div className="px-3 sm:px-4 py-1.5">
           <span className="text-[11px] text-zinc-500 block font-medium">Secret Redaction</span>
-          <span className="text-base font-semibold font-mono text-emerald-600 tabular-nums block mt-0.5 flex items-center gap-1.5">
+          <span className="text-base font-semibold font-mono text-emerald-700 tabular-nums block mt-0.5 flex items-center gap-1.5">
             <ShieldCheck className="size-3.5 shrink-0" />
             <span>{totalRedactions === 0 ? "Clean" : `${totalRedactions} redacted`}</span>
           </span>
-          <span className="text-[10px] text-zinc-400 block">zero secrets exposed</span>
+          <span className="text-[11px] text-zinc-500 block">zero secrets exposed</span>
         </div>
       </div>
 
@@ -338,7 +339,7 @@ export const OverviewPage: React.FC = () => {
         <div className="p-3.5 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-2.5">
           <div className="flex items-center justify-between text-xs text-zinc-600">
             <span className="flex items-center gap-1.5 font-medium text-zinc-900">
-              <Code2 className="size-3.5 text-emerald-600" />
+              <Code2 className="size-3.5 text-emerald-700" />
               <span>Language Distribution</span>
             </span>
             <span className="font-mono text-[11px] text-zinc-500 tabular-nums">
@@ -376,7 +377,7 @@ export const OverviewPage: React.FC = () => {
       {overview?.suggested_questions && overview.suggested_questions.length > 0 && (
         <div className="p-3.5 rounded-xl bg-emerald-50/50 border border-emerald-100 shadow-xs space-y-2">
           <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-900">
-            <Sparkles className="size-3.5 text-emerald-600" />
+            <Sparkles className="size-3.5 text-emerald-700" />
             <span>Explore with Agentic QA</span>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -392,7 +393,7 @@ export const OverviewPage: React.FC = () => {
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-zinc-200 text-xs text-zinc-700 hover:text-emerald-700 hover:border-emerald-300 hover:bg-emerald-50/40 transition-colors cursor-pointer text-left group shadow-xs"
               >
                 <span>{question}</span>
-                <ArrowRight className="size-3 text-zinc-400 group-hover:text-emerald-600 shrink-0 transition-transform group-hover:translate-x-0.5" />
+                <ArrowRight className="size-3 text-zinc-500 group-hover:text-emerald-700 shrink-0 transition-transform group-hover:translate-x-0.5" />
               </button>
             ))}
           </div>
@@ -407,7 +408,7 @@ export const OverviewPage: React.FC = () => {
           <div className="p-6 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-4">
             <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
               <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900 text-balance">
-                <BookOpen className="size-4 text-emerald-600" />
+                <BookOpen className="size-4 text-emerald-700" />
                 <span>Architecture &amp; System Tour</span>
               </div>
               {overview?.updated_at && (
@@ -474,7 +475,7 @@ export const OverviewPage: React.FC = () => {
             <div className="p-6 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-4">
               <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
                 <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900 text-balance">
-                  <Compass className="size-4 text-emerald-600" />
+                  <Compass className="size-4 text-emerald-700" />
                   <span>Onboarding Reading Order</span>
                 </div>
                 <span className="text-[11px] text-zinc-500 font-mono tabular-nums">
@@ -486,7 +487,7 @@ export const OverviewPage: React.FC = () => {
                 {overview.reading_order.map((step) => (
                   <div key={step.step} className="relative group">
                     {/* Node Dot */}
-                    <div className="absolute -left-6 top-1 size-5 rounded-full bg-white border border-zinc-300 text-emerald-600 flex items-center justify-center text-[10px] font-mono font-bold group-hover:border-emerald-500 group-hover:bg-emerald-50 transition-colors tabular-nums shadow-xs">
+                    <div className="absolute -left-6 top-1 size-5 rounded-full bg-white border border-zinc-300 text-emerald-700 flex items-center justify-center text-[11px] font-mono font-bold group-hover:border-emerald-500 group-hover:bg-emerald-50 transition-colors tabular-nums shadow-xs">
                       {step.step}
                     </div>
 
@@ -494,12 +495,12 @@ export const OverviewPage: React.FC = () => {
                       <div className="flex items-center gap-2 flex-wrap">
                         <Link
                           to={`/app/repos/${repoId}/explorer?file=${encodeURIComponent(step.path)}`}
-                          className="font-mono text-xs font-semibold text-zinc-900 hover:text-emerald-600 transition-colors flex items-center gap-1 truncate"
+                          className="font-mono text-xs font-semibold text-zinc-900 hover:text-emerald-700 transition-colors flex items-center gap-1 truncate"
                         >
                           <span>{step.path}</span>
                           <ExternalLink className="size-3 shrink-0 opacity-50" />
                         </Link>
-                        <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-white text-zinc-600 border border-zinc-200">
+                        <span className="px-1.5 py-0.5 rounded text-[11px] font-mono bg-white text-zinc-600 border border-zinc-200">
                           {step.category.replace("_", " ")}
                         </span>
                       </div>
@@ -519,7 +520,7 @@ export const OverviewPage: React.FC = () => {
           {/* Tech Stack */}
           <div className="p-5 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-4">
             <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900 border-b border-zinc-200 pb-3 text-balance">
-              <Boxes className="size-4 text-emerald-600" />
+              <Boxes className="size-4 text-emerald-700" />
               <span>Technology Stack</span>
             </div>
 
@@ -529,7 +530,7 @@ export const OverviewPage: React.FC = () => {
               <div className="space-y-3.5">
                 {Object.entries(techByCategory).map(([cat, items]) => (
                   <div key={cat} className="space-y-1.5">
-                    <span className="text-[10px] text-zinc-500 font-semibold block font-mono">
+                    <span className="text-[11px] text-zinc-500 font-semibold block font-mono">
                       {cat}
                     </span>
                     <div className="flex flex-wrap gap-1.5">
@@ -539,7 +540,7 @@ export const OverviewPage: React.FC = () => {
                           className="px-2 py-1 rounded-md bg-zinc-50 border border-zinc-200 text-xs text-zinc-800 flex items-center gap-1.5 shadow-xs"
                           title={tech.evidence ? `Evidence: ${tech.evidence}` : tech.name}
                         >
-                          <span className="size-1.5 rounded-full bg-emerald-600" />
+                          <span className="size-1.5 rounded-full bg-emerald-700" />
                           <span>{tech.name}</span>
                         </div>
                       ))}
@@ -553,7 +554,7 @@ export const OverviewPage: React.FC = () => {
           {/* Application Entry Points */}
           <div className="p-5 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-4">
             <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900 border-b border-zinc-200 pb-3 text-balance">
-              <Terminal className="size-4 text-teal-600" />
+              <Terminal className="size-4 text-teal-700" />
               <span>Application Entry Points</span>
             </div>
 
@@ -569,13 +570,13 @@ export const OverviewPage: React.FC = () => {
                     <div className="flex items-center justify-between gap-2">
                       <Link
                         to={`/app/repos/${repoId}/explorer?file=${encodeURIComponent(ep.path)}#L${ep.line}`}
-                        className="font-mono text-xs font-semibold text-zinc-900 hover:text-emerald-600 transition-colors truncate flex items-center gap-1"
+                        className="font-mono text-xs font-semibold text-zinc-900 hover:text-emerald-700 transition-colors truncate flex items-center gap-1"
                       >
                         <span className="truncate">{ep.path}</span>
-                        <span className="text-[10px] text-zinc-500 tabular-nums">:{ep.line}</span>
+                        <span className="text-[11px] text-zinc-500 tabular-nums">:{ep.line}</span>
                         <ExternalLink className="size-3 shrink-0 opacity-50" />
                       </Link>
-                      <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-emerald-50 border border-emerald-200 text-emerald-700 shrink-0">
+                      <span className="px-1.5 py-0.5 rounded text-[11px] font-mono bg-emerald-50 border border-emerald-200 text-emerald-700 shrink-0">
                         {ep.kind.replace("_", " ")}
                       </span>
                     </div>
@@ -592,7 +593,7 @@ export const OverviewPage: React.FC = () => {
 
       {/* Interactive Citation Snippet Drawer Modal */}
       {activeSource && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+        <DialogOverlay label="Cited source" onClose={() => setActiveSource(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
           <div className="relative w-full max-w-2xl bg-white border border-zinc-200 rounded-xl shadow-2xl p-5 text-zinc-900 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-start justify-between pb-3 border-b border-zinc-200">
               <div>
@@ -612,7 +613,7 @@ export const OverviewPage: React.FC = () => {
               <button
                 onClick={() => setActiveSource(null)}
                 aria-label="Close citation details"
-                className="text-zinc-400 hover:text-zinc-700 transition-colors p-1 rounded-md"
+                className="text-zinc-500 hover:text-zinc-700 transition-colors p-1 rounded-md"
               >
                 <X className="size-5" />
               </button>
@@ -634,7 +635,7 @@ export const OverviewPage: React.FC = () => {
               <Link
                 to={`/app/repos/${repoId}/explorer?file=${encodeURIComponent(activeSource.path)}#L${activeSource.start_line}`}
                 onClick={() => setActiveSource(null)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 text-white hover:bg-emerald-700 transition-colors shadow-xs"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-700 text-white hover:bg-emerald-800 transition-colors shadow-xs"
               >
                 <FileText className="size-3.5" />
                 <span>Open in Explorer</span>
@@ -647,7 +648,7 @@ export const OverviewPage: React.FC = () => {
               </button>
             </div>
           </div>
-        </div>
+        </DialogOverlay>
       )}
     </div>
   );

@@ -18,7 +18,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useAuthStore } from "../../stores/authStore";
-import { getAccessToken, getCsrfTokenFromCookie } from "../../api/client";
+import { getAccessToken, getCsrfTokenFromCookie, authFetch } from "../../api/client";
 
 interface UserProfile {
   id: string;
@@ -91,7 +91,7 @@ export const SettingsPage: React.FC = () => {
   const fetchProfile = async () => {
     try {
       const token = getAccessToken();
-      const res = await fetch("/api/v1/users/me", {
+      const res = await authFetch("/api/v1/users/me", {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
@@ -117,7 +117,7 @@ export const SettingsPage: React.FC = () => {
     setIsLoadingUsage(true);
     try {
       const token = getAccessToken();
-      const res = await fetch("/api/v1/users/me/usage", {
+      const res = await authFetch("/api/v1/users/me/usage", {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
@@ -138,7 +138,7 @@ export const SettingsPage: React.FC = () => {
     setProfileMessage(null);
     try {
       const token = getAccessToken();
-      const res = await fetch("/api/v1/users/me", {
+      const res = await authFetch("/api/v1/users/me", {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -167,7 +167,7 @@ export const SettingsPage: React.FC = () => {
     setGithubMessage(null);
     try {
       const token = getAccessToken();
-      const res = await fetch("/api/v1/users/me/github-token/test", {
+      const res = await authFetch("/api/v1/users/me/github-token/test", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -204,7 +204,7 @@ export const SettingsPage: React.FC = () => {
     setGithubMessage(null);
     try {
       const token = getAccessToken();
-      const res = await fetch("/api/v1/users/me/github-token", {
+      const res = await authFetch("/api/v1/users/me/github-token", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -234,7 +234,7 @@ export const SettingsPage: React.FC = () => {
     setGithubMessage(null);
     try {
       const token = getAccessToken();
-      const res = await fetch("/api/v1/users/me/github-token", {
+      const res = await authFetch("/api/v1/users/me/github-token", {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -256,8 +256,8 @@ export const SettingsPage: React.FC = () => {
     e.preventDefault();
     setSecurityMessage(null);
 
-    if (newPassword.length < 12) {
-      setSecurityMessage({ type: "error", text: "New password must be at least 12 characters long." });
+    if (newPassword.length < 10) {
+      setSecurityMessage({ type: "error", text: "New password must be at least 10 characters long." });
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -268,7 +268,7 @@ export const SettingsPage: React.FC = () => {
     setIsChangingPassword(true);
     try {
       const token = getAccessToken();
-      const res = await fetch("/api/v1/users/me/password", {
+      const res = await authFetch("/api/v1/users/me/password", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -302,7 +302,7 @@ export const SettingsPage: React.FC = () => {
     try {
       const token = getAccessToken();
       const csrfToken = getCsrfTokenFromCookie() || "";
-      await fetch("/api/v1/auth/logout-all", {
+      await authFetch("/api/v1/auth/logout-all", {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -335,7 +335,7 @@ export const SettingsPage: React.FC = () => {
           onClick={() => setActiveTab("profile")}
           className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px cursor-pointer ${
             activeTab === "profile"
-              ? "border-emerald-600 text-emerald-600"
+              ? "border-emerald-600 text-emerald-700"
               : "border-transparent text-zinc-500 hover:text-zinc-900"
           }`}
         >
@@ -346,7 +346,7 @@ export const SettingsPage: React.FC = () => {
           onClick={() => setActiveTab("github")}
           className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px cursor-pointer ${
             activeTab === "github"
-              ? "border-emerald-600 text-emerald-600"
+              ? "border-emerald-600 text-emerald-700"
               : "border-transparent text-zinc-500 hover:text-zinc-900"
           }`}
         >
@@ -357,7 +357,7 @@ export const SettingsPage: React.FC = () => {
           onClick={() => setActiveTab("security")}
           className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px cursor-pointer ${
             activeTab === "security"
-              ? "border-emerald-600 text-emerald-600"
+              ? "border-emerald-600 text-emerald-700"
               : "border-transparent text-zinc-500 hover:text-zinc-900"
           }`}
         >
@@ -368,7 +368,7 @@ export const SettingsPage: React.FC = () => {
           onClick={() => setActiveTab("usage")}
           className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px cursor-pointer ${
             activeTab === "usage"
-              ? "border-emerald-600 text-emerald-600"
+              ? "border-emerald-600 text-emerald-700"
               : "border-transparent text-zinc-500 hover:text-zinc-900"
           }`}
         >
@@ -400,10 +400,10 @@ export const SettingsPage: React.FC = () => {
 
           <form onSubmit={handleSaveProfile} className="space-y-4 max-w-xl">
             <div>
-              <label className="block text-xs font-semibold uppercase text-zinc-700 mb-1">
+              <label htmlFor="settings-full-name" className="block text-xs font-semibold uppercase text-zinc-700 mb-1">
                 Full Name
               </label>
-              <input
+              <input id="settings-full-name"
                 type="text"
                 value={profileName}
                 onChange={(e) => setProfileName(e.target.value)}
@@ -413,10 +413,10 @@ export const SettingsPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold uppercase text-zinc-700 mb-1">
+              <label htmlFor="settings-email-address" className="block text-xs font-semibold uppercase text-zinc-700 mb-1">
                 Email Address
               </label>
-              <input
+              <input id="settings-email-address"
                 type="text"
                 disabled
                 value={profile?.email || authUser?.email || ""}
@@ -426,10 +426,10 @@ export const SettingsPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold uppercase text-zinc-700 mb-1">
+              <label htmlFor="settings-avatar-url" className="block text-xs font-semibold uppercase text-zinc-700 mb-1">
                 Avatar URL
               </label>
-              <input
+              <input id="settings-avatar-url"
                 type="url"
                 value={avatarUrl}
                 onChange={(e) => setAvatarUrl(e.target.value)}
@@ -442,7 +442,7 @@ export const SettingsPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={isSavingProfile}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50 cursor-pointer shadow-xs"
+                className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50 cursor-pointer shadow-xs"
               >
                 {isSavingProfile ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
                 Save Profile
@@ -470,7 +470,7 @@ export const SettingsPage: React.FC = () => {
 
           {/* Scopes Reminder Banner */}
           <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4 flex items-start gap-3 text-sm text-emerald-800">
-            <Github className="size-5 text-emerald-600 shrink-0 mt-0.5" />
+            <Github className="size-5 text-emerald-700 shrink-0 mt-0.5" />
             <div>
               <p className="font-semibold text-zinc-900">Required Permissions</p>
               <p className="text-xs text-emerald-700 mt-0.5 text-pretty">
@@ -526,11 +526,11 @@ export const SettingsPage: React.FC = () => {
           {/* PAT Input */}
           <div className="space-y-4 max-w-xl">
             <div>
-              <label className="block text-xs font-semibold uppercase text-zinc-700 mb-1">
+              <label htmlFor="settings-personal-access-token-pat" className="block text-xs font-semibold uppercase text-zinc-700 mb-1">
                 Personal Access Token (PAT)
               </label>
               <div className="relative">
-                <input
+                <input id="settings-personal-access-token-pat"
                   type={showPat ? "text" : "password"}
                   value={githubPat}
                   onChange={(e) => setGithubPat(e.target.value)}
@@ -541,7 +541,7 @@ export const SettingsPage: React.FC = () => {
                   type="button"
                   aria-label={showPat ? "Hide personal access token" : "Show personal access token"}
                   onClick={() => setShowPat(!showPat)}
-                  className="absolute right-3 top-2.5 text-zinc-400 hover:text-zinc-600 transition-colors cursor-pointer"
+                  className="absolute right-3 top-2.5 text-zinc-500 hover:text-zinc-600 transition-colors cursor-pointer"
                 >
                   {showPat ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                 </button>
@@ -553,7 +553,7 @@ export const SettingsPage: React.FC = () => {
                 type="button"
                 onClick={handleSavePat}
                 disabled={isSavingPat || !githubPat}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50 cursor-pointer shadow-xs"
+                className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50 cursor-pointer shadow-xs"
               >
                 {isSavingPat ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
                 Save & Encrypt
@@ -599,10 +599,10 @@ export const SettingsPage: React.FC = () => {
 
             <form onSubmit={handleChangePassword} className="space-y-4 max-w-xl">
               <div>
-                <label className="block text-xs font-semibold uppercase text-zinc-700 mb-1">
+                <label htmlFor="settings-current-password" className="block text-xs font-semibold uppercase text-zinc-700 mb-1">
                   Current Password
                 </label>
-                <input
+                <input id="settings-current-password"
                   type="password"
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
@@ -612,10 +612,10 @@ export const SettingsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold uppercase text-zinc-700 mb-1">
-                  New Password (min 12 chars)
+                <label htmlFor="settings-new-password" className="block text-xs font-semibold uppercase text-zinc-700 mb-1">
+                  New Password (min 10 chars)
                 </label>
-                <input
+                <input id="settings-new-password"
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
@@ -625,10 +625,10 @@ export const SettingsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold uppercase text-zinc-700 mb-1">
+                <label htmlFor="settings-confirm-new-password" className="block text-xs font-semibold uppercase text-zinc-700 mb-1">
                   Confirm New Password
                 </label>
-                <input
+                <input id="settings-confirm-new-password"
                   type="password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
@@ -640,7 +640,7 @@ export const SettingsPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={isChangingPassword}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50 cursor-pointer shadow-xs"
+                className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50 cursor-pointer shadow-xs"
               >
                 {isChangingPassword ? <Loader2 className="size-4 animate-spin" /> : <KeyRound className="size-4" />}
                 Update Password
@@ -760,7 +760,7 @@ const QuotaCard: React.FC<QuotaCardProps> = ({ title, current, limit, unit }) =>
       <div className="w-full bg-zinc-200 rounded-full h-2 overflow-hidden">
         <div
           className={`h-full transition-all duration-300 ${
-            percentage >= 90 ? "bg-rose-500" : percentage >= 75 ? "bg-amber-500" : "bg-emerald-500"
+            percentage >= 90 ? "bg-rose-500" : percentage >= 75 ? "bg-amber-500" : "bg-emerald-700"
           }`}
           style={{ width: `${percentage}%` }}
         />

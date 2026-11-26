@@ -45,6 +45,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/webhooks/github": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * GitHub Pull Request Webhook
+         * @description Receives, verifies, and dispatches GitHub pull request webhook events.
+         */
+        post: operations["github_webhook_api_v1_webhooks_github_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/register": {
         parameters: {
             query?: never;
@@ -953,7 +973,7 @@ export interface paths {
         put?: never;
         /**
          * Reset User Password
-         * @description Administrator resets a user's password (§12).
+         * @description Administrator resets a user's password (§12) and signs the user out everywhere.
          */
         post: operations["reset_user_password_api_v1_admin_users__user_id__reset_password_post"];
         delete?: never;
@@ -1134,32 +1154,12 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Export review report as Markdown
+         * Export review report as Markdown or JSON
          * @description Exports review report as downloadable Markdown or JSON.
          */
         get: operations["export_review_api_v1_reviews__review_id__export_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/webhooks/github": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * GitHub Pull Request Webhook
-         * @description Receives, verifies, and dispatches GitHub pull request webhook events.
-         */
-        post: operations["github_webhook_api_v1_webhooks_github_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1957,10 +1957,7 @@ export interface components {
         };
         /** LoginRequest */
         LoginRequest: {
-            /**
-             * Email
-             * Format: email
-             */
+            /** Email */
             email: string;
             /** Password */
             password: string;
@@ -2106,10 +2103,7 @@ export interface components {
         };
         /** RegisterRequest */
         RegisterRequest: {
-            /**
-             * Email
-             * Format: email
-             */
+            /** Email */
             email: string;
             /** Name */
             name: string;
@@ -2396,6 +2390,11 @@ export interface components {
              * @default 0
              */
             score: number;
+            /**
+             * Norm Score
+             * @default 0
+             */
+            norm_score: number;
             ranks?: components["schemas"]["RankScores"];
             /** Rerank Score */
             rerank_score?: number | null;
@@ -3060,6 +3059,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthReadyResponse"];
+                };
+            };
+        };
+    };
+    github_webhook_api_v1_webhooks_github_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Hub-Signature-256"?: string | null;
+                "X-GitHub-Event"?: string | null;
+                "X-GitHub-Delivery"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -5221,41 +5255,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    github_webhook_api_v1_webhooks_github_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Hub-Signature-256"?: string | null;
-                "X-GitHub-Event"?: string | null;
-                "X-GitHub-Delivery"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
                 };
             };
             /** @description Validation Error */

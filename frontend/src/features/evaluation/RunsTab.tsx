@@ -12,7 +12,8 @@ import {
   X,
 } from "lucide-react";
 import { Benchmark, EvalEstimateResponse, EvalRunSummary } from "./types";
-import { getAccessToken } from "../../api/client";
+import { getAccessToken, authFetch } from "../../api/client";
+import { DialogOverlay } from "../../components/ui/DialogOverlay";
 
 interface RunsTabProps {
   runs: EvalRunSummary[];
@@ -81,7 +82,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
       setIsEstimating(true);
       try {
         const token = getAccessToken();
-        const res = await fetch("/api/v1/eval/estimate", {
+        const res = await authFetch("/api/v1/eval/estimate", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -123,7 +124,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
     setIsStarting(true);
     try {
       const token = getAccessToken();
-      const res = await fetch("/api/v1/eval/runs", {
+      const res = await authFetch("/api/v1/eval/runs", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -199,7 +200,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
 
         <button
           onClick={() => setIsNewRunOpen(true)}
-          className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium transition-colors shadow-xs cursor-pointer"
+          className="flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-sm font-medium transition-colors shadow-xs cursor-pointer"
         >
           <Play className="size-4 fill-current" />
           New Evaluation Run
@@ -211,14 +212,14 @@ export const RunsTab: React.FC<RunsTabProps> = ({
         <div className="py-16 text-center text-zinc-500">Loading evaluation runs...</div>
       ) : runs.length === 0 ? (
         <div className="py-16 text-center border border-dashed border-zinc-200 rounded-xl bg-white shadow-xs">
-          <TrendingUp className="size-10 text-zinc-400 mx-auto mb-3" />
+          <TrendingUp className="size-10 text-zinc-500 mx-auto mb-3" />
           <p className="text-zinc-900 font-medium">No evaluation runs recorded yet</p>
           <p className="text-xs text-zinc-500 mt-1 mb-4 text-pretty">
             Launch your first multi-strategy run against a built-in or custom benchmark.
           </p>
           <button
             onClick={() => setIsNewRunOpen(true)}
-            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-medium transition-colors shadow-xs cursor-pointer"
+            className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-medium transition-colors shadow-xs cursor-pointer"
           >
             Launch Run Now
           </button>
@@ -273,7 +274,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
                         </div>
                       </td>
                       <td className="py-3 px-4">
-                        <span className="font-semibold text-emerald-600 tabular-nums">
+                        <span className="font-semibold text-emerald-700 tabular-nums">
                           {bestMetrics ? `${(bestMetrics.hit_5 * 100).toFixed(1)}%` : "—"}
                         </span>
                       </td>
@@ -300,7 +301,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
                             onSelectRun(r.id);
                           }}
                           aria-label="View run details"
-                          className="p-1 rounded hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700 transition-colors cursor-pointer"
+                          className="p-1 rounded hover:bg-zinc-100 text-zinc-500 hover:text-zinc-700 transition-colors cursor-pointer"
                         >
                           <ChevronRight className="size-4" />
                         </button>
@@ -316,7 +317,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
 
       {/* New Run Modal with Pre-flight Estimation */}
       {isNewRunOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+        <DialogOverlay label="Start evaluation run" onClose={() => setIsNewRunOpen(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
           <div className="bg-white border border-zinc-200 rounded-xl max-w-xl w-full p-6 shadow-2xl flex flex-col max-h-[90vh]">
             <div className="flex items-center justify-between pb-3 border-b border-zinc-200 mb-4">
               <div>
@@ -332,7 +333,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
                   if (onClearPresetBenchmark) onClearPresetBenchmark();
                 }}
                 aria-label="Close dialog"
-                className="text-zinc-400 hover:text-zinc-600 cursor-pointer"
+                className="text-zinc-500 hover:text-zinc-600 cursor-pointer"
               >
                 <X className="size-5" />
               </button>
@@ -341,10 +342,10 @@ export const RunsTab: React.FC<RunsTabProps> = ({
             <div className="overflow-y-auto space-y-4 pr-1">
               {/* Benchmark Picker */}
               <div>
-                <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+                <label htmlFor="runs-benchmark-suite" className="block text-xs font-medium text-zinc-700 mb-1.5">
                   Benchmark Suite
                 </label>
-                <select
+                <select id="runs-benchmark-suite"
                   value={selectedBenchmarkId}
                   onChange={(e) => setSelectedBenchmarkId(e.target.value)}
                   className="w-full bg-white border border-zinc-200 rounded-lg px-3 py-2 text-sm text-zinc-900 focus:outline-none focus:border-emerald-500 shadow-xs"
@@ -395,7 +396,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
               <div className="flex items-center justify-between p-3 rounded-lg border border-zinc-200 bg-zinc-50">
                 <div>
                   <div className="text-xs font-medium text-zinc-900 flex items-center gap-1.5">
-                    <Sparkles className="size-3.5 text-emerald-600" />
+                    <Sparkles className="size-3.5 text-emerald-700" />
                     Generate & Score LLM Answers
                   </div>
                   <div className="text-[11px] text-zinc-500">
@@ -417,31 +418,31 @@ export const RunsTab: React.FC<RunsTabProps> = ({
                     <Cpu className="size-3.5" />
                     Pre-Flight Run Estimate
                   </span>
-                  {isEstimating && <Loader2 className="size-3.5 text-emerald-600 animate-spin" />}
+                  {isEstimating && <Loader2 className="size-3.5 text-emerald-700 animate-spin" />}
                 </div>
 
                 {estimate ? (
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
                     <div className="p-2 rounded bg-white border border-emerald-100 shadow-2xs">
-                      <div className="text-[10px] text-zinc-500 uppercase font-mono">LLM Calls</div>
+                      <div className="text-[11px] text-zinc-500 uppercase font-mono">LLM Calls</div>
                       <div className="text-sm font-bold text-zinc-900 mt-0.5 tabular-nums">
                         {estimate.estimated_llm_calls}
                       </div>
                     </div>
                     <div className="p-2 rounded bg-white border border-emerald-100 shadow-2xs">
-                      <div className="text-[10px] text-zinc-500 uppercase font-mono">Est. Tokens</div>
+                      <div className="text-[11px] text-zinc-500 uppercase font-mono">Est. Tokens</div>
                       <div className="text-sm font-bold text-zinc-900 mt-0.5 tabular-nums">
                         {estimate.estimated_tokens.toLocaleString()}
                       </div>
                     </div>
                     <div className="p-2 rounded bg-white border border-emerald-100 shadow-2xs">
-                      <div className="text-[10px] text-zinc-500 uppercase font-mono">Est. Cost</div>
+                      <div className="text-[11px] text-zinc-500 uppercase font-mono">Est. Cost</div>
                       <div className="text-sm font-bold text-emerald-700 mt-0.5 tabular-nums">
                         ${estimate.estimated_cost_usd.toFixed(4)}
                       </div>
                     </div>
                     <div className="p-2 rounded bg-white border border-emerald-100 shadow-2xs">
-                      <div className="text-[10px] text-zinc-500 uppercase font-mono">Est. Time</div>
+                      <div className="text-[11px] text-zinc-500 uppercase font-mono">Est. Time</div>
                       <div className="text-sm font-bold text-emerald-700 mt-0.5 tabular-nums">
                         ~{estimate.estimated_duration_seconds}s
                       </div>
@@ -470,7 +471,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
                 type="button"
                 onClick={handleStartRun}
                 disabled={isStarting || selectedStrategies.length === 0}
-                className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-lg text-sm font-medium transition-colors shadow-xs cursor-pointer"
+                className="flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white rounded-lg text-sm font-medium transition-colors shadow-xs cursor-pointer"
               >
                 {isStarting ? (
                   <>
@@ -486,7 +487,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </DialogOverlay>
       )}
     </div>
   );

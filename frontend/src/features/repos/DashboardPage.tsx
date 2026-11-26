@@ -105,7 +105,7 @@ export const DashboardPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl bg-white border border-zinc-200 shadow-xs">
         <div className="flex items-center gap-4">
           <img
-            src="/logo-icon.png"
+            src="/logo-mark.png"
             alt="RepoGPT Logo"
             className="size-14 object-contain drop-shadow-sm hidden sm:block shrink-0"
           />
@@ -119,7 +119,7 @@ export const DashboardPage: React.FC = () => {
 
         <button
           onClick={() => setIsAddDialogOpen(true)}
-          className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-lg text-sm font-medium transition-colors shadow-sm shadow-emerald-600/15 self-start sm:self-auto cursor-pointer shrink-0"
+          className="inline-flex items-center gap-2 bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2.5 rounded-lg text-sm font-medium transition-colors shadow-sm shadow-emerald-600/15 self-start sm:self-auto cursor-pointer shrink-0"
         >
           <Plus className="size-4" />
           <span>Add Repository</span>
@@ -129,26 +129,26 @@ export const DashboardPage: React.FC = () => {
       {/* Search and summary bar */}
       <div className="flex flex-col sm:flex-row items-center gap-4">
         <div className="relative flex-1 w-full">
-          <Search className="size-4 absolute left-3 top-3 text-zinc-400" />
-          <input
+          <Search className="size-4 absolute left-3 top-3 text-zinc-500" />
+          <input aria-label="Search repositories"
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Search repositories by name, language, or description..."
-            className="w-full bg-white border border-zinc-200 rounded-lg pl-9 pr-4 py-2 text-sm text-zinc-900 placeholder-zinc-400 focus:outline-none focus:border-emerald-500 shadow-xs transition-colors"
+            className="w-full bg-white border border-zinc-200 rounded-lg pl-9 pr-4 py-2 text-sm text-zinc-900 placeholder-zinc-500 focus:outline-none focus:border-emerald-500 shadow-xs transition-colors"
           />
         </div>
       </div>
 
       {/* Repositories Grid */}
       {isLoading ? (
-        <div className="p-12 text-center text-zinc-400">
-          <Loader2 className="size-8 animate-spin mx-auto text-emerald-600 mb-2" />
+        <div className="p-12 text-center text-zinc-500">
+          <Loader2 className="size-8 animate-spin mx-auto text-emerald-700 mb-2" />
           <p className="text-sm">Loading repositories...</p>
         </div>
       ) : filteredRepos.length === 0 ? (
         <div className="p-12 text-center bg-white border border-dashed border-zinc-300 rounded-2xl space-y-3">
-          <FolderGit2 className="size-10 text-zinc-400 mx-auto" />
+          <FolderGit2 className="size-10 text-zinc-500 mx-auto" />
           <h3 className="text-base font-semibold text-zinc-950 text-balance">No repositories found</h3>
           <p className="text-xs text-zinc-500 max-w-sm mx-auto text-pretty">
             {searchTerm
@@ -158,7 +158,7 @@ export const DashboardPage: React.FC = () => {
           {!searchTerm && (
             <button
               onClick={() => setIsAddDialogOpen(true)}
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-emerald-600 text-white text-xs font-medium rounded-lg hover:bg-emerald-700 transition-colors cursor-pointer shadow-xs"
+              className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-emerald-700 text-white text-xs font-medium rounded-lg hover:bg-emerald-800 transition-colors cursor-pointer shadow-xs"
             >
               <Plus className="size-3.5" />
               Add Repository
@@ -177,7 +177,7 @@ export const DashboardPage: React.FC = () => {
                 <div>
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-2">
-                      <FolderGit2 className="size-5 text-emerald-600" />
+                      <FolderGit2 className="size-5 text-emerald-700" />
                       <h3 className="text-base font-semibold text-zinc-950 group-hover:text-emerald-700 transition-colors text-balance">
                         {repo.display_name}
                       </h3>
@@ -194,7 +194,7 @@ export const DashboardPage: React.FC = () => {
                   {/* Ref & SHA badge */}
                   <div className="flex items-center gap-3 mt-3 text-xs text-zinc-500">
                     <div className="flex items-center gap-1 font-mono">
-                      <GitBranch className="size-3.5 text-zinc-400" />
+                      <GitBranch className="size-3.5 text-zinc-500" />
                       <span>{repo.source?.ref || "main"}</span>
                     </div>
                     {repo.commit_sha && (
@@ -212,13 +212,13 @@ export const DashboardPage: React.FC = () => {
                     <span>
                       <strong className="text-zinc-900 font-semibold">{repo.stats?.files_indexed ?? 0}</strong> files
                     </span>
-                    <span className="text-zinc-300">·</span>
+                    <span className="text-zinc-500">·</span>
                     <span>
                       <strong className="text-zinc-900 font-semibold">
                         {repo.stats?.loc ? repo.stats.loc.toLocaleString() : 0}
                       </strong> LOC
                     </span>
-                    <span className="text-zinc-300">·</span>
+                    <span className="text-zinc-500">·</span>
                     <span className="text-emerald-700 font-medium">
                       {repo.stats?.redactions === 0 ? "0 secrets" : `${repo.stats?.redactions} redacted`}
                     </span>
@@ -230,13 +230,13 @@ export const DashboardPage: React.FC = () => {
                       {languages.slice(0, 4).map((lang) => (
                         <span
                           key={lang}
-                          className="px-2 py-0.5 bg-zinc-50 border border-zinc-200 rounded-md text-[10px] font-mono text-zinc-700"
+                          className="px-2 py-0.5 bg-zinc-50 border border-zinc-200 rounded-md text-[11px] font-mono text-zinc-700"
                         >
                           {lang}
                         </span>
                       ))}
                       {languages.length > 4 && (
-                        <span className="text-[10px] text-zinc-400 font-mono self-center tabular-nums">
+                        <span className="text-[11px] text-zinc-500 font-mono self-center tabular-nums">
                           +{languages.length - 4}
                         </span>
                       )}
@@ -292,7 +292,7 @@ export const DashboardPage: React.FC = () => {
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => handleDelete(repo.id, repo.display_name)}
-                      className="p-1.5 text-zinc-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                      className="p-1.5 text-zinc-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
                       title="Delete Repository"
                       aria-label={`Delete repository ${repo.display_name}`}
                     >
@@ -340,7 +340,7 @@ const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
   switch (status) {
     case "ready":
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
           <CheckCircle2 className="size-3" />
           Ready
         </span>
@@ -348,21 +348,21 @@ const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
     case "processing":
     case "syncing":
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-teal-50 text-teal-700 border border-teal-200">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-teal-50 text-teal-700 border border-teal-200">
           <Loader2 className="size-3 animate-spin" />
           Processing
         </span>
       );
     case "queued":
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
           <Clock className="size-3" />
           Queued
         </span>
       );
     case "failed":
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-50 text-red-700 border border-red-200">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-50 text-red-700 border border-red-200">
           <AlertCircle className="size-3" />
           Failed
         </span>

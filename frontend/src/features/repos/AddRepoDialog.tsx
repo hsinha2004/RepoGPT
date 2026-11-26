@@ -8,6 +8,7 @@ import {
   FileCode2,
 } from "lucide-react";
 import { authFetch } from "../../api/client";
+import { DialogOverlay } from "../../components/ui/DialogOverlay";
 
 interface AddRepoDialogProps {
   isOpen: boolean;
@@ -104,12 +105,12 @@ export const AddRepoDialog: React.FC<AddRepoDialogProps> = ({ isOpen, onClose, o
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+    <DialogOverlay label="Add repository" onClose={onClose} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
       <div className="relative w-full max-w-lg bg-white border border-zinc-200 rounded-2xl shadow-2xl p-6 text-zinc-900 animate-in fade-in zoom-in-95 duration-150">
         <button
           onClick={onClose}
           aria-label="Close dialog"
-          className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 hover:bg-zinc-100 absolute right-4 top-4 transition-colors cursor-pointer"
+          className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 absolute right-4 top-4 transition-colors cursor-pointer"
         >
           <X className="size-5" />
         </button>
@@ -146,7 +147,7 @@ export const AddRepoDialog: React.FC<AddRepoDialogProps> = ({ isOpen, onClose, o
         </div>
 
         {errorMessage && (
-          <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm flex items-center gap-2 text-pretty">
+          <div role="alert" className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm flex items-center gap-2 text-pretty">
             <AlertCircle className="size-4 shrink-0" />
             <span>{errorMessage}</span>
           </div>
@@ -156,10 +157,10 @@ export const AddRepoDialog: React.FC<AddRepoDialogProps> = ({ isOpen, onClose, o
         {tab === "github" ? (
           <form onSubmit={handleGitHubSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold uppercase text-zinc-700 mb-1 font-mono">
+              <label htmlFor="addrepodialog-github-repository-url-or-shorthand" className="block text-xs font-semibold uppercase text-zinc-700 mb-1 font-mono">
                 GitHub Repository URL or Shorthand
               </label>
-              <input
+              <input id="addrepodialog-github-repository-url-or-shorthand"
                 type="text"
                 placeholder="https://github.com/fastapi/fastapi or owner/repo"
                 value={githubUrl}
@@ -173,10 +174,10 @@ export const AddRepoDialog: React.FC<AddRepoDialogProps> = ({ isOpen, onClose, o
             </div>
 
             <div>
-              <label className="block text-xs font-semibold uppercase text-zinc-700 mb-1 font-mono">
+              <label htmlFor="addrepodialog-branch-tag-or-commit-sha-optional" className="block text-xs font-semibold uppercase text-zinc-700 mb-1 font-mono">
                 Branch, Tag, or Commit SHA (Optional)
               </label>
-              <input
+              <input id="addrepodialog-branch-tag-or-commit-sha-optional"
                 type="text"
                 placeholder="main (defaults to repository default branch)"
                 value={githubRef}
@@ -196,7 +197,7 @@ export const AddRepoDialog: React.FC<AddRepoDialogProps> = ({ isOpen, onClose, o
               <button
                 type="submit"
                 disabled={isSubmitting || !githubUrl.trim()}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50 cursor-pointer shadow-xs"
+                className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50 cursor-pointer shadow-xs"
               >
                 {isSubmitting ? <Loader2 className="size-4 animate-spin" /> : <Github className="size-4" />}
                 Ingest Repository
@@ -219,7 +220,7 @@ export const AddRepoDialog: React.FC<AddRepoDialogProps> = ({ isOpen, onClose, o
                   id="zip-upload-input"
                 />
                 <label htmlFor="zip-upload-input" className="cursor-pointer flex flex-col items-center">
-                  <FileCode2 className="size-8 text-emerald-600 mb-2" />
+                  <FileCode2 className="size-8 text-emerald-700 mb-2" />
                   <span className="text-sm font-medium text-zinc-950 text-balance">
                     {selectedFile ? selectedFile.name : "Click to select a .zip codebase archive"}
                   </span>
@@ -233,10 +234,10 @@ export const AddRepoDialog: React.FC<AddRepoDialogProps> = ({ isOpen, onClose, o
             </div>
 
             <div>
-              <label className="block text-xs font-semibold uppercase text-zinc-700 mb-1 font-mono">
+              <label htmlFor="addrepodialog-display-name-optional" className="block text-xs font-semibold uppercase text-zinc-700 mb-1 font-mono">
                 Display Name (Optional)
               </label>
-              <input
+              <input id="addrepodialog-display-name-optional"
                 type="text"
                 placeholder="My Project"
                 value={uploadDisplayName}
@@ -256,7 +257,7 @@ export const AddRepoDialog: React.FC<AddRepoDialogProps> = ({ isOpen, onClose, o
               <button
                 type="submit"
                 disabled={isSubmitting || !selectedFile}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50 cursor-pointer shadow-xs"
+                className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50 cursor-pointer shadow-xs"
               >
                 {isSubmitting ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
                 Upload & Ingest
@@ -265,6 +266,6 @@ export const AddRepoDialog: React.FC<AddRepoDialogProps> = ({ isOpen, onClose, o
           </form>
         )}
       </div>
-    </div>
+    </DialogOverlay>
   );
 };
