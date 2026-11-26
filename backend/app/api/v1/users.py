@@ -2,14 +2,19 @@
 User account management endpoints (profile, password, PAT, deletion, usage).
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, Response
 
 from app.core.config import get_settings
 from app.core.deps import get_current_user
-from app.core.quotas import get_seconds_until_midnight_utc
+from app.core.quotas import (
+    QUOTA_KINDS,
+    get_quota_usage,
+    get_seconds_until_midnight_utc,
+    quota_limit,
+)
 from app.schemas.auth import (
     ChangePasswordRequest,
     PatStatusResponse,
@@ -108,32 +113,16 @@ async def test_pat(
 
 @router.get("/me/usage", response_model=UserUsageResponse, summary="Get quotas and usage")
 async def get_usage(
-    _user: dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> UserUsageResponse:
-    settings = get_settings()
-    now_utc = datetime.now(UTC)
-    seconds_until_midnight = get_seconds_until_midnight_utc()
-    from datetime import timedelta
-
-    reset_at = (now_utc + timedelta(seconds=seconds_until_midnight)).isoformat()
-
+    reset_at = (datetime.now(UTC) + timedelta(seconds=get_seconds_until_midnight_utc())).isoformat()
+    usage = await get_quota_usage(str(user["_id"]))
     quotas_map = {
-        "questions": UsageQuotaItem(
-            current=0, limit=settings.DEFAULT_QUOTA_QUESTIONS_PER_DAY, reset_at=reset_at
-        ),
-        "ingestions": UsageQuotaItem(
-            current=0, limit=settings.DEFAULT_QUOTA_INGESTIONS_PER_DAY, reset_at=reset_at
-        ),
-        "reviews": UsageQuotaItem(
-            current=0, limit=settings.DEFAULT_QUOTA_REVIEWS_PER_DAY, reset_at=reset_at
-        ),
-        "tokens": UsageQuotaItem(
-            current=0, limit=settings.DEFAULT_QUOTA_TOKENS_PER_DAY, reset_at=reset_at
-        ),
+        kind: UsageQuotaItem(current=usage[kind], limit=quota_limit(kind), reset_at=reset_at)
+        for kind in QUOTA_KINDS
     }
-
     return UserUsageResponse(
         quotas=quotas_map,
-        stats_today={"questions": 0, "tokens": 0, "reviews": 0},
-        stats_30d={"questions": 0, "tokens": 0, "reviews": 0},
+        stats_today={k: usage[k] for k in ("questions", "tokens", "reviews")},
+        stats_30d={},
     )

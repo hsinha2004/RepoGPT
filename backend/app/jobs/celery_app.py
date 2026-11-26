@@ -1,7 +1,8 @@
 """
 Celery application instance and configuration (§8.12).
 Broker: Redis DB 0. Serializer: JSON only (no pickle). Prefetch: 1.
-Queues: ingest, eval, review.
+Queue: ingest (repository ingestion). Evaluation runs and PR reviews execute in the API
+process; no retries are configured because a failed ingestion is re-run explicitly.
 """
 
 from celery import Celery  # type: ignore[import-untyped]
@@ -39,14 +40,6 @@ celery_app.conf.update(
         "ingest_repository_task": {
             "time_limit": 4200,  # 70 minutes hard limit
             "soft_time_limit": 3600,  # 60 minutes soft limit
-        },
-        "evaluate_benchmark_task": {
-            "time_limit": 7800,  # 130 minutes hard limit
-            "soft_time_limit": 7200,  # 120 minutes soft limit
-        },
-        "review_pull_request_task": {
-            "time_limit": 1500,  # 25 minutes hard limit
-            "soft_time_limit": 1200,  # 20 minutes soft limit
         },
     },
 )

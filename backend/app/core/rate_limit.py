@@ -3,6 +3,7 @@ Sliding-window rate limiter backed by Redis.
 """
 
 import time
+import uuid
 from collections.abc import Callable
 from typing import Any
 
@@ -16,10 +17,12 @@ logger = structlog.get_logger(__name__)
 
 
 def get_client_ip(request: Request) -> str:
-    """Extract client IP handling forwarded headers."""
-    forwarded = request.headers.get("X-Forwarded-For")
-    if forwarded:
-        return str(forwarded.split(",")[0].strip())
+    """
+    Client IP as resolved by the ASGI server.
+
+    X-Forwarded-For is deliberately not read here: any client can set it. Uvicorn runs with
+    --proxy-headers and rewrites request.client from the header only for trusted proxies.
+    """
     client = request.client
     return str(client.host) if client else "127.0.0.1"
 
@@ -45,8 +48,8 @@ async def check_sliding_window_limit(
 
     # Remove timestamps older than the window
     pipe.zremrangebyscore(key, 0, cutoff)
-    # Add current timestamp
-    pipe.zadd(key, {str(now): now})
+    # Add current timestamp (unique member so concurrent requests are all counted)
+    pipe.zadd(key, {f"{now}:{uuid.uuid4().hex[:8]}": now})
     # Count requests in window
     pipe.zcard(key)
     # Set TTL

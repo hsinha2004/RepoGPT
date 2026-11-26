@@ -2,11 +2,21 @@
 Application Configuration and Settings (Pydantic Settings)
 """
 
+import warnings
 from functools import lru_cache
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Public placeholder values that must never protect a real deployment.
+INSECURE_DEFAULTS: dict[str, str] = {
+    "JWT_SECRET": "default-dev-secret-key-must-be-replaced-with-64-random-bytes-in-prod-environment",
+    "ENCRYPTION_KEY": "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=",
+    "ADMIN_PASSWORD": "AdminPassword123!",
+    "GITHUB_WEBHOOK_SECRET": "webhooksecret",
+}
 
 
 class Settings(BaseSettings):
@@ -117,7 +127,7 @@ class Settings(BaseSettings):
 
     # ---------- Embeddings & reranking ----------
     EMBEDDING_PROVIDER: str = Field(default="fastembed")
-    EMBEDDING_MODEL: str = Field(default="jinaai/jina-embeddings-v2-base-code")
+    EMBEDDING_MODEL: str = Field(default="BAAI/bge-small-en-v1.5")
     EMBEDDING_API_KEY: str | None = Field(default=None)
     EMBEDDING_BATCH_SIZE: int = Field(default=32)
     RERANKER_PROVIDER: str = Field(default="fastembed")
@@ -162,6 +172,25 @@ class Settings(BaseSettings):
     ACME_EMAIL: str | None = Field(default=None)
     IMAGE_TAG: str | None = Field(default=None)
 
+    @model_validator(mode="after")
+    def reject_insecure_defaults(self) -> "Settings":
+        """Refuse to run in production with the public placeholder secrets."""
+        weak = [name for name, value in INSECURE_DEFAULTS.items() if getattr(self, name) == value]
+        if not weak:
+            return self
+        if self.ENVIRONMENT == "production":
+            raise ValueError(
+                "Insecure default values in production for: "
+                + ", ".join(weak)
+                + ". Run `make setup` (scripts/generate_secrets.py) or set them explicitly."
+            )
+        if self.ENVIRONMENT == "development":
+            warnings.warn(
+                "Using public placeholder secrets for " + ", ".join(weak) + "; never deploy this.",
+                stacklevel=2,
+            )
+        return self
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
@@ -182,9 +211,9 @@ class Settings(BaseSettings):
 
     def get_redis_url(self, db: int = 0) -> str:
         if self.REDIS_URL and self.REDIS_URL.strip() and not self.REDIS_URL.strip().startswith("#"):
-            # If explicit URL provided, swap db index if requested
-            base = self.REDIS_URL.strip().rstrip("/0123456789")
-            return f"{base}/{db}"
+            # Explicit URL: replace only the path (database index), keep host, port and auth.
+            parts = urlsplit(self.REDIS_URL.strip())
+            return urlunsplit((parts.scheme, parts.netloc, f"/{db}", parts.query, parts.fragment))
         auth = f":{self.REDIS_PASSWORD}@" if self.REDIS_PASSWORD else ""
         return f"redis://{auth}{self.REDIS_HOST}:{self.REDIS_PORT}/{db}"
 

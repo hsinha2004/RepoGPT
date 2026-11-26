@@ -243,7 +243,8 @@ class IngestionPipeline:
             ):
                 extractor.extract_tar(temp_archive_path, snapshot_dir, strip_root_dir=True)
             else:
-                extractor.extract_zip(temp_archive_path, snapshot_dir, strip_root_dir=False)
+                # GitHub "Download ZIP" archives wrap everything in one folder; strip it if present.
+                extractor.extract_zip(temp_archive_path, snapshot_dir, strip_root_dir=True)
 
             await self.check_cancellation()
 
@@ -296,6 +297,10 @@ class IngestionPipeline:
             raw_content_map: dict[str, str] = {}
             all_symbols_to_upsert: list[dict[str, Any]] = []
             warnings: list[str] = []
+            if extractor.skipped_entries:
+                warnings.append(
+                    f"Skipped {len(extractor.skipped_entries)} symlink or special entries in the archive."
+                )
             if len(skipped_files) > 0:
                 warnings.append(
                     f"Filtered out {len(skipped_files)} files (binaries, lockfiles, or ignored patterns)."
@@ -626,7 +631,8 @@ class IngestionPipeline:
             readme_text = ""
             for f_doc in valid_files:
                 if f_doc.get("path", "").lower() in ("readme.md", "readme", "readme.txt"):
-                    readme_text = raw_content_map.get(f_doc["path"], "")
+                    # Redacted text only: the README is sent to the LLM for the overview.
+                    readme_text = redacted_content_map.get(f_doc["path"], "")
                     break
 
             top_files = sorted(

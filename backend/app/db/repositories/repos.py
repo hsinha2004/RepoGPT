@@ -8,6 +8,7 @@ from typing import Any
 from bson import ObjectId
 from pymongo.asynchronous.collection import AsyncCollection
 
+from app.core.config import get_settings
 from app.core.ids import to_object_id
 from app.db.mongo import get_collection
 
@@ -53,9 +54,8 @@ class RepositoryRepository:
             },
             "embedding": embedding_config
             or {
-                "provider": "fastembed",
-                "model": "BAAI/bge-small-en-v1.5",
-                "dim": 384,
+                "provider": get_settings().EMBEDDING_PROVIDER,
+                "model": get_settings().EMBEDDING_MODEL,
             },
             "settings": settings
             or {

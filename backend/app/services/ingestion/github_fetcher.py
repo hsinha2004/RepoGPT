@@ -72,6 +72,9 @@ class GitHubFetcher:
     def __init__(self, pat: str | None = None) -> None:
         self.settings = get_settings()
         self.pat = pat or self.settings.GITHUB_TOKEN
+        # The server token only raises rate limits for public repositories; it must never
+        # give users access to private repositories the operator's account can see.
+        self.using_server_token = not pat and bool(self.settings.GITHUB_TOKEN)
         self.base_url = self.settings.GITHUB_API_URL.rstrip("/")
 
     def _get_headers(self) -> dict[str, str]:
@@ -116,6 +119,11 @@ class GitHubFetcher:
                 )
 
             data = resp.json()
+            if data.get("private") and self.using_server_token:
+                raise NotFoundError(
+                    f"Repository '{owner}/{repo}' not found or is private. "
+                    "If this is a private repository, please configure a GitHub Personal Access Token in Settings."
+                )
             size_kb = data.get("size", 0)
             size_mb = size_kb / 1024
             if size_mb > self.settings.MAX_REPO_SIZE_MB:

@@ -1,16 +1,24 @@
 """
 FastAPI endpoints for Phase 2: Pull Request Code Review (§10, §12.6).
+
+Every review endpoint is scoped to the review's repository: reading needs viewer access,
+changing findings or publishing needs editor access. Foreign and missing reviews both return
+404 so review IDs cannot be enumerated (§7.5).
 """
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 from starlette.datastructures import UploadFile
 
-from app.core.deps import get_current_user, require_repo_access
-from app.core.errors import BadRequestError, NotFoundError
+from app.core.config import get_settings
+from app.core.deps import get_accessible_repo, get_current_user, require_repo_access
+from app.core.errors import BadRequestError, NotFoundError, PayloadTooLargeError
+from app.core.quotas import check_and_consume_quota
+from app.core.security import decrypt_secret
 from app.db.repositories.files import FileRepository
 from app.db.repositories.repos import RepositoryRepository
 from app.db.repositories.reviews import ReviewRepository
@@ -22,7 +30,16 @@ from app.schemas.review import (
 )
 from app.services.review.service import ReviewService
 
-router = APIRouter(tags=["reviews"])
+
+async def require_review_feature() -> None:
+    """Hide all Phase 2 routes when FEATURE_PR_REVIEW is disabled."""
+    if not get_settings().FEATURE_PR_REVIEW:
+        raise NotFoundError("Code review is disabled on this server.", code="FEATURE_DISABLED")
+
+
+router = APIRouter(tags=["reviews"], dependencies=[Depends(require_review_feature)])
+
+MAX_DIFF_UPLOAD_BYTES = 5 * 1024 * 1024
 
 
 def get_review_repository() -> ReviewRepository:
@@ -38,6 +55,34 @@ def get_review_service(
         file_repo=FileRepository(),
         symbol_repo=SymbolRepository(),
     )
+
+
+def user_github_token(user: dict[str, Any]) -> str | None:
+    """Decrypt the user's stored GitHub PAT, if any."""
+    encrypted = user.get("github_pat_encrypted")
+    if not encrypted:
+        return None
+    try:
+        return decrypt_secret(encrypted) or None
+    except Exception:
+        return None
+
+
+async def get_review_for_user(
+    review_id: str,
+    user: dict[str, Any],
+    review_repo: ReviewRepository,
+    min_role: str = "viewer",
+) -> dict[str, Any]:
+    """Load a review the user may access through its repository; 404 otherwise."""
+    doc = await review_repo.get_by_id(review_id)
+    if not doc:
+        raise NotFoundError("Review not found", code="REVIEW_NOT_FOUND")
+    try:
+        await get_accessible_repo(str(doc["repo_id"]), user, min_role)
+    except NotFoundError:
+        raise NotFoundError("Review not found", code="REVIEW_NOT_FOUND") from None
+    return doc
 
 
 def _format_review_response(doc: dict[str, Any]) -> dict[str, Any]:
@@ -81,6 +126,7 @@ async def create_review(
     review_service: ReviewService = Depends(get_review_service),
 ) -> dict[str, Any]:
     """Triggers automated code review via PR URL or uploaded .diff/.patch file."""
+    user_id = str(current_user["_id"])
     content_type = request.headers.get("content-type", "")
 
     if "multipart/form-data" in content_type:
@@ -88,13 +134,16 @@ async def create_review(
         file = form.get("file")
         if not isinstance(file, UploadFile):
             raise BadRequestError("Patch file required for multipart diff review.")
-        diff_bytes = await file.read()
+        diff_bytes = await file.read(MAX_DIFF_UPLOAD_BYTES + 1)
+        if len(diff_bytes) > MAX_DIFF_UPLOAD_BYTES:
+            raise PayloadTooLargeError("Diff upload exceeds the 5 MB limit.")
         diff_text = diff_bytes.decode("utf-8", errors="replace")
         filename = file.filename or "uploaded.patch"
 
+        await check_and_consume_quota(user_id, "reviews")
         review_doc = await review_service.create_review_from_diff(
             repo_id=repo_id,
-            user_id=str(current_user["_id"]),
+            user_id=user_id,
             diff_text=diff_text,
             patch_filename=filename,
         )
@@ -103,14 +152,16 @@ async def create_review(
             body = await request.json()
         except Exception:
             body = {}
-        pr_url = body.get("pr_url")
+        pr_url = body.get("pr_url") if isinstance(body, dict) else None
         if not pr_url:
             raise BadRequestError("pr_url string or multipart .diff file required.")
 
+        await check_and_consume_quota(user_id, "reviews")
         review_doc = await review_service.create_review_from_pr(
             repo_id=repo_id,
-            user_id=str(current_user["_id"]),
+            user_id=user_id,
             pr_url=pr_url,
+            custom_token=(body.get("github_token") or None) or user_github_token(current_user),
         )
 
     return _format_review_response(review_doc)
@@ -124,7 +175,6 @@ async def create_review(
 async def list_reviews(
     repo_id: str,
     limit: int = Query(default=50, ge=1, le=100),
-    _current_user: dict[str, Any] = Depends(get_current_user),
     _repo_access: dict[str, Any] = Depends(require_repo_access("viewer")),
     review_repo: ReviewRepository = Depends(get_review_repository),
 ) -> list[dict[str, Any]]:
@@ -140,15 +190,11 @@ async def list_reviews(
 )
 async def get_review(
     review_id: str,
-    _current_user: dict[str, Any] = Depends(get_current_user),
+    current_user: dict[str, Any] = Depends(get_current_user),
     review_repo: ReviewRepository = Depends(get_review_repository),
 ) -> dict[str, Any]:
     """Retrieves review walkthrough, findings, and risk scoring."""
-    doc = await review_repo.get_by_id(review_id)
-    if not doc:
-        # Anti-Enumeration §7.5, §11.7
-        raise NotFoundError("Review not found", code="REVIEW_NOT_FOUND")
-
+    doc = await get_review_for_user(review_id, current_user, review_repo, "viewer")
     return _format_review_response(doc)
 
 
@@ -161,13 +207,11 @@ async def update_finding(
     review_id: str,
     finding_id: str,
     payload: ReviewFindingUpdate,
-    _current_user: dict[str, Any] = Depends(get_current_user),
+    current_user: dict[str, Any] = Depends(get_current_user),
     review_service: ReviewService = Depends(get_review_service),
 ) -> dict[str, Any]:
     """Updates finding acceptance status or modifies title, severity, or notes."""
-    doc = await review_service.review_repo.get_by_id(review_id)
-    if not doc:
-        raise NotFoundError("Review not found", code="REVIEW_NOT_FOUND")
+    await get_review_for_user(review_id, current_user, review_service.review_repo, "editor")
 
     updated = await review_service.review_repo.update_finding(
         review_id=review_id,
@@ -192,19 +236,18 @@ async def publish_review(
     review_service: ReviewService = Depends(get_review_service),
 ) -> dict[str, Any]:
     """Publishes accepted review findings to GitHub as a COMMENT review (§10.5)."""
-    doc = await review_service.review_repo.get_by_id(review_id)
-    if not doc:
-        raise NotFoundError("Review not found", code="REVIEW_NOT_FOUND")
+    await get_review_for_user(review_id, current_user, review_service.review_repo, "editor")
 
-    user_id = str(current_user["_id"])
-    token = (
-        payload.github_token
-        or current_user.get("github_token")
-        or getattr(review_service.settings, "GITHUB_TOKEN", None)
-    )
+    # Comments are posted as the reviewing user: an explicitly supplied token or their saved PAT.
+    # The server's GITHUB_TOKEN is never used, so nobody can post under the operator's account.
+    token = payload.github_token or user_github_token(current_user)
+    if not token:
+        raise BadRequestError(
+            "Add a GitHub personal access token in Settings (or enter one) to publish reviews."
+        )
     published = await review_service.publish_to_github(
         review_id=review_id,
-        user_id=user_id,
+        user_id=str(current_user["_id"]),
         custom_token=token,
     )
     return _format_review_response(published)
@@ -212,22 +255,20 @@ async def publish_review(
 
 @router.get(
     "/reviews/{review_id}/export",
-    summary="Export review report as Markdown",
+    summary="Export review report as Markdown or JSON",
 )
 async def export_review(
     review_id: str,
     format: str = Query(default="markdown", pattern="^(markdown|json)$"),
-    _current_user: dict[str, Any] = Depends(get_current_user),
+    current_user: dict[str, Any] = Depends(get_current_user),
     review_service: ReviewService = Depends(get_review_service),
 ) -> Response:
     """Exports review report as downloadable Markdown or JSON."""
-    doc = await review_service.review_repo.get_by_id(review_id)
-    if not doc:
-        raise NotFoundError("Review not found", code="REVIEW_NOT_FOUND")
+    doc = await get_review_for_user(review_id, current_user, review_service.review_repo, "viewer")
 
     if format == "json":
         return Response(
-            content=str(_format_review_response(doc)),
+            content=json.dumps(_format_review_response(doc), indent=2, default=str),
             media_type="application/json",
             headers={"Content-Disposition": f'attachment; filename="review_{review_id}.json"'},
         )

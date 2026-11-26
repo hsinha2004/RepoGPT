@@ -9,6 +9,7 @@ from openai import APIStatusError, APITimeoutError, AsyncOpenAI, RateLimitError
 from pydantic import BaseModel
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential_jitter
 
+from app.core.metrics import record_llm_call
 from app.services.llm.base import ChatMessage, LLMDelta, LLMResult, LLMUsage
 from app.services.llm.limiter import LLMLimiter
 from app.services.llm.pricing import calculate_cost
@@ -30,11 +31,12 @@ class OpenAICompatibleProvider:
         base_url: str | None = None,
         limiter: LLMLimiter | None = None,
         pricing_json: str | None = None,
+        timeout_seconds: float = 90.0,
     ) -> None:
         self.name = name
         # Ollama and local models do not require a real API key
         resolved_key = api_key or "sk-dummy-key"
-        self.client = AsyncOpenAI(api_key=resolved_key, base_url=base_url)
+        self.client = AsyncOpenAI(api_key=resolved_key, base_url=base_url, timeout=timeout_seconds)
         self.limiter = limiter or LLMLimiter(provider=name)
         self.pricing_json = pricing_json
 
@@ -109,6 +111,7 @@ class OpenAICompatibleProvider:
                 total_tokens=prompt_tokens + completion_tokens,
                 cost_usd=cost,
             )
+            record_llm_call(self.name, latency, prompt_tokens, completion_tokens)
 
             if response_schema is None:
                 return LLMResult(

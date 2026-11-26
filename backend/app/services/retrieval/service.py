@@ -8,6 +8,7 @@ import structlog
 
 from app.core.config import Settings
 from app.core.errors import NotFoundError
+from app.core.metrics import record_retrieval
 from app.db.repositories.chunks import ChunkRepository
 from app.db.repositories.files import FileRepository
 from app.db.repositories.graph import GraphRepository
@@ -20,6 +21,7 @@ from app.schemas.retrieval import (
     SearchResponse,
 )
 from app.services.retrieval.context_builder import ContextBuilder
+from app.services.retrieval.embedding_model import repo_embedding_model
 from app.services.retrieval.fusion import reciprocal_rank_fusion
 from app.services.retrieval.graph_expansion import GraphExpansionService
 from app.services.retrieval.keyword_search import KeywordSearchService
@@ -76,8 +78,7 @@ class RetrievalService:
             raise NotFoundError("Repository not found")
 
         commit_sha = repo.get("commit_sha") or "HEAD"
-        embedding_info = repo.get("embedding", {})
-        embedding_model = embedding_info.get("model") or self.settings.EMBEDDING_MODEL
+        embedding_model = repo_embedding_model(repo, self.settings)
 
         # 2. Query routing
         t0 = time.perf_counter()
@@ -172,6 +173,7 @@ class RetrievalService:
             summary_weight=0.7,
         )
         latencies["retrieve"] = round((time.perf_counter() - t1) * 1000, 2)
+        record_retrieval(active_strategy, latencies["retrieve"])
 
         # 4. Graph expansion if requested (for flow/dependency queries)
         if route.enrich.graph_expand and fused:
@@ -252,6 +254,7 @@ class RetrievalService:
                 embed_text=doc.get("embed_text", doc.get("text", "")),
                 token_count=doc.get("token_count", 0),
                 score=round(fc.rrf_score, 5),
+                norm_score=round(fc.norm_score, 4),
                 ranks=fc.ranks,
             )
             candidates.append(chunk)

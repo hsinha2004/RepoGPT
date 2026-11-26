@@ -16,9 +16,8 @@ services:
     volumes:
       - repo_data:/data
       - model_cache:/models
-      - ./backend/app:/app/app
-    ports:
-      - "8000:8000"
+    # No published port: production traffic goes through Caddy; the dev override
+    # (docker-compose.dev.yml) publishes 127.0.0.1:8000 and mounts the source for --reload.
     networks:
       - edge
       - data
@@ -36,7 +35,7 @@ services:
       dockerfile: Dockerfile
     image: repogpt-worker:latest
     restart: unless-stopped
-    command: ["celery", "-A", "app.jobs.celery_app", "worker", "-B", "-Q", "ingest,eval,review", "--concurrency", "2"]
+    command: ["celery", "-A", "app.jobs.celery_app", "worker", "-Q", "ingest", "--concurrency", "2"]
     env_file:
       - .env
     environment:
@@ -48,7 +47,6 @@ services:
     volumes:
       - repo_data:/data
       - model_cache:/models
-      - ./backend/app:/app/app
     networks:
       - edge
       - data

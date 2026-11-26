@@ -9,6 +9,7 @@ from anthropic import APIStatusError, APITimeoutError, AsyncAnthropic, RateLimit
 from pydantic import BaseModel
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential_jitter
 
+from app.core.metrics import record_llm_call
 from app.services.llm.base import ChatMessage, LLMDelta, LLMResult, LLMUsage
 from app.services.llm.limiter import LLMLimiter
 from app.services.llm.pricing import calculate_cost
@@ -30,8 +31,9 @@ class AnthropicProvider:
         api_key: str,
         limiter: LLMLimiter | None = None,
         pricing_json: str | None = None,
+        timeout_seconds: float = 90.0,
     ) -> None:
-        self.client = AsyncAnthropic(api_key=api_key)
+        self.client = AsyncAnthropic(api_key=api_key, timeout=timeout_seconds)
         self.limiter = limiter or LLMLimiter(provider="anthropic")
         self.pricing_json = pricing_json
 
@@ -95,6 +97,7 @@ class AnthropicProvider:
                 total_tokens=prompt_tokens + completion_tokens,
                 cost_usd=cost,
             )
+            record_llm_call("anthropic", latency, prompt_tokens, completion_tokens)
 
             if response_schema is None:
                 return LLMResult(

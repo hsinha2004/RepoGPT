@@ -31,8 +31,24 @@ class MockMemberRepo:
         return None
 
 
+class _AccessCollection:
+    def __init__(self, docs: dict) -> None:
+        self.docs = docs
+
+    async def find_one(self, query: dict):
+        return self.docs.get(str(query.get("_id")))
+
+
+class _AccessDB:
+    """Backs the repository access check with the same in-memory repos."""
+
+    def __init__(self, repos: MockRepoRepo) -> None:
+        self.repositories = _AccessCollection(repos.repos)
+        self.repo_members = _AccessCollection({})
+
+
 @pytest.fixture
-def test_app():
+def test_app(monkeypatch):
     app = create_app()
     mock_repos = MockRepoRepo()
     mock_members = MockMemberRepo()
@@ -47,6 +63,8 @@ def test_app():
     app.dependency_overrides[get_repo_repository] = lambda: mock_repos
     app.dependency_overrides[get_member_repository] = lambda: mock_members
     app.dependency_overrides[get_retrieval_service] = lambda: mock_retrieval
+    access_db = _AccessDB(mock_repos)
+    monkeypatch.setattr("app.core.deps.get_database", lambda: access_db)
     return app, mock_repos, mock_retrieval
 
 
@@ -75,7 +93,7 @@ async def test_search_endpoint_not_found(test_app) -> None:
         assert res.status_code == 404
         body = res.json()
         assert "error" in body
-        assert body["error"]["code"] == "NOT_FOUND"
+        assert body["error"]["code"] == "REPO_NOT_FOUND"
 
 
 @pytest.mark.asyncio

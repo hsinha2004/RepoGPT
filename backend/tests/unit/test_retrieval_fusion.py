@@ -52,3 +52,16 @@ def test_symbol_boost_in_fusion() -> None:
 def test_empty_candidate_lists() -> None:
     fused = reciprocal_rank_fusion()
     assert fused == []
+
+
+def test_normalised_score_is_relative_to_active_retrievers() -> None:
+    # Only BM25 ran: rank 1 there is the best possible result.
+    only_bm25 = reciprocal_rank_fusion(bm25_results=[("a", 1, 3.0), ("b", 2, 1.0)], rrf_k=60)
+    assert only_bm25[0].norm_score == 1.0
+    assert 0.0 < only_bm25[1].norm_score < 1.0
+
+    # Both ran but "a" was only found by one of them: half of the achievable score.
+    both = reciprocal_rank_fusion(
+        bm25_results=[("a", 1, 3.0)], vector_results=[("b", 1, 0.9)], rrf_k=60
+    )
+    assert {c.chunk_id: round(c.norm_score, 3) for c in both} == {"a": 0.5, "b": 0.5}

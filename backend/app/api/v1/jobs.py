@@ -11,7 +11,7 @@ import structlog
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 
-from app.core.deps import get_current_user
+from app.core.deps import get_accessible_repo, get_current_user
 from app.core.errors import NotFoundError
 from app.db.redis import get_redis_client
 from app.db.repositories.jobs import JobRepository
@@ -24,6 +24,22 @@ router = APIRouter(prefix="/jobs", tags=["jobs"])
 
 def get_job_repository() -> JobRepository:
     return JobRepository()
+
+
+async def _get_job_for_user(
+    job_id: str, user: dict[str, Any], job_repo: JobRepository, min_role: str
+) -> dict[str, Any]:
+    """Load a job the user may see; same 404 for missing and foreign jobs (§7.5)."""
+    job_doc = await job_repo.get_by_id(job_id)
+    if not job_doc:
+        raise NotFoundError("Job not found.")
+    if str(job_doc.get("user_id")) == str(user["_id"]):
+        return job_doc
+    try:
+        await get_accessible_repo(str(job_doc.get("repo_id")), user, min_role)
+    except NotFoundError:
+        raise NotFoundError("Job not found.") from None
+    return job_doc
 
 
 def _format_job_response(doc: dict[str, Any]) -> JobResponse:
@@ -55,26 +71,22 @@ def _format_job_response(doc: dict[str, Any]) -> JobResponse:
 @router.get("/{job_id}", response_model=JobResponse, summary="Get job status")
 async def get_job(
     job_id: str,
-    _user: dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
     job_repo: JobRepository = Depends(get_job_repository),
 ) -> JobResponse:
     """Fetches current state, stage, and counters of a background job."""
-    job_doc = await job_repo.get_by_id(job_id)
-    if not job_doc:
-        raise NotFoundError(f"Job {job_id} not found.")
+    job_doc = await _get_job_for_user(job_id, user, job_repo, "viewer")
     return _format_job_response(job_doc)
 
 
 @router.post("/{job_id}/cancel", response_model=JobResponse, summary="Cancel job")
 async def cancel_job(
     job_id: str,
-    _user: dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
     job_repo: JobRepository = Depends(get_job_repository),
 ) -> JobResponse:
     """Requests cooperative cancellation of a running background job."""
-    job_doc = await job_repo.get_by_id(job_id)
-    if not job_doc:
-        raise NotFoundError(f"Job {job_id} not found.")
+    job_doc = await _get_job_for_user(job_id, user, job_repo, "editor")
 
     await job_repo.request_cancel(job_id)
     updated = await job_repo.get_by_id(job_id)
@@ -84,16 +96,14 @@ async def cancel_job(
 @router.get("/{job_id}/events", summary="Stream job progress events via SSE")
 async def stream_job_events(
     job_id: str,
-    _user: dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
     job_repo: JobRepository = Depends(get_job_repository),
 ) -> StreamingResponse:
     """
     Server-Sent Events endpoint streaming real-time progress events for a job.
     Subscribes to Redis pub/sub channel 'job:{job_id}' and yields formatted SSE chunks.
     """
-    job_doc = await job_repo.get_by_id(job_id)
-    if not job_doc:
-        raise NotFoundError(f"Job {job_id} not found.")
+    job_doc = await _get_job_for_user(job_id, user, job_repo, "viewer")
 
     async def event_generator() -> AsyncGenerator[str, None]:
         redis = get_redis_client()

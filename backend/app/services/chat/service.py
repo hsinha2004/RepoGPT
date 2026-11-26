@@ -12,6 +12,7 @@ from app.agents.qa_graph import QAGraphRunner
 from app.agents.state import QAState
 from app.core.config import Settings
 from app.core.errors import NotFoundError
+from app.db.redis import get_redis
 from app.db.repositories.conversations import ConversationRepository
 from app.db.repositories.messages import MessageRepository
 from app.db.repositories.repos import RepositoryRepository
@@ -19,9 +20,18 @@ from app.services.chat.cache import AnswerCache, build_answer_cache_key
 from app.services.llm.base import LLMProvider
 from app.services.llm.factory import get_llm_provider
 from app.services.llm.prompts.templates import PROMPT_VERSION
+from app.services.retrieval.embedding_model import repo_embedding_model
 from app.services.retrieval.service import RetrievalService
 
 logger = structlog.get_logger(__name__)
+
+
+def _redis_or_none() -> Any:
+    """Shared Redis client when initialised (API process); None disables answer caching."""
+    try:
+        return get_redis()
+    except Exception:
+        return None
 
 
 class ChatService:
@@ -46,7 +56,7 @@ class ChatService:
         )
         self.llm = llm_provider or get_llm_provider(settings)
         self.cache = answer_cache or AnswerCache(
-            None, ttl_seconds=settings.ANSWER_CACHE_TTL_SECONDS
+            _redis_or_none(), ttl_seconds=settings.ANSWER_CACHE_TTL_SECONDS
         )
         self.qa_runner = QAGraphRunner(settings, self.retrieval, self.llm)
 
@@ -77,6 +87,7 @@ class ChatService:
             return
 
         commit_sha = repo.get("commit_sha", "main")
+        embedding_model = repo_embedding_model(repo, self.settings)
         repo_full_name = (
             repo.get("display_name") or repo.get("source", {}).get("name") or "repository"
         )
@@ -126,7 +137,7 @@ class ChatService:
         cache_key = build_answer_cache_key(
             repo_id=repo_id,
             commit_sha=commit_sha,
-            embedding_model=self.settings.EMBEDDING_MODEL,
+            embedding_model=embedding_model,
             strategy=strategy,
             prompt_version=PROMPT_VERSION,
             question=content,
@@ -164,7 +175,18 @@ class ChatService:
                 }
 
                 # Update assistant message
-                await self.msg_repo.update_status(asst_msg_id, "complete", cached_text)
+                await self.msg_repo.save_assistant_result(
+                    asst_msg_id,
+                    cached_text,
+                    route=cached_data.get("route"),
+                    sources=cached_data.get("sources", []),
+                    citations=(cached_data.get("citations") or {}).get("valid", []),
+                    confidence=cached_data.get("confidence"),
+                    usage=cached_data.get("usage"),
+                    latency_ms=cached_data.get("latency_ms", {}),
+                    trace=None,
+                    cached=True,
+                )
                 await self.conv_repo.increment_message_count(conversation_id, 1)
                 return
 
@@ -185,6 +207,7 @@ class ChatService:
         initial_state: QAState = {
             "repo_id": repo_id,
             "commit_sha": commit_sha,
+            "embedding_model": embedding_model,
             "user_id": user_id,
             "repo_full_name": repo_full_name,
             "languages": languages_str,
@@ -237,8 +260,9 @@ class ChatService:
                 await asyncio.sleep(0.005)
 
             # Citations event
+            valid_citations: list[dict[str, Any]] = final_state.get("citations", [])
             citations_data = {
-                "valid": final_state.get("citations", []),
+                "valid": valid_citations,
                 "removed": final_state.get("removed_citations", []),
             }
             yield {"event": "citations", "data": json.dumps(citations_data)}
@@ -262,8 +286,19 @@ class ChatService:
                 ),
             }
 
-            # Update assistant message in DB
-            await self.msg_repo.update_status(asst_msg_id, "complete", full_text)
+            # Persist the complete answer, including evidence, for reloads and live metrics
+            await self.msg_repo.save_assistant_result(
+                asst_msg_id,
+                full_text,
+                route=route_dict,
+                sources=sources_list,
+                citations=valid_citations,
+                confidence=conf_data,
+                usage=usage_data,
+                latency_ms=latency_ms,
+                trace=final_state.get("trace"),
+                cached=False,
+            )
             await self.conv_repo.increment_message_count(conversation_id, 1)
 
             # Populate answer cache for first-turn questions
