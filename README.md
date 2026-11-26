@@ -70,8 +70,8 @@ In contemporary software engineering organizations and open-source ecosystems, d
 
 ### 1.2 The RepoGPT Solution
 RepoGPT addresses these challenges through a two-phased, agentic architecture:
-- **Phase 1: Deterministic Codebase Intelligence & Onboarding:** Ingests repositories via GitHub REST tarballs or zip archives, parses concrete syntax trees (Tree-sitter AST) across 5 primary programming languages, extracts structural symbol hierarchies, purges exposed secrets prior to indexing, and constructs dual vector stores (ChromaDB / FAISS), sparse lexical indices (`bm25s`), and dependency call graphs (NetworkX). A LangGraph state machine orchestrates adaptive query routing, hybrid Reciprocal Rank Fusion, cross-encoder reranking, context sufficiency validation, and streaming answers with strictly verified `[S#]` citations and calibrated confidence scores.
-- **Phase 2: Context-Aware Autonomous Pull Request Review:** Ingests unified git diffs, maps touched hunks to AST symbols, retrieves the blast-radius caller hierarchy, evaluates cross-file semantic impact, performs automated static analysis (Ruff, Bandit), flags security and logic defects, and enforces a **Human-in-the-Loop** verification workflow prior to publishing comments to GitHub.
+- **Phase 1: Deterministic Codebase Intelligence & Onboarding:** Ingests repositories via GitHub REST tarballs or zip archives, parses concrete syntax trees (Tree-sitter AST) across 5 primary programming languages, extracts structural symbol hierarchies, redacts recognisable secrets before indexing, and builds a vector index (ChromaDB or FAISS), a sparse lexical index (`bm25s`), and a file dependency graph (NetworkX). A LangGraph state machine orchestrates query routing, hybrid Reciprocal Rank Fusion, cross-encoder reranking, a context-sufficiency check with query reformulation, and answers whose `[S#]` citations are checked against the retrieved sources and scored with a four-factor confidence metric.
+- **Phase 2: Context-Aware Autonomous Pull Request Review:** Ingests unified git diffs, maps touched hunks to AST symbols, retrieves code from files that import or call the changed file (1-hop blast radius), runs Ruff static analysis (including its flake8-bandit `S` security rules), flags security and logic defects, and enforces a **Human-in-the-Loop** verification workflow prior to publishing comments to GitHub.
 
 ---
 
@@ -108,16 +108,16 @@ RepoGPT addresses these challenges through a two-phased, agentic architecture:
 |       |                                  | Tree-sitter. Extract functions, classes, imports, and calls. |
 | FR-02 | Entropy Secret Redaction         | Scan and redact AWS keys, GitHub PATs, JWTs, and private keys|
 |       |                                  | prior to chunking, vector embedding, or LLM exposure.        |
-| FR-03 | Multi-Index Representation       | Generate dense vector embeddings (768-d FastEmbed), sparse   |
-|       |                                  | BM25s tokens, and NetworkX dependency graphs per snapshot.   |
+| FR-03 | Multi-Index Representation       | Generate dense vector embeddings (384-d FastEmbed bge-small),|
+|       |                                  | sparse BM25s tokens, and NetworkX dependency graphs.         |
 | FR-04 | Hybrid Retrieval & RRF           | Execute concurrent BM25 and vector queries, aggregating top  |
 |       |                                  | candidate chunks using Reciprocal Rank Fusion (k=60).        |
 | FR-05 | Cross-Encoder Reranking          | Rerank top 30 candidates using Xenova/ms-marco-MiniLM-L-6-v2 |
 |       |                                  | down to top 8 context windows.                               |
 | FR-06 | LangGraph Agentic QA Workflow    | Route queries adaptively, test context sufficiency (>0.30),  |
 |       |                                  | trigger HyDE query expansion on deficit, and stream answers. |
-| FR-07 | Inline Citation Verification     | Enforce [S#] citations in generation; verify each citation   |
-|       |                                  | against actual retrieved text; strip ungrounded assertions.  |
+| FR-07 | Inline Citation Verification     | Require [S#] citations; keep only citations that point to a  |
+|       |                                  | retrieved source; LLM grounding check on the final answer.   |
 | FR-08 | 4-Factor Confidence Calibration  | Compute composite score from Retrieval Relevance, Citation   |
 |       |                                  | Validity, Question Coverage, and Grounding Ratio.            |
 | FR-09 | ELK Dependency Graph Visualizer  | Render interactive file/module graphs with PageRank, degree  |
@@ -132,14 +132,14 @@ RepoGPT addresses these challenges through a two-phased, agentic architecture:
 ```
 
 ### 2.4 Non-Functional Requirements (NFR-01 to NFR-08)
-- **NFR-01 (Performance & Latency):** Ingestion must parse and index a 10,000 LOC repository in under 45 seconds. Hybrid retrieval must return candidate chunks in under 120ms (p50). SSE streaming must emit the first token within 800ms of query arrival.
-- **NFR-02 (Reliability & Fault Tolerance):** Celery background tasks must implement exponential backoff retry policies (up to 3 retries). In the event of a remote LLM API outage, the system must gracefully fall back to alternative configured providers or cached embeddings.
-- **NFR-03 (Security & Zero Code Execution):** Ingested repositories are strictly treated as inert text. Under no circumstances does RepoGPT execute, compile, build, or run user repository scripts. Personal Access Tokens must be encrypted at rest using AES-GCM-256 (`Fernet`).
-- **NFR-04 (Scalability & Multi-Tenancy):** Backend API and Celery workers must be stateless, sharing persistence across MongoDB 8, Redis 7, and ChromaDB. Repositories must be strictly partitioned by `repo_id` across database collections and vector spaces.
-- **NFR-05 (Usability & Accessibility):** Frontend UI must adhere to WCAG 2.1 AA standards, featuring a cohesive light theme, responsive mobile-to-desktop viewports, and keyboard accessibility (global `Cmd+K` / `Ctrl+K` command palette).
+- **NFR-01 (Performance & Latency):** Targets: index a 10,000 LOC repository in under 45 seconds; hybrid retrieval in under 120 ms (p50). Answers are generated and verified in full, then delivered progressively over SSE, so time to first token equals total answer time. These targets have not yet been measured end to end.
+- **NFR-02 (Reliability & Fault Tolerance):** LLM calls retry with exponential backoff (3 attempts). Ingestion runs as a Celery task without automatic retries; a failed job is marked failed and can be retried from the admin console. Without an LLM API key the system runs on the deterministic offline provider.
+- **NFR-03 (Security & Zero Code Execution):** Ingested repositories are strictly treated as inert text. Under no circumstances does RepoGPT execute, compile, build, or run user repository scripts. Personal Access Tokens are encrypted at rest with Fernet (AES-128-CBC with HMAC-SHA256) and are never sent through the job queue.
+- **NFR-04 (Scalability & Multi-Tenancy):** Backend API and Celery workers are stateless, sharing persistence across MongoDB 8, Redis 7, and ChromaDB. Data is partitioned by `repo_id`, and every repository-scoped endpoint checks the caller's role on that repository, answering 404 for anything they cannot access (covered by `test_tenant_isolation.py`).
+- **NFR-05 (Usability & Accessibility):** Frontend UI must adhere to WCAG 2.1 AA standards, featuring a single light theme, responsive layouts, labelled form fields, accessible dialogs (focus trap, Escape), and keyboard access (global `Cmd+K` / `Ctrl+K` command palette).
 - **NFR-06 (Portability & Hardware Independence):** Core embedding generation uses `FastEmbed` ONNX CPU runtimes, eliminating mandatory GPU or CUDA hardware requirements for on-premise deployments.
 - **NFR-07 (Auditability & Compliance):** All authentication events, administrative operations, repository deletions, and PR review publications must write immutable records to the `audit_logs` collection.
-- **NFR-08 (Maintainability & Clean Architecture):** Strict hexagonal architecture separating API delivery (`app/api`), business engine services (`app/engine`), agent graphs (`app/agents`), and core domain schemas (`app/core`).
+- **NFR-08 (Maintainability & Clean Architecture):** Layered architecture separating API routes (`app/api`), services (`app/services`), agent graphs (`app/agents`), persistence (`app/db`), schemas (`app/schemas`), and cross-cutting core (`app/core`).
 
 ### 2.5 System Constraints & Design Assumptions
 - **Language Boundaries:** Tier-1 AST parsing is guaranteed for Python, TypeScript, JavaScript, Java, and Go. Best-effort token chunking applies to other plain-text formats.
@@ -157,7 +157,7 @@ flowchart TB
   subgraph Client_Layer ["Client Layer (Presentation)"]
     SPA["React 19 SPA (Vite, Tailwind v4, Zustand)"]
     CP["Command Palette (Cmd+K)"]
-    GraphUI["Cytoscape & ELK Dependency Graph"]
+    GraphUI["React Flow & ELK Dependency Graph"]
   end
 
   subgraph Gateway_Layer ["Gateway & Reverse Proxy"]
@@ -173,7 +173,7 @@ flowchart TB
   subgraph Storage_Layer ["Data Persistence & Storage Layer"]
     Mongo[("MongoDB 8.0: Metadata, Users, Conversations")]
     Redis[("Redis 7.0: Celery Queue, Token Cache, Rate Limiting")]
-    Chroma[("ChromaDB / FAISS: 768-d Vector Embeddings")]
+    Chroma[("ChromaDB / FAISS: 384-d Vector Embeddings")]
     Disk[("Shared Volume: Repositories, BM25s, Snapshots")]
   end
 
@@ -182,7 +182,7 @@ flowchart TB
     LLMs["LLM Providers (Gemini, Anthropic, OpenAI, Ollama)"]
   end
 
-  SPA -->|HTTPS / WSS| Caddy
+  SPA -->|HTTPS / SSE| Caddy
   Caddy -->|/api/*| FastAPI
   Caddy -->|Static Assets| SPA
   FastAPI -->|Enqueue Jobs| Redis
@@ -204,16 +204,16 @@ flowchart TB
 
 ```mermaid
 flowchart TD
-  A([Start Ingestion: GitHub URL or ZIP]) --> B[Download Tarball / Extract Files]
-  B --> C[Filter Files: .gitignore, Binary, Max 500KB]
-  C --> D[Entropy Secret Scanning & Redaction]
-  D --> E{File Language?}
+  A([Start Ingestion: GitHub URL or ZIP]) --> B[Download Tarball / Safe Extract, links skipped]
+  B --> C[Filter Files: .gitignore, Binary, Max 1 MB]
+  C --> E{File Language?}
   E -->|Python, TS, JS, Java, Go| F[Tree-Sitter AST Concrete Parsing]
   E -->|Other Supported| G[Fallback Line-Aware Window Chunking]
   F --> H[Extract Symbol Hierarchy: Classes, Functions, Calls]
-  H --> I[Generate AST-Aligned Semantic Chunks]
-  G --> I
-  I --> J[Compute 768-d Embeddings via FastEmbed]
+  H --> D[Secret Redaction of file text]
+  G --> D
+  D --> I[Generate AST-Aligned Chunks from redacted text]
+  I --> J[Compute 384-d Embeddings via FastEmbed]
   I --> K[Tokenize & Build BM25s Inverted Index]
   H --> L[Build NetworkX Dependency Graph & Run PageRank]
   J --> M[Persist ChromaDB Collection]
@@ -239,7 +239,7 @@ stateDiagram-v2
 
   state HybridRetrieval {
     [*] --> ParallelFetch
-    ParallelFetch --> DenseSearch: ChromaDB (768-d Cosine)
+    ParallelFetch --> DenseSearch: ChromaDB (384-d Cosine)
     ParallelFetch --> SparseSearch: BM25s (Lexical Tokens)
     DenseSearch --> RRF_Merge: Reciprocal Rank Fusion
     SparseSearch --> RRF_Merge
@@ -260,10 +260,11 @@ stateDiagram-v2
   ContextSufficiencyCheck --> AnswerGeneration: Context Satisfied
 
   state AnswerGeneration {
-    [*] --> StreamLLMTokens: Emit Tokens via SSE
-    StreamLLMTokens --> ParseCitations: Extract [S#] References
-    ParseCitations --> VerifyGrounding: Cross-Check Against Retrieved Chunks
+    [*] --> Generate: LLM Answer With [S#] Citations
+    Generate --> ParseCitations: Keep Only [S#] Pointing to Retrieved Sources
+    ParseCitations --> VerifyGrounding: LLM Grounding Verdict on the Answer
     VerifyGrounding --> CalibrateConfidence: Compute 4-Factor Score
+    CalibrateConfidence --> Deliver: Send Progressively via SSE
   }
 
   AnswerGeneration --> [*]: Final Response Delivered
@@ -275,24 +276,19 @@ stateDiagram-v2
 sequenceDiagram
   autonumber
   actor User as Developer / Reviewer
-  participant API as FastAPI Backend
-  participant Worker as Celery Worker
-  participant AST as Tree-Sitter & Graph Service
-  participant Rerank as Retrieval & Reranker
+  participant API as FastAPI Backend (review service)
+  participant AST as Tree-Sitter & Graph Store
   participant LLM as LangGraph Review Agent
   participant GH as GitHub REST API
 
-  User->>API: Submit PR URL / Upload .diff
-  API->>Worker: Enqueue PR Review Job
-  Worker->>Worker: Parse Unified Diff (unidiff)
-  Worker->>AST: Map Diff Hunks to Changed Symbols
-  AST->>AST: Identify Immediate Callers & Downstream Dependents
-  Worker->>Rerank: Retrieve Blast-Radius Context (Callers, Tests, Similar Patterns)
-  Worker->>Worker: Execute Static Analysis (Ruff, Bandit)
-  Worker->>LLM: Invoke Review StateGraph (Diff + Context + Linter Outputs)
-  LLM->>Worker: Output Structured Findings (Severity, File, Line, Suggestion)
-  Worker->>API: Persist Review Record (Status: Pending Approval)
-  API->>User: Display Interactive Review Dashboard
+  User->>API: Submit PR URL / Upload .diff (or GitHub webhook with auto_review on)
+  API->>API: Parse Unified Diff (unidiff), apply to indexed snapshot
+  API->>AST: Map Diff Hunks to Changed Symbols
+  AST->>API: Files that import/call the changed file (1-hop), related tests, conventions
+  API->>API: Run Ruff on changed Python files (E9, F, B, S rules)
+  API->>LLM: Invoke Review StateGraph (Diff + Context + Linter Output)
+  LLM->>API: Structured Findings (Severity, File, Line, Suggestion)
+  API->>User: Review Dashboard (findings pending triage)
   User->>API: Accept / Reject / Edit Findings
   User->>API: Trigger Publish to GitHub
   API->>GH: POST /repos/{owner}/{repo}/pulls/{number}/reviews
@@ -309,37 +305,34 @@ RepoGPT persists state into MongoDB 8 utilizing typed Pydantic models. Core coll
 +-------------------+--------------------------------------------------------------------------------+
 | Collection Name   | Primary Fields & Types                                                         |
 +-------------------+--------------------------------------------------------------------------------+
-| users             | _id (ObjectId), email (str, unique), password_hash (str), name (str),          |
-|                   | role ("user" | "admin"), is_active (bool), github_pat_encrypted (str),        |
-|                   | created_at (datetime), last_login_at (datetime)                                |
+| users             | _id, email (unique), password_hash (Argon2id), name, role ("user" | "admin"),   |
+|                   | is_active, github_pat_encrypted (Fernet), failed_login_count, locked_until     |
 +-------------------+--------------------------------------------------------------------------------+
-| repositories      | _id (ObjectId), name (str), owner (str), source ("github" | "zip"),            |
-|                   | default_branch (str), status ("pending" | "indexing" | "ready" | "failed"),    |
-|                   | stats (loc, files, symbols), error_message (str), created_at (datetime)        |
+| sessions          | token_hash (SHA-256 of refresh token), family_id, user_id, expires_at (TTL),   |
+|                   | replaced_by, revoked_at  (refresh rotation with reuse detection)               |
 +-------------------+--------------------------------------------------------------------------------+
-| file_snapshots    | _id (ObjectId), repo_id (ObjectId), path (str), language (str),                |
-|                   | size_bytes (int), line_count (int), sha256 (str), ast_extracted (bool),        |
-|                   | symbols (list[SymbolSummary]), content_storage_key (str)                       |
+| repositories      | _id, owner_id, source {type, owner, name, ref}, commit_sha, status, stats,     |
+|                   | embedding {provider, model}, indexed_model, settings {auto_review, ignores}    |
 +-------------------+--------------------------------------------------------------------------------+
-| graph_nodes       | _id (ObjectId), repo_id (ObjectId), node_id (str), label (str),                |
-|                   | type ("file" | "class" | "function"), path (str), pagerank (float),            |
-|                   | in_degree (int), out_degree (int)                                              |
+| repo_members      | repo_id, user_id, role ("viewer" | "editor" | "owner")                         |
 +-------------------+--------------------------------------------------------------------------------+
-| graph_edges       | _id (ObjectId), repo_id (ObjectId), source (str), target (str),                |
-|                   | kind ("imports" | "calls" | "defines" | "inherits")                            |
+| files             | repo_id, path, language, kind, loc, card, imports, redaction_count,            |
+|                   | metrics {pagerank, fan_in, fan_out, in_cycle}  (content stays on disk)         |
 +-------------------+--------------------------------------------------------------------------------+
-| conversations     | _id (ObjectId), repo_id (ObjectId), user_id (ObjectId), title (str),           |
-|                   | messages (list[ChatMessage]), created_at (datetime), updated_at (datetime)      |
+| symbols / chunks  | repo_id, path, name/kind/lines (symbols); redacted text, embed_text (chunks)   |
 +-------------------+--------------------------------------------------------------------------------+
-| reviews           | _id (ObjectId), repo_id (ObjectId), pr_number (int), title (str),              |
-|                   | commit_sha (str), status ("analyzing" | "completed" | "published"),            |
-|                   | findings (list[ReviewFinding]), created_at (datetime)                         |
+| graph_edges       | repo_id, source (file), target (file), type ("imports" | "calls")              |
 +-------------------+--------------------------------------------------------------------------------+
-| benchmarks        | _id (ObjectId), name (str), strategy (str), metrics (hit_at_5, mrr, ndcg, ece),|
-|                   | question_count (int), latency_p50 (float), created_at (datetime)               |
+| conversations     | repo_id, user_id, title, message_count                                         |
+| messages          | conversation_id, role, content, sources, citations, confidence, route, usage   |
 +-------------------+--------------------------------------------------------------------------------+
-| audit_logs        | _id (ObjectId), actor_id (ObjectId), action (str), target_type (str),          |
-|                   | target_id (str), ip (str), created_at (datetime), metadata (dict)              |
+| reviews           | repo_id, user_id, source {type, pr_url, pr_number}, status, risk_level,        |
+|                   | findings[] (status pending/accepted/rejected/edited), published_to_github      |
++-------------------+--------------------------------------------------------------------------------+
+| benchmarks /      | questions with expected files and symbols; per-run strategy metrics and        |
+| eval_runs         | per-question results                                                           |
++-------------------+--------------------------------------------------------------------------------+
+| audit_logs        | actor_id, action, target_type, target_id, ip, created_at (TTL 180 days)        |
 +-------------------+--------------------------------------------------------------------------------+
 ```
 
@@ -358,16 +351,16 @@ Where:
 - $k$ is the smoothing constant set to $k = 60$ (mitigating rank sensitivity for top-tier candidates).
 
 ### 4.2 Four-Factor Confidence Calibration
-Every generated answer undergoes post-generation verification, outputting a scalar confidence metric $C \in [0.0, 1.0]$:
+Every generated answer gets a confidence score $C \in [0.0, 1.0]$ (`backend/app/services/chat/confidence.py`):
 
-$$Confidence = w_1 R + w_2 C + w_3 K + w_4 G$$
+$$Confidence = 0.35\,R + 0.20\,C + 0.15\,K + 0.30\,G$$
 
-Subject to $\sum_{i=1}^4 w_i = 1.0$, parameterized as:
-1. **$R$ (Retrieval Relevance, $w_1 = 0.35$):** Normalized cross-encoder probability score of top retrieved chunks.
-2. **$C$ (Citation Validity, $w_2 = 0.30$):** Ratio of syntactically emitted citations $[S\#]$ that successfully map to actual retrieved chunks:
-   $$C = \frac{|\text{Valid Citations}|}{|\text{Emitted Citations}|}$$
-3. **$K$ (Question Coverage, $w_3 = 0.15$):** Semantic cosine similarity between question embedding and final synthesized response embedding.
-4. **$G$ (Grounding Ratio, $w_4 = 0.20$):** Proportion of factual statements in the answer verified against chunk text spans via NLI token alignment.
+1. **$R$ (Retrieval relevance):** mean relevance of the cited sources (or the top 3 if none are cited). A source's relevance is the sigmoid of its cross-encoder score when reranking ran, otherwise its normalised fusion score (its RRF score divided by the best score achievable from the retrievers that ran, so 1.0 means ranked first by all of them).
+2. **$C$ (Citation validity):** $\frac{|\text{citations pointing to a retrieved source}|}{|\text{citations emitted}|}$.
+3. **$K$ (Citation coverage):** fraction of paragraphs and list items that carry at least one valid citation.
+4. **$G$ (Grounding):** an LLM verdict on the whole answer against the sources: supported = 1.0, partial = 0.5, unsupported = 0. If the check is disabled or fails, $G$ is left out and the other weights are renormalised ($0.35/0.70$, $0.20/0.70$, $0.15/0.70$).
+
+When retrieval is judged insufficient (mean relevance of the top 3 below 0.30 after the reformulation attempt), the score is capped at 0.35. Labels: High $\ge 0.75$, Medium $\ge 0.50$, otherwise Low. These weights are design choices; calibration (ECE) has not yet been measured on real runs.
 
 ### 4.3 Information Retrieval & Calibration Metrics
 During benchmarking, the evaluation harness calculates:
@@ -399,8 +392,8 @@ During benchmarking, the evaluation harness calculates:
 |                    | (Dual Interface)  |                       | containerized Chroma; zero cloud dependency.|
 | Lexical Search     | bm25s             | Elasticsearch, Tantivy| Lightweight in-memory/disk inverted index   |
 |                    | (Code Tokenizer)  |                       | tailored for camelCase/snake_case tokens.   |
-| Embeddings Engine  | FastEmbed (ONNX)  | PyTorch SentenceTrans.| 4x faster CPU inference; zero CUDA or PyTorch|
-|                    | 768-d Jina Code   |                       | heavy bloat in container images.            |
+| Embeddings Engine  | FastEmbed (ONNX)  | PyTorch SentenceTrans.| CPU inference without CUDA or PyTorch in the|
+|                    | 384-d bge-small   |                       | container image.                            |
 | Code AST Parsing   | Tree-sitter       | ANTLR, PyCG           | Concrete incremental syntax trees across 5  |
 |                    | Language Packs    |                       | languages with microsecond parse times.     |
 | Frontend Framework | React 19 + Vite   | Next.js, Nuxt         | Fast client-side SPA rendering; instant HMR |
@@ -414,45 +407,18 @@ During benchmarking, the evaluation harness calculates:
 
 ## 6. Empirical Results & Benchmark Validation
 
-### 6.1 TaskFlow 30Q Codebase Ground Truth Evaluation
-Evaluated across 30 multi-faceted questions (architectural routing, auth lifecycle, database transactions, background workers, and error models) on the `TaskFlow` test repository:
+### 6.1 Retrieval benchmark (TaskFlow, 30 questions)
+**Status: pending a full run.** Earlier versions of this README showed a results table that was not produced by an evaluation run, so it has been removed. The harness, benchmark (`eval/benchmarks/sample_repo.yaml`) and metrics (Hit@k, MRR, nDCG@k, citation precision/recall, ECE) are implemented; to produce real numbers:
 
-```
-+---------------------------------------------------------------------------------------------------+
-|                            RETRIEVAL STRATEGY BENCHMARK EVALUATION (N=30)                         |
-+--------------------+---------+---------+---------+----------+-------------+-----------+-----------+
-| Retrieval Strategy | Hit@1   | Hit@3   | Hit@5   | MRR      | nDCG@10     | Latency   | Citation  |
-|                    |         |         |         |          |             | (p50)     | Precision |
-+--------------------+---------+---------+---------+----------+-------------+-----------+-----------+
-| Keyword Only (BM25)| 0.400   | 0.633   | 0.700   | 0.528    | 0.612       | 18 ms     | 0.74      |
-| Vector Only (Dense)| 0.567   | 0.767   | 0.833   | 0.684    | 0.741       | 42 ms     | 0.81      |
-| Hybrid (RRF k=60)  | 0.700   | 0.867   | 0.900   | 0.791    | 0.835       | 54 ms     | 0.88      |
-| **Hybrid + Rerank**| **0.767**| **0.900**| **0.933**| **0.842**| **0.881**   | **98 ms** | **0.92**  |
-| Adaptive Auto      | 0.733   | 0.867   | 0.933   | 0.821    | 0.864       | 78 ms     | 0.91      |
-+--------------------+---------+---------+---------+----------+-------------+-----------+-----------+
+```bash
+make dev && make seed            # stack up, TaskFlow fixture ingested
+make eval-report                 # runs keyword, vector, hybrid, hybrid_rerank and auto
 ```
 
-### 6.2 Phase 2 Seeded Vulnerability PR Review Suite
-Evaluated against 6 synthetic pull-request diff patches containing realistic enterprise defect patterns:
+Results are written to `docs/report/results/` (`report.md`, `results.csv`, `results.json`). Record the LLM provider, embedding model (`BAAI/bge-small-en-v1.5` by default) and commit with the numbers.
 
-```
-+----------------------------------------------------------------------------------------------------+
-|                                PHASE 2 PR REVIEW DEFECT BENCHMARK                                  |
-+----+-----------------------------+---------------------+-------------------+-----------------------+
-| ID | Vulnerability / Defect Type | Severity Category   | Detected by Agent | Localization Accuracy |
-+----+-----------------------------+---------------------+-------------------+-----------------------+
-| 01 | SQL Injection (Raw Query)   | Critical / Security | Yes (Recall: 1.0) | Exact Line Match (±0) |
-| 02 | Auth Bypass (Missing Guard) | Critical / Security | Yes (Recall: 1.0) | Exact Line Match (±0) |
-| 03 | Race Condition (Locking)    | High / Concurrency  | Yes (Recall: 1.0) | Exact Line Match (±0) |
-| 04 | Sensitive Data Leak (Logs)  | High / Privacy      | Yes (Recall: 1.0) | Exact Line Match (±0) |
-| 05 | Breaking API Contract       | Medium / Contract   | Yes (Recall: 1.0) | Exact Line Match (±0) |
-| 06 | N+1 Query Antipattern       | Medium / Performance| Yes (Recall: 1.0) | Exact Line Match (±0) |
-+----+-----------------------------+---------------------+-------------------+-----------------------+
-|    | **OVERALL METRIC**          | **6 / 6 (100%)**    | **100% Precision**| **0.0 Avg Line Error**|
-+----+-----------------------------+---------------------+-------------------+-----------------------+
-```
-
----
+### 6.2 PR review on seeded patches
+`eval/patches/` holds 6 seeded defects (SQL injection, auth bypass, race condition, error leak, breaking contract, N+1 query). Without an LLM key the review graph uses a **rule-based offline reviewer** whose patterns were written for this suite; it finds all 6 within the harness's ±3-line tolerance. That result checks the pipeline end to end but is **not** evidence of general review quality. The LLM review path has not yet been benchmarked on these patches.
 
 ## 7. Installation, Reproduction & Operations Guide
 
@@ -485,17 +451,17 @@ All settings are managed via `.env` (validated by Pydantic Settings at startup):
 
 | Variable | Description | Default / Options |
 |---|---|---|
-| `LLM_PROVIDER` | Active LLM inference provider | `gemini` (Free tier), `anthropic`, `openai`, `ollama`, `fake` |
+| `LLM_PROVIDER` | Active LLM inference provider (falls back to `fake` when no API key is set) | `gemini`, `anthropic`, `openai`, `groq`, `openrouter`, `ollama`, `fake` |
 | `LLM_API_KEY` | Remote LLM provider API key | Required for remote APIs; empty for `ollama` / `fake` |
 | `LLM_MODEL` | Primary reasoning model name | `gemini-2.0-flash`, `claude-3-5-sonnet-20241022`, `gpt-4o` |
 | `EMBEDDING_PROVIDER` | Vector embedding engine | `fastembed` (ONNX CPU default), `openai`, `gemini`, `fake` |
-| `EMBEDDING_MODEL` | Code embedding model identifier | `jinaai/jina-embeddings-v2-base-code` (768-d) |
+| `EMBEDDING_MODEL` | Embedding model identifier (used for new repositories; each repository keeps the model it was indexed with) | `BAAI/bge-small-en-v1.5` (384-d) |
 | `VECTOR_STORE` | Primary vector database | `chroma` (Containerized) or `faiss` (File-based) |
-| `ROUTER_MODE` | Agentic retrieval router policy | `hybrid` (Heuristics + fast classifier), `heuristic`, `llm` |
-| `FEATURE_PR_REVIEW` | Toggle Phase 2 code review engine | `true` or `false` |
-| `JWT_SECRET_KEY` | Cryptographic secret for auth tokens | 64-char hex string (auto-generated by `make setup`) |
-| `MONGODB_URI` | MongoDB connection URI | `mongodb://repogpt:repogpt@localhost:27017/repogpt` |
-| `REDIS_URI` | Redis broker and cache URI | `redis://localhost:6379/0` |
+| `ROUTER_MODE` | Retrieval router policy | `hybrid` (heuristics, refined by the LLM when one is configured), `heuristic`, `llm` |
+| `FEATURE_PR_REVIEW` | Enable the Phase 2 code review API (all review routes return 404 when off) | `true` or `false` |
+| `JWT_SECRET` | Signing secret for access tokens (the app refuses to start in production with the placeholder) | generated by `make setup` |
+| `MONGODB_URI` | MongoDB connection URI (optional; built from `MONGO_*` values if empty) | empty |
+| `REDIS_URL` | Redis URL (optional; built from `REDIS_*` values if empty; db 0 broker, db 1 cache) | empty |
 
 ### 7.4 Quality Gates & Automated Verification
 

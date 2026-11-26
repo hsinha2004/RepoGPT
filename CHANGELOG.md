@@ -5,6 +5,38 @@ All notable changes to RepoGPT will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-11-25
+
+### Security
+- Every repository-scoped endpoint (repos, conversations, chat, jobs, reviews, evaluation runs) now checks the caller's role on the repository through one shared helper and answers 404 for foreign resources. Previously any signed-in user could chat with, read jobs of, and edit reviews on other users' private repositories.
+- New `test_tenant_isolation.py` tests non-member access against resources that exist (the route-enumeration test only probed missing IDs).
+- The app refuses to start in production with placeholder `JWT_SECRET`, `ENCRYPTION_KEY`, `ADMIN_PASSWORD` or `GITHUB_WEBHOOK_SECRET`.
+- Daily quotas (questions, ingestions, reviews) and per-user chat, per-IP API and auth rate limits are enforced; `X-Forwarded-For` is no longer trusted directly. `/users/me/usage` reports real counters.
+- GitHub PATs are no longer sent through the Celery broker; the worker loads them by user ID. The server `GITHUB_TOKEN` can no longer be used to ingest private repositories or to publish review comments.
+- Secret redaction now catches `SECRET_KEY`/`DB_PASSWORD`-style keys, JSON keys, unquoted `.env`/YAML values and short mixed-character passwords.
+- Frontend: access token kept in memory only; refreshes are serialised across tabs; sign-out revokes the server session.
+
+### Fixed
+- Chat queried a different vector collection than ingestion wrote (embedding model mismatch), so vector search returned nothing by default.
+- Confidence and context sufficiency used raw RRF scores (max about 0.03) against a 0.2-0.8 scale, so every non-reranked answer was "insufficient" and capped at 0.35. Scores are now normalised.
+- Assistant messages now persist sources, citations, confidence, route and timings; the answer cache is connected to Redis; a failed grounding check no longer counts as "supported".
+- PR review reads the base file from the indexed snapshot (it was always empty), retrieves code from dependent files (1-hop), honours `REVIEW_*` limits and `ENABLE_STATIC_ANALYSIS`, and `ruff` is now a runtime dependency so static analysis works in Docker.
+- GitHub webhook actually starts reviews for indexed repositories with `auto_review` enabled; deliveries are de-duplicated in Redis.
+- Archives containing symlinks are ingested (links skipped) instead of failing; GitHub-style ZIPs have their root folder stripped.
+- Evaluation: `auto` uses the router; confidence no longer uses ground truth.
+- `/metrics` is exposed (Prometheus) with LLM and retrieval metrics; admin stats show real health; `get_redis_url` keeps custom ports; review JSON export is valid JSON.
+- Base Compose no longer publishes the API port or mounts source code (the dev override does).
+
+### Changed (UI)
+- All 51 form fields have accessible names; dialogs trap focus and close on Escape; errors use `role="alert"`; chat and ingestion progress are announced.
+- Text and button colours meet WCAG AA (emerald-700 actions, zinc-500 minimum for text); 11 px minimum text size.
+- Removed the non-functional dark-mode toggle; `MotionConfig` honours reduced motion; route guard restores the session or reports an unreachable server.
+- Landing page no longer overflows at phone width; smaller logo assets.
+- Default embedding model is `BAAI/bge-small-en-v1.5` (384-d), which is what repositories were already indexed with.
+
+### Documentation
+- README and the LaTeX report builder corrected to match the code (embedding model, confidence formula, Fernet, Ruff, review method, test counts, coverage). Benchmark tables that were not produced by an evaluation run were removed and marked pending.
+
 ## [1.0.0] - 2026-10-12
 
 ### Added
