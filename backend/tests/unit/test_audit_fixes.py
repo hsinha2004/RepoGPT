@@ -227,3 +227,22 @@ async def test_deleting_a_repo_or_account_removes_everything_it_owns(
 
 async def _noop() -> None:
     return None
+
+
+@pytest.mark.asyncio
+async def test_review_fails_instead_of_reporting_clean_when_the_llm_errors() -> None:
+    """A 429 used to be swallowed, so an unreviewed patch showed 'low risk, 0 findings'."""
+    from app.agents.review_graph import ReviewGraphRunner
+
+    class RateLimited(Exception):
+        status_code = 429
+
+    class Llm:
+        name = "gemini"
+
+        async def complete(self, *args: Any, **kwargs: Any) -> Any:
+            raise RateLimited("Error code: 429")
+
+    runner = ReviewGraphRunner(llm_provider=Llm())  # type: ignore[arg-type]
+    with pytest.raises(RateLimited):
+        await runner._llm_review_file("app/x.py", {"hunks": []}, [], [], [])

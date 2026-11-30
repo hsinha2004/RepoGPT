@@ -34,7 +34,8 @@ export interface EvalEstimateResponse {
   llm_judge: boolean;
   estimated_llm_calls: number;
   estimated_tokens: number;
-  estimated_cost_usd: number;
+  /** null when the model has no entry in the pricing table. */
+  estimated_cost_usd: number | null;
   estimated_duration_seconds: number;
 }
 

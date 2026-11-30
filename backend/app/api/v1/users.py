@@ -46,6 +46,12 @@ def format_user_response(user: dict[str, Any]) -> UserResponse:
     )
 
 
+@router.get("/me", response_model=UserResponse, summary="Get your profile")
+async def get_profile(user: dict[str, Any] = Depends(get_current_user)) -> UserResponse:
+    """The signed-in user's profile, including GitHub token status (never the token)."""
+    return format_user_response(user)
+
+
 @router.patch("/me", response_model=UserResponse, summary="Update user profile")
 async def update_profile(
     req: UpdateProfileRequest,

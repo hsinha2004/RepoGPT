@@ -764,6 +764,7 @@ export const ChatPage: React.FC = () => {
 
                         {/* Zero Citations Warning */}
                         {(!m.citations || m.citations.length === 0) &&
+                          m.status === "complete" &&
                           m.route?.intent !== "general" &&
                           m.route?.intent !== "out_of_scope" && (
                             <span className="flex items-center gap-1 text-amber-700 font-medium">

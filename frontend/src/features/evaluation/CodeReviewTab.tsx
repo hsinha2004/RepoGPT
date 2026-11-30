@@ -14,7 +14,7 @@ import {
   FileCode,
   Check,
 } from "lucide-react";
-import { getAccessToken, authFetch } from "../../api/client";
+import { getAccessToken, authFetch, readApiError } from "../../api/client";
 
 export interface ReviewEvalMetrics {
   detection_recall: number;
@@ -134,7 +134,7 @@ export const CodeReviewTab: React.FC = () => {
         },
       });
       if (!res.ok) {
-        throw new Error("Failed to load review evaluation metrics");
+        throw new Error(await readApiError(res, "Could not load the code review benchmark"));
       }
       return (await res.json()) as ReviewEvalMetrics;
     },

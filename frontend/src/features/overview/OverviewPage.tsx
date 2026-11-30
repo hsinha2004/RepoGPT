@@ -223,11 +223,12 @@ export const OverviewPage: React.FC = () => {
     }
   }
 
-  const renderCitationPill = (citationId: string) => {
+  // The same source can be cited twice in one paragraph, so the key includes the position.
+  const renderCitationPill = (citationId: string, position: number) => {
     const src = sourcesMap.get(citationId);
     return (
       <button
-        key={citationId}
+        key={`${citationId}-${position}`}
         type="button"
         onClick={() => src && setActiveSource(src)}
         aria-label={`View citation source ${citationId}`}
@@ -427,10 +428,10 @@ export const OverviewPage: React.FC = () => {
                         {React.Children.map(children, (child) => {
                           if (typeof child === "string") {
                             const parts = child.split(/(\[S\d+\])/g);
-                            return parts.map((part) => {
+                            return parts.map((part, i) => {
                               const match = part.match(/^\[(S\d+)\]$/);
                               if (match) {
-                                return renderCitationPill(match[1]);
+                                return renderCitationPill(match[1], i);
                               }
                               return part;
                             });
@@ -446,10 +447,10 @@ export const OverviewPage: React.FC = () => {
                         {React.Children.map(children, (child) => {
                           if (typeof child === "string") {
                             const parts = child.split(/(\[S\d+\])/g);
-                            return parts.map((part) => {
+                            return parts.map((part, i) => {
                               const match = part.match(/^\[(S\d+)\]$/);
                               if (match) {
-                                return renderCitationPill(match[1]);
+                                return renderCitationPill(match[1], i);
                               }
                               return part;
                             });

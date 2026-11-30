@@ -11,7 +11,8 @@ import {
   X,
 } from "lucide-react";
 import { Benchmark, EvalEstimateResponse, EvalRunSummary } from "./types";
-import { getAccessToken, authFetch } from "../../api/client";
+import { getAccessToken, authFetch, readApiError } from "../../api/client";
+import { toast } from "sonner";
 import { DialogOverlay } from "../../components/ui/DialogOverlay";
 
 interface RunsTabProps {
@@ -52,6 +53,20 @@ export const RunsTab: React.FC<RunsTabProps> = ({
     "hybrid_rerank",
   ]);
   const [generateAnswers, setGenerateAnswers] = useState(true);
+  const [llmJudge, setLlmJudge] = useState(false);
+  // A run evaluates one indexed repository; only ready ones can be searched.
+  const [repos, setRepos] = useState<{ id: string; display_name: string }[]>([]);
+  const [selectedRepoId, setSelectedRepoId] = useState("");
+  useEffect(() => {
+    authFetch("/api/v1/repos")
+      .then((res) => (res.ok ? res.json() : { items: [] }))
+      .then((data: { items: { id: string; display_name: string; status: string }[] }) => {
+        const ready = data.items.filter((r) => r.status === "ready");
+        setRepos(ready);
+        setSelectedRepoId((current) => current || ready[0]?.id || "");
+      })
+      .catch(() => setRepos([]));
+  }, []);
   const [isStarting, setIsStarting] = useState(false);
   const [estimate, setEstimate] = useState<EvalEstimateResponse | null>(null);
   const [isEstimating, setIsEstimating] = useState(false);
@@ -91,7 +106,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
             benchmark_id: selectedBenchmarkId,
             strategies: selectedStrategies,
             generate_answers: generateAnswers,
-            llm_judge: false,
+            llm_judge: generateAnswers && llmJudge,
           }),
         });
 
@@ -110,7 +125,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
     return () => {
       active = false;
     };
-  }, [selectedBenchmarkId, selectedStrategies, generateAnswers]);
+  }, [selectedBenchmarkId, selectedStrategies, generateAnswers, llmJudge]);
 
   const handleToggleStrategy = (stratId: string) => {
     setSelectedStrategies((prev) =>
@@ -119,7 +134,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
   };
 
   const handleStartRun = async () => {
-    if (!selectedBenchmarkId || selectedStrategies.length === 0) return;
+    if (!selectedRepoId || !selectedBenchmarkId || selectedStrategies.length === 0) return;
     setIsStarting(true);
     try {
       const token = getAccessToken();
@@ -130,15 +145,16 @@ export const RunsTab: React.FC<RunsTabProps> = ({
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
+          repo_id: selectedRepoId,
           benchmark_id: selectedBenchmarkId,
           strategies: selectedStrategies,
           generate_answers: generateAnswers,
+          llm_judge: generateAnswers && llmJudge,
         }),
       });
 
       if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.message || "Failed to initiate evaluation run");
+        throw new Error(await readApiError(res, "Could not start the evaluation run"));
       }
 
       const runSummary: EvalRunSummary = await res.json();
@@ -147,7 +163,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
       onRefresh();
       onSelectRun(runSummary.id);
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "Error starting evaluation run");
+      toast.error(err instanceof Error ? err.message : "Could not start the evaluation run");
     } finally {
       setIsStarting(false);
     }
@@ -339,6 +355,31 @@ export const RunsTab: React.FC<RunsTabProps> = ({
             </div>
 
             <div className="overflow-y-auto space-y-4 pr-1">
+              {/* Repository Picker */}
+              <div>
+                <label htmlFor="runs-repository" className="block text-xs font-medium text-zinc-700 mb-1.5">
+                  Repository
+                </label>
+                {repos.length > 0 ? (
+                  <select
+                    id="runs-repository"
+                    value={selectedRepoId}
+                    onChange={(e) => setSelectedRepoId(e.target.value)}
+                    className="w-full bg-white border border-zinc-200 rounded-lg px-3 py-2 text-sm text-zinc-900 focus:outline-none focus:border-emerald-500 shadow-xs"
+                  >
+                    {repos.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.display_name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <p className="text-xs text-zinc-600">
+                    No indexed repository yet. Add one from the Repositories page first.
+                  </p>
+                )}
+              </div>
+
               {/* Benchmark Picker */}
               <div>
                 <label htmlFor="runs-benchmark-suite" className="block text-xs font-medium text-zinc-700 mb-1.5">
@@ -403,11 +444,31 @@ export const RunsTab: React.FC<RunsTabProps> = ({
                 </div>
                 <input
                   type="checkbox"
+                  aria-label="Generate and score LLM answers"
                   checked={generateAnswers}
                   onChange={(e) => setGenerateAnswers(e.target.checked)}
                   className="size-4 accent-emerald-600 rounded cursor-pointer"
                 />
               </div>
+
+              {/* LLM judge toggle */}
+              {generateAnswers && (
+                <div className="flex items-center justify-between p-3 rounded-lg border border-zinc-200 bg-zinc-50">
+                  <div>
+                    <div className="text-xs font-medium text-zinc-900">Score answers with an LLM judge</div>
+                    <div className="text-[11px] text-zinc-500">
+                      Rates correctness and faithfulness from 1 to 5. Doubles the LLM calls.
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    aria-label="Score answers with an LLM judge"
+                    checked={llmJudge}
+                    onChange={(e) => setLlmJudge(e.target.checked)}
+                    className="size-4 accent-emerald-600 rounded cursor-pointer"
+                  />
+                </div>
+              )}
 
               {/* Pre-Flight Estimate Card (§14.3) */}
               <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/50 space-y-2.5">
@@ -436,7 +497,9 @@ export const RunsTab: React.FC<RunsTabProps> = ({
                     <div className="p-2 rounded bg-white border border-emerald-100 shadow-2xs">
                       <div className="text-xs text-zinc-500">Est. Cost</div>
                       <div className="text-sm font-bold text-emerald-700 mt-0.5 tabular-nums">
-                        ${estimate.estimated_cost_usd.toFixed(4)}
+                        {estimate.estimated_cost_usd === null
+                          ? "Unknown"
+                          : `$${estimate.estimated_cost_usd.toFixed(4)}`}
                       </div>
                     </div>
                     <div className="p-2 rounded bg-white border border-emerald-100 shadow-2xs">
@@ -468,7 +531,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
               <button
                 type="button"
                 onClick={handleStartRun}
-                disabled={isStarting || selectedStrategies.length === 0}
+                disabled={isStarting || !selectedRepoId || selectedStrategies.length === 0}
                 className="flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white rounded-lg text-sm font-medium transition-colors shadow-xs cursor-pointer"
               >
                 {isStarting ? (
