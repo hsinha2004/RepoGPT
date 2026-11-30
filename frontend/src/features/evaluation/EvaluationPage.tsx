@@ -115,13 +115,10 @@ export const EvaluationPage: React.FC = () => {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-zinc-900 text-balance flex items-center gap-2.5">
-            <BarChart3 className="size-6 text-emerald-700" />
-            Evaluation Dashboard
-          </h1>
-          <p className="text-sm text-zinc-500 mt-1 text-pretty">
-            Empirical benchmark evaluation (§14): multi-strategy comparison, confidence reliability
-            diagrams, and live chat telemetry.
+          <h1 className="text-2xl font-bold tracking-tight text-zinc-950 text-balance">Evaluation</h1>
+          <p className="text-sm text-zinc-600 mt-1 max-w-2xl text-pretty">
+            Measure retrieval and answer quality against questions with known answers, compare
+            strategies, and watch live chat signals.
           </p>
         </div>
 
@@ -130,7 +127,7 @@ export const EvaluationPage: React.FC = () => {
           className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-zinc-50 border border-zinc-200 rounded-lg text-xs font-medium text-zinc-700 transition-colors cursor-pointer shadow-xs"
         >
           <RefreshCw className={`size-3.5 ${isLoading ? "animate-spin" : ""}`} />
-          Refresh Data
+          Refresh data
         </button>
       </div>
 
@@ -145,7 +142,7 @@ export const EvaluationPage: React.FC = () => {
           }`}
         >
           <BarChart3 className="size-4" />
-          Evaluation Runs
+          Evaluation runs
           {runs.length > 0 && (
             <span className="px-1.5 py-0.2 rounded-full text-[11px] bg-zinc-100 text-zinc-600 tabular-nums">
               {runs.length}
@@ -162,7 +159,7 @@ export const EvaluationPage: React.FC = () => {
           }`}
         >
           <BookOpen className="size-4" />
-          Benchmark Suites
+          Benchmark suites
           {benchmarks.length > 0 && (
             <span className="px-1.5 py-0.2 rounded-full text-[11px] bg-zinc-100 text-zinc-600 tabular-nums">
               {benchmarks.length}
@@ -179,7 +176,7 @@ export const EvaluationPage: React.FC = () => {
           }`}
         >
           <Activity className="size-4" />
-          Live Chat Metrics
+          Live chat metrics
         </button>
 
         <button
@@ -191,10 +188,7 @@ export const EvaluationPage: React.FC = () => {
           }`}
         >
           <GitPullRequest className="size-4" />
-          Code Review
-          <span className="text-[11px] uppercase font-mono px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
-            Phase 2
-          </span>
+          Code review
         </button>
       </div>
 

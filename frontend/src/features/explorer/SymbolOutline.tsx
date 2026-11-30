@@ -3,9 +3,9 @@ import {
   Code2,
   Boxes,
   FunctionSquare,
-  Sparkles,
   Layers,
   Search,
+  Component,
 } from "lucide-react";
 
 export interface SymbolItem {
@@ -30,13 +30,13 @@ interface SymbolOutlineProps {
 function getSymbolIcon(kind: string) {
   const k = kind.toLowerCase();
   if (k === "class" || k === "interface" || k === "struct") {
-    return <Boxes className="size-3.5 text-teal-700 shrink-0" />;
+    return <Boxes className="size-3.5 text-zinc-700 shrink-0" />;
   }
   if (k === "function" || k === "method") {
     return <FunctionSquare className="size-3.5 text-emerald-700 shrink-0" />;
   }
   if (k === "component") {
-    return <Sparkles className="size-3.5 text-emerald-700 shrink-0" />;
+    return <Component className="size-3.5 text-emerald-700 shrink-0" />;
   }
   return <Code2 className="size-3.5 text-zinc-500 shrink-0" />;
 }
@@ -71,7 +71,7 @@ export const SymbolOutline: React.FC<SymbolOutlineProps> = ({
             placeholder="Filter symbols..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full bg-white border border-zinc-200 text-zinc-900 text-xs rounded pl-8 pr-2.5 py-1.5 focus:outline-none focus:border-emerald-500 transition-colors font-mono shadow-xs"
+            className="w-full bg-white border border-zinc-200 text-zinc-900 text-xs rounded pl-8 pr-2.5 py-1.5 focus:outline-none focus:border-emerald-500 transition-colors shadow-xs"
           />
         </div>
       </div>

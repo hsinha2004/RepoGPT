@@ -16,7 +16,7 @@ import {
   BackgroundVariant,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import ELK from "elkjs/lib/elk.bundled.js";
+import { layoutGraph } from "./elkLayout";
 import { apiClient } from "../../api/client";
 import {
   Search,
@@ -29,8 +29,6 @@ import {
   X,
   Sliders,
 } from "lucide-react";
-
-const elk = new ELK();
 
 interface GraphNodeData {
   id: string;
@@ -96,7 +94,7 @@ const CustomGraphNode: React.FC<{ data: GraphNodeData }> = ({ data }) => {
 
   return (
     <div
-      className={`px-3 py-2 rounded-xl border backdrop-blur-md transition-colors min-w-[200px] max-w-[280px] shadow-sm ${
+      className={`px-3 py-2 rounded-xl border transition-colors min-w-[200px] max-w-[280px] shadow-sm ${
         colors.bg
       } ${colors.border} ${
         data.isSelected ? "ring-2 ring-emerald-500 border-transparent shadow-emerald-500/20" : ""
@@ -111,13 +109,13 @@ const CustomGraphNode: React.FC<{ data: GraphNodeData }> = ({ data }) => {
       <div className="flex items-center justify-between gap-1.5 mb-1">
         <div className="flex items-center gap-1.5 min-w-0">
           <span className={`size-2 rounded-full shrink-0 ${colors.dot}`} />
-          <span className="text-[11px] uppercase font-mono font-semibold text-zinc-500 truncate">
+          <span className="text-xs font-medium text-zinc-500 truncate">
             {data.is_external ? "External" : dirName}
           </span>
         </div>
 
         {data.in_cycle && (
-          <span className="px-1.5 py-0.2 rounded text-[11px] font-bold uppercase bg-rose-50 text-rose-700 border border-rose-200">
+          <span className="px-1.5 py-0.2 rounded text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
             Cycle
           </span>
         )}
@@ -258,8 +256,7 @@ export const GraphPage: React.FC = () => {
       edges: elkEdges,
     };
 
-    elk
-      .layout(elkGraph)
+    layoutGraph(elkGraph)
       .then((layouted) => {
         if (!isMounted) return;
 
@@ -351,7 +348,7 @@ export const GraphPage: React.FC = () => {
   return (
     <div className="flex flex-col flex-1 min-h-0 relative overflow-hidden bg-zinc-50">
       {/* Top Controls Toolbar */}
-      <div className="px-6 py-3 border-b border-zinc-200 bg-white/95 backdrop-blur z-20 flex flex-wrap items-center justify-between gap-4 shadow-xs">
+      <div className="px-6 py-3 border-b border-zinc-200 bg-white z-20 flex flex-wrap items-center justify-between gap-4 shadow-xs">
         {/* Left: View Level & Search */}
         <div className="flex items-center gap-3">
           <div className="flex items-center p-0.5 rounded-lg bg-zinc-100 border border-zinc-200">
@@ -363,7 +360,7 @@ export const GraphPage: React.FC = () => {
                   : "text-zinc-600 hover:text-zinc-900"
               }`}
             >
-              File Level
+              File level
             </button>
             <button
               onClick={() => setLevel("directory")}
@@ -373,7 +370,7 @@ export const GraphPage: React.FC = () => {
                   : "text-zinc-600 hover:text-zinc-900"
               }`}
             >
-              Directory Level
+              Directory level
             </button>
           </div>
 
@@ -385,7 +382,7 @@ export const GraphPage: React.FC = () => {
               placeholder="Filter graph nodes..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-8 pr-3 py-1 text-xs bg-white border border-zinc-200 rounded-lg text-zinc-900 placeholder-zinc-500 focus:outline-none focus:border-emerald-500 w-48 font-mono shadow-xs"
+              className="pl-8 pr-3 py-1 text-xs bg-white border border-zinc-200 rounded-lg text-zinc-900 placeholder-zinc-500 focus:outline-none focus:border-emerald-500 w-48 shadow-xs"
             />
             {searchQuery && (
               <button
@@ -400,7 +397,7 @@ export const GraphPage: React.FC = () => {
         </div>
 
         {/* Center: Graph Stats */}
-        <div className="flex items-center gap-4 text-xs font-mono text-zinc-600 tabular-nums">
+        <div className="flex items-center gap-4 text-xs text-zinc-600 tabular-nums">
           <div className="flex items-center gap-1.5">
             <span className="size-2 rounded-full bg-emerald-700" />
             <span>
@@ -409,7 +406,7 @@ export const GraphPage: React.FC = () => {
             </span>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="size-2 rounded-full bg-teal-700" />
+            <span className="size-2 rounded-full bg-zinc-400" />
             <span>
               {graphData?.total_edges ?? graphData?.edge_count ?? graphData?.edges?.length ?? 0}{" "}
               Edges
@@ -432,7 +429,7 @@ export const GraphPage: React.FC = () => {
               onChange={(e) => setIncludeCalls(e.target.checked)}
               className="rounded bg-white border-zinc-300 text-emerald-700 focus:ring-0"
             />
-            <span>Heuristic Calls</span>
+            <span>Heuristic calls</span>
           </label>
 
           <label htmlFor="graph-external-pkgs" className="flex items-center gap-1.5 text-xs text-zinc-600 cursor-pointer">
@@ -486,9 +483,9 @@ export const GraphPage: React.FC = () => {
       {/* Main Canvas Area */}
       <div className="flex-1 relative w-full h-full">
         {isLoading || isLayouting ? (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-white/80 backdrop-blur-xs">
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-white">
             <RefreshCw className="size-8 text-emerald-700 animate-spin mb-3" />
-            <p className="text-sm font-medium text-zinc-900 text-balance">Computing Graph Layout (ELK)...</p>
+            <p className="text-sm font-medium text-zinc-900 text-balance">Laying out the graph…</p>
             <p className="text-xs text-zinc-500 mt-1 text-pretty">Hierarchical dependency routing &amp; cycles</p>
           </div>
         ) : null}
@@ -498,7 +495,7 @@ export const GraphPage: React.FC = () => {
             <div className="size-10 rounded-xl bg-white border border-zinc-200 flex items-center justify-center text-zinc-500 mb-3 shadow-xs">
               <FileCode className="size-5 text-emerald-700" />
             </div>
-            <h3 className="text-sm font-semibold text-zinc-900 text-balance">No Dependency Connections Found</h3>
+            <h3 className="text-sm font-semibold text-zinc-900 text-balance">No dependency connections found</h3>
             <p className="text-xs text-zinc-500 max-w-sm mt-1 text-pretty">
               {searchQuery
                 ? `No nodes match filter "${searchQuery}".`
@@ -533,7 +530,7 @@ export const GraphPage: React.FC = () => {
 
         {/* Side Inspector Drawer */}
         {selectedNode && (
-          <div className="absolute right-4 top-4 bottom-4 w-96 bg-white/95 border border-zinc-200 rounded-2xl shadow-xl backdrop-blur-md z-30 flex flex-col overflow-hidden animate-in slide-in-from-right-4 duration-200">
+          <div className="absolute right-4 top-4 bottom-4 w-96 bg-white border border-zinc-200 rounded-xl shadow-overlay z-30 flex flex-col overflow-hidden animate-in slide-in-from-right-4 duration-200">
             {/* Drawer Header */}
             <div className="p-4 border-b border-zinc-200 flex items-start justify-between bg-zinc-50">
               <div className="min-w-0 pr-2">
@@ -543,7 +540,7 @@ export const GraphPage: React.FC = () => {
                       getDirColor(selectedNode.top_dir, selectedNode.is_external).dot
                     }`}
                   />
-                  <span className="text-[11px] uppercase font-mono font-semibold text-zinc-500">
+                  <span className="text-xs font-medium text-zinc-500">
                     {selectedNode.is_external ? "External" : selectedNode.top_dir || "root"}
                   </span>
                 </div>
@@ -570,7 +567,7 @@ export const GraphPage: React.FC = () => {
               </div>
               <div className="p-2 rounded-lg bg-white border border-zinc-200 shadow-xs">
                 <span className="text-[11px] text-zinc-500 block">Fan-In</span>
-                <span className="font-mono text-xs font-bold text-teal-700 tabular-nums">
+                <span className="font-mono text-xs font-bold text-zinc-700 tabular-nums">
                   {selectedNode.fan_in}
                 </span>
               </div>
@@ -587,7 +584,7 @@ export const GraphPage: React.FC = () => {
               <div role="alert" className="m-4 p-3 rounded-lg bg-rose-50 border border-rose-200 flex items-start gap-2.5 text-xs text-rose-700">
                 <AlertTriangle className="size-4 shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-semibold block">Circular Dependency Warning</span>
+                  <span className="font-semibold block">Circular dependency warning</span>
                   <span className="text-[11px] text-rose-700 text-pretty">
                     This module participates in one or more import cycles. Refactor dependencies to decouple.
                   </span>
@@ -600,7 +597,7 @@ export const GraphPage: React.FC = () => {
               {/* Incoming: Imported By */}
               <div>
                 <span className="text-xs font-semibold text-zinc-900 block mb-2 flex items-center gap-1.5">
-                  <ArrowRight className="size-3.5 text-teal-700 rotate-180" />
+                  <ArrowRight className="size-3.5 text-zinc-700 rotate-180" />
                   <span className="tabular-nums">Imported By ({incomingDependencies.length})</span>
                 </span>
                 {incomingDependencies.length === 0 ? (
@@ -618,7 +615,7 @@ export const GraphPage: React.FC = () => {
                       >
                         <span className="truncate">{dep.source}</span>
                         {dep.heuristic && (
-                          <span className="text-[11px] text-teal-700 uppercase font-bold shrink-0 ml-1">
+                          <span className="text-xs text-zinc-700 font-bold shrink-0 ml-1">
                             Call
                           </span>
                         )}
@@ -649,7 +646,7 @@ export const GraphPage: React.FC = () => {
                       >
                         <span className="truncate">{dep.target}</span>
                         {dep.heuristic && (
-                          <span className="text-[11px] text-teal-700 uppercase font-bold shrink-0 ml-1">
+                          <span className="text-xs text-zinc-700 font-bold shrink-0 ml-1">
                             Call
                           </span>
                         )}
@@ -670,7 +667,7 @@ export const GraphPage: React.FC = () => {
                   className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-zinc-200 text-zinc-800 hover:bg-zinc-100 transition-colors cursor-pointer shadow-xs"
                 >
                   <Eye className="size-3.5 text-emerald-700" />
-                  <span>Focus in Graph</span>
+                  <span>Focus in graph</span>
                 </button>
 
                 {!selectedNode.is_external && (
@@ -678,8 +675,8 @@ export const GraphPage: React.FC = () => {
                     to={`/app/repos/${repoId}/explorer?file=${encodeURIComponent(selectedNode.id)}`}
                     className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-zinc-200 text-zinc-800 hover:bg-zinc-100 transition-colors shadow-xs"
                   >
-                    <FileCode className="size-3.5 text-teal-700" />
-                    <span>View in Explorer</span>
+                    <FileCode className="size-3.5 text-zinc-700" />
+                    <span>View in explorer</span>
                   </Link>
                 )}
               </div>
@@ -695,7 +692,7 @@ export const GraphPage: React.FC = () => {
                 className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-700 text-white hover:bg-emerald-800 transition-colors shadow-xs cursor-pointer"
               >
                 <MessageSquare className="size-3.5" />
-                <span>Ask RepoGPT About This Module</span>
+                <span>Ask RepoGPT about this module</span>
               </button>
             </div>
           </div>

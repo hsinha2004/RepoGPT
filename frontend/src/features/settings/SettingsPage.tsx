@@ -323,7 +323,7 @@ export const SettingsPage: React.FC = () => {
     <div className="max-w-5xl mx-auto space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold text-zinc-900 text-balance">Account & System Settings</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-zinc-950 text-balance">Settings</h1>
         <p className="text-sm text-zinc-500 mt-1 text-pretty">
           Manage your personal details, GitHub PAT integration, security credentials, and view daily usage quotas.
         </p>
@@ -351,7 +351,7 @@ export const SettingsPage: React.FC = () => {
           }`}
         >
           <Github className="size-4" />
-          GitHub Integration
+          GitHub integration
         </button>
         <button
           onClick={() => setActiveTab("security")}
@@ -373,7 +373,7 @@ export const SettingsPage: React.FC = () => {
           }`}
         >
           <Activity className="size-4" />
-          Usage & Quotas
+          Usage & quotas
         </button>
       </div>
 
@@ -381,7 +381,7 @@ export const SettingsPage: React.FC = () => {
       {activeTab === "profile" && (
         <div className="bg-white border border-zinc-200 rounded-xl p-6 shadow-xs space-y-6">
           <div>
-            <h2 className="text-lg font-semibold text-zinc-900 text-balance">Public Profile</h2>
+            <h2 className="text-lg font-semibold text-zinc-900 text-balance">Public profile</h2>
             <p className="text-sm text-zinc-500 text-pretty">Manage how your name and identity appear across RepoGPT.</p>
           </div>
 
@@ -400,8 +400,8 @@ export const SettingsPage: React.FC = () => {
 
           <form onSubmit={handleSaveProfile} className="space-y-4 max-w-xl">
             <div>
-              <label htmlFor="settings-full-name" className="block text-xs font-semibold uppercase text-zinc-700 mb-1">
-                Full Name
+              <label htmlFor="settings-full-name" className="block text-xs font-semibold text-zinc-700 mb-1">
+                Full name
               </label>
               <input id="settings-full-name"
                 type="text"
@@ -413,8 +413,8 @@ export const SettingsPage: React.FC = () => {
             </div>
 
             <div>
-              <label htmlFor="settings-email-address" className="block text-xs font-semibold uppercase text-zinc-700 mb-1">
-                Email Address
+              <label htmlFor="settings-email-address" className="block text-xs font-semibold text-zinc-700 mb-1">
+                Email address
               </label>
               <input id="settings-email-address"
                 type="text"
@@ -426,7 +426,7 @@ export const SettingsPage: React.FC = () => {
             </div>
 
             <div>
-              <label htmlFor="settings-avatar-url" className="block text-xs font-semibold uppercase text-zinc-700 mb-1">
+              <label htmlFor="settings-avatar-url" className="block text-xs font-semibold text-zinc-700 mb-1">
                 Avatar URL
               </label>
               <input id="settings-avatar-url"
@@ -445,7 +445,7 @@ export const SettingsPage: React.FC = () => {
                 className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50 cursor-pointer shadow-xs"
               >
                 {isSavingProfile ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-                Save Profile
+                Save profile
               </button>
               {profile?.created_at && (
                 <span className="text-xs text-zinc-500 tabular-nums">
@@ -461,7 +461,7 @@ export const SettingsPage: React.FC = () => {
       {activeTab === "github" && (
         <div className="bg-white border border-zinc-200 rounded-xl p-6 shadow-xs space-y-6">
           <div>
-            <h2 className="text-lg font-semibold text-zinc-900 text-balance">GitHub Integration & Personal Access Token</h2>
+            <h2 className="text-lg font-semibold text-zinc-900 text-balance">GitHub integration & personal access token</h2>
             <p className="text-sm text-zinc-500 text-pretty">
               RepoGPT connects to GitHub using a Personal Access Token (classic or fine-grained) to clone private
               repositories and publish intelligent pull request reviews.
@@ -472,7 +472,7 @@ export const SettingsPage: React.FC = () => {
           <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4 flex items-start gap-3 text-sm text-emerald-800">
             <Github className="size-5 text-emerald-700 shrink-0 mt-0.5" />
             <div>
-              <p className="font-semibold text-zinc-900">Required Permissions</p>
+              <p className="font-semibold text-zinc-900">Required permissions</p>
               <p className="text-xs text-emerald-700 mt-0.5 text-pretty">
                 Ensure your Personal Access Token includes <code className="bg-emerald-100 px-1.5 py-0.5 rounded text-emerald-900 font-mono text-[11px] border border-emerald-200">repo</code> (Full repository read/write access) and <code className="bg-emerald-100 px-1.5 py-0.5 rounded text-emerald-900 font-mono text-[11px] border border-emerald-200">read:user</code> (Account profile identity) scopes.
               </p>
@@ -518,7 +518,7 @@ export const SettingsPage: React.FC = () => {
                 className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-medium transition-colors cursor-pointer"
               >
                 {isRevokingPat ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
-                Revoke Token
+                Revoke token
               </button>
             )}
           </div>
@@ -526,7 +526,7 @@ export const SettingsPage: React.FC = () => {
           {/* PAT Input */}
           <div className="space-y-4 max-w-xl">
             <div>
-              <label htmlFor="settings-personal-access-token-pat" className="block text-xs font-semibold uppercase text-zinc-700 mb-1">
+              <label htmlFor="settings-personal-access-token-pat" className="block text-xs font-semibold text-zinc-700 mb-1">
                 Personal Access Token (PAT)
               </label>
               <div className="relative">
@@ -556,7 +556,7 @@ export const SettingsPage: React.FC = () => {
                 className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50 cursor-pointer shadow-xs"
               >
                 {isSavingPat ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-                Save & Encrypt
+                Save & encrypt
               </button>
               <button
                 type="button"
@@ -565,7 +565,7 @@ export const SettingsPage: React.FC = () => {
                 className="inline-flex items-center gap-2 px-4 py-2 bg-white hover:bg-zinc-50 border border-zinc-200 text-zinc-700 text-sm font-medium rounded-lg transition-colors disabled:opacity-50 cursor-pointer shadow-xs"
               >
                 {isTestingPat ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
-                Test Connection
+                Test connection
               </button>
             </div>
           </div>
@@ -578,7 +578,7 @@ export const SettingsPage: React.FC = () => {
           {/* Change Password Form */}
           <div className="space-y-6">
             <div>
-              <h2 className="text-lg font-semibold text-zinc-900 text-balance">Password & Authentication</h2>
+              <h2 className="text-lg font-semibold text-zinc-900 text-balance">Password & authentication</h2>
               <p className="text-sm text-zinc-500 text-pretty">
                 Update your password. Changing your password will automatically invalidate all other active sessions.
               </p>
@@ -599,8 +599,8 @@ export const SettingsPage: React.FC = () => {
 
             <form onSubmit={handleChangePassword} className="space-y-4 max-w-xl">
               <div>
-                <label htmlFor="settings-current-password" className="block text-xs font-semibold uppercase text-zinc-700 mb-1">
-                  Current Password
+                <label htmlFor="settings-current-password" className="block text-xs font-semibold text-zinc-700 mb-1">
+                  Current password
                 </label>
                 <input id="settings-current-password"
                   type="password"
@@ -612,7 +612,7 @@ export const SettingsPage: React.FC = () => {
               </div>
 
               <div>
-                <label htmlFor="settings-new-password" className="block text-xs font-semibold uppercase text-zinc-700 mb-1">
+                <label htmlFor="settings-new-password" className="block text-xs font-semibold text-zinc-700 mb-1">
                   New Password (min 10 chars)
                 </label>
                 <input id="settings-new-password"
@@ -625,8 +625,8 @@ export const SettingsPage: React.FC = () => {
               </div>
 
               <div>
-                <label htmlFor="settings-confirm-new-password" className="block text-xs font-semibold uppercase text-zinc-700 mb-1">
-                  Confirm New Password
+                <label htmlFor="settings-confirm-new-password" className="block text-xs font-semibold text-zinc-700 mb-1">
+                  Confirm new password
                 </label>
                 <input id="settings-confirm-new-password"
                   type="password"
@@ -643,7 +643,7 @@ export const SettingsPage: React.FC = () => {
                 className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50 cursor-pointer shadow-xs"
               >
                 {isChangingPassword ? <Loader2 className="size-4 animate-spin" /> : <KeyRound className="size-4" />}
-                Update Password
+                Update password
               </button>
             </form>
           </div>
@@ -653,7 +653,7 @@ export const SettingsPage: React.FC = () => {
           {/* Active Sessions */}
           <div className="space-y-4">
             <div>
-              <h2 className="text-lg font-semibold text-zinc-900 text-balance">Active Sessions</h2>
+              <h2 className="text-lg font-semibold text-zinc-900 text-balance">Active sessions</h2>
               <p className="text-sm text-zinc-500 text-pretty">
                 You are currently signed in from this browser. If you notice any suspicious activity, immediately revoke
                 all device sessions.
@@ -662,7 +662,7 @@ export const SettingsPage: React.FC = () => {
 
             <div className="flex items-center justify-between p-4 bg-zinc-50 rounded-lg border border-zinc-200">
               <div>
-                <p className="text-sm font-medium text-zinc-900">Current Browser Session</p>
+                <p className="text-sm font-medium text-zinc-900">Current browser session</p>
                 <p className="text-xs text-emerald-700 font-medium">Active now • Automatic rotating refresh family</p>
               </div>
               <button
@@ -671,7 +671,7 @@ export const SettingsPage: React.FC = () => {
                 className="inline-flex items-center gap-1.5 px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {isLoggingOutAll ? <Loader2 className="size-3.5 animate-spin" /> : <LogOut className="size-3.5" />}
-                Log Out of All Devices
+                Log out of all devices
               </button>
             </div>
           </div>
@@ -683,7 +683,7 @@ export const SettingsPage: React.FC = () => {
         <div className="bg-white border border-zinc-200 rounded-xl p-6 shadow-xs space-y-6">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-lg font-semibold text-zinc-900 text-balance">Daily Quotas & Usage</h2>
+              <h2 className="text-lg font-semibold text-zinc-900 text-balance">Daily quotas & usage</h2>
               <p className="text-sm text-zinc-500 text-pretty">
                 All quotas reset daily at midnight UTC (00:00 UTC).
               </p>

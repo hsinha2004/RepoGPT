@@ -63,7 +63,7 @@ export const LoginPage: React.FC = () => {
               alt="RepoGPT Logo"
               className="h-20 object-contain drop-shadow-md transition-transform hover:scale-105"
             />
-            <span className="font-extrabold text-2xl tracking-tight text-zinc-950">
+            <span className="font-bold text-2xl tracking-tight text-zinc-950">
               Repo<span className="text-emerald-700">GPT</span>
             </span>
           </Link>
@@ -73,7 +73,7 @@ export const LoginPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="bg-white border border-zinc-200 rounded-2xl p-7 shadow-xl shadow-zinc-200/50">
+        <div className="bg-white border border-zinc-200 rounded-xl p-7 shadow-overlay">
           {serverError && (
             <div role="alert" className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 flex items-center gap-2 text-sm text-red-700">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -127,7 +127,7 @@ export const LoginPage: React.FC = () => {
                   Signing in...
                 </>
               ) : (
-                "Sign In"
+                "Sign in"
               )}
             </button>
           </form>

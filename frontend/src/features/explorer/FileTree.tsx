@@ -44,7 +44,7 @@ function getFileIcon(lang?: string, isSkipped?: boolean) {
     return <FileCode className="size-4 text-emerald-700 shrink-0" />;
   }
   if (["markdown", "doc", "docs"].includes(l)) {
-    return <FileText className="size-4 text-teal-700 shrink-0" />;
+    return <FileText className="size-4 text-zinc-700 shrink-0" />;
   }
   if (["config", "json", "yaml"].includes(l)) {
     return <FileCog className="size-4 text-zinc-500 shrink-0" />;
@@ -199,7 +199,7 @@ export const FileTree: React.FC<FileTreeProps> = ({
             placeholder="Search files..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full bg-white border border-zinc-200 text-zinc-900 text-xs rounded pl-8 pr-2.5 py-1.5 focus:outline-none focus:border-emerald-500 transition-colors font-mono shadow-xs"
+            className="w-full bg-white border border-zinc-200 text-zinc-900 text-xs rounded pl-8 pr-2.5 py-1.5 focus:outline-none focus:border-emerald-500 transition-colors shadow-xs"
           />
         </div>
 

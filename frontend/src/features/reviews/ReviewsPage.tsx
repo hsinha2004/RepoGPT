@@ -15,14 +15,15 @@ import {
   X,
   Edit2,
   ChevronRight,
-  Sparkles,
   ArrowLeft,
   Send,
   Copy,
   Info,
   Clock,
+  Wrench,
 } from "lucide-react";
-import { apiClient, getAccessToken, authFetch } from "../../api/client";
+import { apiClient, getAccessToken, authFetch, downloadFile } from "../../api/client";
+import { toast } from "sonner";
 import { DialogOverlay } from "../../components/ui/DialogOverlay";
 
 export interface FindingEvidence {
@@ -165,6 +166,11 @@ export const ReviewsPage: React.FC = () => {
       return (res.data as unknown as ReviewDoc[]) || [];
     },
     enabled: !!repoId,
+    // Reviews run on a background worker; keep the list fresh until they finish.
+    refetchInterval: (query) =>
+      (query.state.data ?? []).some((r) => r.status === "pending" || r.status === "running")
+        ? 2000
+        : false,
   });
 
   // 3. Fetch Selected Review Details
@@ -181,6 +187,10 @@ export const ReviewsPage: React.FC = () => {
       return res.data as unknown as ReviewDoc;
     },
     enabled: !!selectedReviewId,
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      return status === "pending" || status === "running" ? 1500 : false;
+    },
   });
 
   // Trigger Review from GitHub PR
@@ -266,7 +276,10 @@ export const ReviewsPage: React.FC = () => {
         params: { path: { review_id: selectedReviewId! } },
         body: { comments_only: true, include_general_summary: true, github_token: publishToken || undefined },
       });
-      if (res.error) throw new Error("Failed to publish review to GitHub");
+      if (res.error) {
+        const message = (res.error as { error?: { message?: string } }).error?.message;
+        throw new Error(message || "Failed to publish review to GitHub");
+      }
       return res.data;
     },
     onSuccess: () => {
@@ -298,16 +311,36 @@ export const ReviewsPage: React.FC = () => {
     });
   };
 
-  const handleBulkAction = (action: "accepted" | "rejected") => {
-    if (!review) return;
-    review.findings
-      .filter((f) => f.status === "pending")
-      .forEach((f) => {
-        updateFindingMutation.mutate({
-          findingId: f.id,
-          updates: { status: action },
-        });
+  // Bulk accept/reject the pending findings currently shown by the filters, in one request.
+  const bulkMutation = useMutation({
+    mutationFn: async ({ ids, action }: { ids: string[]; action: "accepted" | "rejected" }) => {
+      const token = getAccessToken();
+      const res = await authFetch(`/api/v1/reviews/${selectedReviewId}/findings/bulk`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ finding_ids: ids, status: action }),
       });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error?.message || "Could not update the findings");
+      }
+      return { count: ids.length, action };
+    },
+    onSuccess: ({ count, action }) => {
+      queryClient.invalidateQueries({ queryKey: ["review-detail", selectedReviewId] });
+      queryClient.invalidateQueries({ queryKey: ["repo-reviews", repoId] });
+      toast.success(`${count} finding${count === 1 ? "" : "s"} ${action}`);
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const handleBulkAction = (action: "accepted" | "rejected") => {
+    const ids = filteredFindings.filter((f) => f.status === "pending").map((f) => f.id);
+    if (ids.length === 0) return;
+    bulkMutation.mutate({ ids, action });
   };
 
   const handleCopyCode = (id: string, code: string) => {
@@ -332,6 +365,8 @@ export const ReviewsPage: React.FC = () => {
     }
     return true;
   });
+
+  const pendingShown = filteredFindings.filter((f) => f.status === "pending").length;
 
   // Unique files for dropdown
   const uniqueFiles = Array.from(new Set((review?.findings || []).map((f) => f.path)));
@@ -368,18 +403,12 @@ export const ReviewsPage: React.FC = () => {
     <div className="space-y-6 max-w-7xl mx-auto pb-20">
       {/* Header */}
       <div className="flex items-center justify-between border-b border-zinc-200 pb-4">
-        <div className="flex items-center gap-3">
-          <div className="size-9 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700">
-            <GitPullRequest className="size-4" />
-          </div>
-          <div>
-            <h1 className="text-base font-semibold text-zinc-900 text-balance">
-              Pull Request & Code Reviews
-            </h1>
-            <p className="text-xs text-zinc-500 text-pretty">
-              Context-aware pull request review, bug & security finding verification, and GitHub publishing.
-            </p>
-          </div>
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-zinc-950 text-balance">Reviews</h1>
+          <p className="text-sm text-zinc-600 mt-1 max-w-2xl text-pretty">
+            Review a pull request or patch against this repository's code, callers and tests, then
+            publish the findings to GitHub.
+          </p>
         </div>
       </div>
 
@@ -387,12 +416,12 @@ export const ReviewsPage: React.FC = () => {
       {!selectedReviewId ? (
         <div className="space-y-6">
           {/* Top Banner & Trigger Form */}
-          <div className="p-6 rounded-2xl bg-white border border-zinc-200 shadow-xs space-y-5">
+          <div className="p-6 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-200 pb-4">
               <div>
                 <h2 className="text-base font-semibold text-zinc-900 flex items-center gap-2 text-balance">
-                  <Sparkles className="size-4 text-emerald-700" />
-                  Trigger Automated Pull Request Review
+                  <GitPullRequest className="size-4 text-emerald-700" />
+                  Review a pull request
                 </h2>
                 <p className="text-xs text-zinc-500 text-pretty">
                   Analyze pull request changes against symbol graph, callers, and test conventions.
@@ -421,7 +450,7 @@ export const ReviewsPage: React.FC = () => {
                       : "text-zinc-600 hover:text-zinc-900"
                   }`}
                 >
-                  Upload Diff / Patch
+                  Upload diff or patch
                 </button>
               </div>
             </div>
@@ -437,7 +466,7 @@ export const ReviewsPage: React.FC = () => {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   <div className="md:col-span-2 space-y-1.5">
                     <label htmlFor="reviews-github-pull-request-url" className="text-xs font-medium text-zinc-700">
-                      GitHub Pull Request URL
+                      GitHub pull request URL
                     </label>
                     <input id="reviews-github-pull-request-url"
                       type="url"
@@ -450,7 +479,7 @@ export const ReviewsPage: React.FC = () => {
                   </div>
                   <div className="space-y-1.5">
                     <label htmlFor="reviews-github-pat-optional" className="text-xs font-medium text-zinc-700">
-                      GitHub PAT (Optional)
+                      GitHub token (optional)
                     </label>
                     <input id="reviews-github-pat-optional"
                       type="password"
@@ -472,7 +501,7 @@ export const ReviewsPage: React.FC = () => {
                 <div className="flex items-center justify-between pt-2">
                   <div className="text-[11px] text-zinc-500 flex items-center gap-1.5">
                     <ShieldAlert className="w-3.5 h-3.5 text-emerald-700" />
-                    Enforces diff line budgeting, static AST isolation, and finding validation.
+                    Large diffs are capped, and findings without supporting evidence are dropped.
                   </div>
                   <button
                     type="submit"
@@ -487,7 +516,7 @@ export const ReviewsPage: React.FC = () => {
                     ) : (
                       <>
                         <Send className="w-3.5 h-3.5" />
-                        <span>Start Review</span>
+                        <span>Start review</span>
                       </>
                     )}
                   </button>
@@ -501,7 +530,7 @@ export const ReviewsPage: React.FC = () => {
                 }}
                 className="space-y-4"
               >
-                <div className="border-2 border-dashed border-zinc-200 hover:border-emerald-500/50 rounded-2xl p-6 text-center transition-all bg-zinc-50/50">
+                <div className="border-2 border-dashed border-zinc-200 hover:border-emerald-500/50 rounded-xl p-6 text-center transition-all bg-zinc-50/50">
                   <input
                     type="file"
                     id="patch-upload"
@@ -545,7 +574,7 @@ export const ReviewsPage: React.FC = () => {
                     ) : (
                       <>
                         <Upload className="w-3.5 h-3.5" />
-                        <span>Upload & Review</span>
+                        <span>Upload & review</span>
                       </>
                     )}
                   </button>
@@ -559,7 +588,7 @@ export const ReviewsPage: React.FC = () => {
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-zinc-900 flex items-center gap-2">
                 <Clock className="w-4 h-4 text-zinc-500" />
-                Previous Code Reviews ({reviews.length})
+                Previous reviews ({reviews.length})
               </h2>
               <button
                 type="button"
@@ -572,16 +601,16 @@ export const ReviewsPage: React.FC = () => {
             </div>
 
             {listLoading ? (
-              <div className="p-12 text-center text-xs text-zinc-500 flex items-center justify-center gap-2 bg-white rounded-2xl border border-zinc-200">
+              <div className="p-12 text-center text-xs text-zinc-500 flex items-center justify-center gap-2 bg-white rounded-xl border border-zinc-200">
                 <RefreshCw className="w-4 h-4 animate-spin text-emerald-700" />
                 <span>Loading past reviews...</span>
               </div>
             ) : reviews.length === 0 ? (
-              <div className="p-12 text-center rounded-2xl bg-white border border-zinc-200 shadow-xs space-y-2">
+              <div className="p-12 text-center rounded-xl bg-white border border-zinc-200 shadow-xs space-y-2">
                 <GitPullRequest className="w-8 h-8 text-zinc-500 mx-auto" />
                 <div className="text-sm font-medium text-zinc-900">No reviews recorded yet</div>
                 <p className="text-xs text-zinc-500 max-w-sm mx-auto">
-                  Submit a GitHub PR URL or upload a patch above to trigger context-aware automated code review.
+                  Paste a pull request URL or upload a patch above to start one.
                 </p>
               </div>
             ) : (
@@ -594,7 +623,7 @@ export const ReviewsPage: React.FC = () => {
                   >
                     <div className="flex items-start sm:items-center gap-3">
                       <div
-                        className={`w-9 h-9 rounded-lg flex items-center justify-center font-bold text-xs uppercase border ${
+                        className={`w-9 h-9 rounded-lg flex items-center justify-center font-bold text-xs border ${
                           rev.risk_level === "critical"
                             ? "bg-rose-50 text-rose-700 border-rose-200"
                             : rev.risk_level === "high"
@@ -616,7 +645,7 @@ export const ReviewsPage: React.FC = () => {
                           </span>
 
                           <span
-                            className={`px-2 py-0.5 rounded text-[11px] font-semibold uppercase border ${statusBadge(
+                            className={`px-2 py-0.5 rounded text-xs font-semibold border ${statusBadge(
                               rev.status
                             )}`}
                           >
@@ -631,7 +660,7 @@ export const ReviewsPage: React.FC = () => {
 
                           {rev.indexed_commit_mismatch && (
                             <span className="px-1.5 py-0.5 rounded text-[11px] font-mono bg-amber-50 text-amber-700 border border-amber-200">
-                              Commit Mismatch
+                              Commit mismatch
                             </span>
                           )}
                         </div>
@@ -652,7 +681,7 @@ export const ReviewsPage: React.FC = () => {
 
                     <div className="flex items-center gap-2 self-end sm:self-center">
                       <span className="text-xs text-zinc-500 group-hover:text-zinc-900 flex items-center gap-1 transition-colors">
-                        View Findings <ChevronRight className="w-3.5 h-3.5" />
+                        View findings <ChevronRight className="w-3.5 h-3.5" />
                       </span>
                     </div>
                   </div>
@@ -676,23 +705,33 @@ export const ReviewsPage: React.FC = () => {
             </button>
 
             <div className="flex items-center gap-2">
-              <a
-                href={`/api/v1/reviews/${selectedReviewId}/export?format=markdown`}
-                download
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-zinc-200 text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 transition-colors shadow-xs"
+              <button
+                type="button"
+                onClick={() =>
+                  downloadFile(
+                    `/api/v1/reviews/${selectedReviewId}/export?format=markdown`,
+                    `review_${selectedReviewId}.md`
+                  ).catch((e: Error) => toast.error(e.message))
+                }
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-zinc-200 text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 transition-colors shadow-xs cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Export Markdown</span>
-              </a>
+              </button>
 
-              <a
-                href={`/api/v1/reviews/${selectedReviewId}/export?format=json`}
-                download
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-zinc-200 text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 transition-colors shadow-xs"
+              <button
+                type="button"
+                onClick={() =>
+                  downloadFile(
+                    `/api/v1/reviews/${selectedReviewId}/export?format=json`,
+                    `review_${selectedReviewId}.json`
+                  ).catch((e: Error) => toast.error(e.message))
+                }
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-zinc-200 text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 transition-colors shadow-xs cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Export JSON</span>
-              </a>
+              </button>
 
               {review?.source.type === "github" && (
                 <button
@@ -715,9 +754,41 @@ export const ReviewsPage: React.FC = () => {
           </div>
 
           {reviewLoading || !review ? (
-            <div className="p-16 text-center text-xs text-zinc-500 flex items-center justify-center gap-2 bg-white rounded-2xl border border-zinc-200">
+            <div className="p-16 text-center text-xs text-zinc-500 flex items-center justify-center gap-2 bg-white rounded-xl border border-zinc-200">
               <RefreshCw className="w-4 h-4 animate-spin text-emerald-700" />
               <span>Loading review details...</span>
+            </div>
+          ) : review.status === "pending" || review.status === "running" ? (
+            <div
+              role="status"
+              className="flex items-start gap-3 rounded-xl border border-zinc-200 bg-white p-6"
+            >
+              <RefreshCw className="mt-0.5 size-4 shrink-0 animate-spin text-emerald-700" />
+              <div className="space-y-1">
+                <p className="text-sm font-medium text-zinc-900">
+                  {review.status === "pending" ? "Waiting for a worker" : "Reviewing the changes"}
+                </p>
+                <p className="text-xs text-zinc-600">
+                  {review.source.type === "github"
+                    ? "Fetching the pull request, mapping each change to its functions and gathering context. "
+                    : "Mapping each change to its functions and gathering context. "}
+                  This usually takes under a minute; the page updates on its own.
+                </p>
+              </div>
+            </div>
+          ) : review.status === "failed" ? (
+            <div
+              role="alert"
+              className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-6"
+            >
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-red-700" />
+              <div className="space-y-1">
+                <p className="text-sm font-medium text-red-900">This review failed</p>
+                <p className="text-xs text-red-800">
+                  {review.error || "Something went wrong while reviewing the changes."} Start a
+                  new review to try again.
+                </p>
+              </div>
             </div>
           ) : (
             <>
@@ -731,16 +802,16 @@ export const ReviewsPage: React.FC = () => {
                     </span>
                   </div>
                   <Link
-                    to={`/app/repos/${repoId}/overview`}
+                    to={`/app/repos/${repoId}/settings`}
                     className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-100 text-amber-800 hover:bg-amber-200 transition-colors whitespace-nowrap"
                   >
-                    Sync Repository
+                    Sync repository
                   </Link>
                 </div>
               )}
 
               {/* Review Overview Card */}
-              <div className="p-6 rounded-2xl bg-white border border-zinc-200 shadow-xs space-y-4">
+              <div className="p-6 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-200 pb-4">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2.5">
@@ -768,11 +839,11 @@ export const ReviewsPage: React.FC = () => {
                   {/* Badges and KPI stats */}
                   <div className="flex items-center gap-3">
                     <div className="text-right">
-                      <div className="text-[11px] text-zinc-500 uppercase font-bold font-mono">
-                        Risk Level
+                      <div className="text-xs text-zinc-500 font-medium">
+                        Risk level
                       </div>
                       <span
-                        className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold uppercase border font-mono ${severityBadge(
+                        className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold border ${severityBadge(
                           review.risk_level
                         )}`}
                       >
@@ -783,7 +854,7 @@ export const ReviewsPage: React.FC = () => {
                     <div className="h-8 w-px bg-zinc-200" />
 
                     <div className="text-right">
-                      <div className="text-[11px] text-zinc-500 uppercase font-bold font-mono">
+                      <div className="text-xs text-zinc-500 font-medium">
                         Acceptance
                       </div>
                       <div className="text-xs font-semibold text-emerald-700 tabular-nums font-mono">
@@ -796,8 +867,8 @@ export const ReviewsPage: React.FC = () => {
                 {/* AI Summary */}
                 {review.summary && (
                   <div className="space-y-1.5">
-                    <h3 className="text-xs font-semibold text-zinc-700 uppercase font-mono text-balance">
-                      Summary Narrative
+                    <h3 className="text-xs font-semibold text-zinc-700 text-balance">
+                      Summary narrative
                     </h3>
                     <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-700 leading-relaxed whitespace-pre-line text-pretty">
                       {review.summary}
@@ -808,7 +879,7 @@ export const ReviewsPage: React.FC = () => {
                 {/* File Walkthrough */}
                 {review.file_walkthrough.length > 0 && (
                   <div className="space-y-1.5">
-                    <h3 className="text-xs font-semibold text-zinc-700 uppercase font-mono text-balance">
+                    <h3 className="text-xs font-semibold text-zinc-700 text-balance">
                       Changed Files Walkthrough ({review.file_walkthrough.length})
                     </h3>
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
@@ -851,7 +922,7 @@ export const ReviewsPage: React.FC = () => {
                       onChange={(e) => setSeverityFilter(e.target.value)}
                       className="px-2.5 py-1 rounded-lg bg-white border border-zinc-200 text-xs text-zinc-700 focus:outline-none focus:border-emerald-500"
                     >
-                      <option value="all">All Severities</option>
+                      <option value="all">All severities</option>
                       <option value="critical">Critical</option>
                       <option value="high">High</option>
                       <option value="medium">Medium</option>
@@ -864,7 +935,7 @@ export const ReviewsPage: React.FC = () => {
                       onChange={(e) => setStatusFilter(e.target.value)}
                       className="px-2.5 py-1 rounded-lg bg-white border border-zinc-200 text-xs text-zinc-700 focus:outline-none focus:border-emerald-500"
                     >
-                      <option value="all">All Statuses</option>
+                      <option value="all">All statuses</option>
                       <option value="pending">Pending</option>
                       <option value="accepted">Accepted</option>
                       <option value="rejected">Rejected</option>
@@ -876,13 +947,13 @@ export const ReviewsPage: React.FC = () => {
                       onChange={(e) => setCategoryFilter(e.target.value)}
                       className="px-2.5 py-1 rounded-lg bg-white border border-zinc-200 text-xs text-zinc-700 focus:outline-none focus:border-emerald-500"
                     >
-                      <option value="all">All Categories</option>
+                      <option value="all">All categories</option>
                       <option value="security">Security</option>
                       <option value="bug">Bug</option>
                       <option value="performance">Performance</option>
                       <option value="concurrency">Concurrency</option>
-                      <option value="api_contract">API Contract</option>
-                      <option value="error_handling">Error Handling</option>
+                      <option value="api_contract">API contract</option>
+                      <option value="error_handling">Error handling</option>
                       <option value="maintainability">Maintainability</option>
                     </select>
 
@@ -891,7 +962,7 @@ export const ReviewsPage: React.FC = () => {
                       onChange={(e) => setFileFilter(e.target.value)}
                       className="px-2.5 py-1 rounded-lg bg-white border border-zinc-200 text-xs text-zinc-700 focus:outline-none focus:border-emerald-500 max-w-[160px] truncate"
                     >
-                      <option value="all">All Files</option>
+                      <option value="all">All files</option>
                       {uniqueFiles.map((f) => (
                         <option key={f} value={f}>
                           {f}
@@ -913,25 +984,29 @@ export const ReviewsPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handleBulkAction("accepted")}
-                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 transition-colors cursor-pointer"
+                      disabled={pendingShown === 0 || bulkMutation.isPending}
+                      title="Accept the pending findings shown by the current filters"
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 disabled:opacity-50 transition-colors cursor-pointer"
                     >
                       <Check className="w-3 h-3" />
-                      <span>Accept All</span>
+                      <span>Accept {pendingShown} pending</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => handleBulkAction("rejected")}
-                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer"
+                      disabled={pendingShown === 0 || bulkMutation.isPending}
+                      title="Reject the pending findings shown by the current filters"
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 disabled:opacity-50 transition-colors cursor-pointer"
                     >
                       <X className="w-3 h-3" />
-                      <span>Reject All</span>
+                      <span>Reject {pendingShown} pending</span>
                     </button>
                   </div>
                 </div>
 
                 {/* Findings List */}
                 {filteredFindings.length === 0 ? (
-                  <div className="p-12 text-center rounded-2xl bg-white border border-zinc-200 shadow-xs space-y-2">
+                  <div className="p-12 text-center rounded-xl bg-white border border-zinc-200 shadow-xs space-y-2">
                     <CheckCircle2 className="w-8 h-8 text-emerald-700 mx-auto" />
                     <div className="text-sm font-medium text-zinc-900">No findings matching filter</div>
                     <p className="text-xs text-zinc-500">
@@ -946,7 +1021,7 @@ export const ReviewsPage: React.FC = () => {
                       return (
                         <div
                           key={f.id}
-                          className={`p-5 rounded-2xl border transition-all ${
+                          className={`p-5 rounded-xl border transition-all ${
                             f.status === "rejected"
                               ? "bg-zinc-50 border-zinc-200 opacity-60"
                               : f.status === "accepted" || f.status === "edited"
@@ -959,7 +1034,7 @@ export const ReviewsPage: React.FC = () => {
                             <div className="space-y-1.5 flex-1">
                               <div className="flex flex-wrap items-center gap-2">
                                 <span
-                                  className={`px-2 py-0.5 rounded text-[11px] font-bold uppercase border ${severityBadge(
+                                  className={`px-2 py-0.5 rounded text-xs font-bold border ${severityBadge(
                                     f.severity
                                   )}`}
                                 >
@@ -1081,8 +1156,8 @@ export const ReviewsPage: React.FC = () => {
                             {f.suggestion && (
                               <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2">
                                 <div className="text-[11px] font-semibold text-emerald-700 flex items-center gap-1.5">
-                                  <Sparkles className="w-3.5 h-3.5" />
-                                  <span>Suggested Remediation</span>
+                                  <Wrench className="w-3.5 h-3.5" />
+                                  <span>Suggested fix</span>
                                 </div>
                                 <p className="text-zinc-700">{f.suggestion}</p>
 
@@ -1134,8 +1209,8 @@ export const ReviewsPage: React.FC = () => {
 
               {/* General Comments (Unanchored issues) */}
               {review.general_comments.length > 0 && (
-                <div className="p-5 rounded-2xl bg-white border border-zinc-200 shadow-xs space-y-3">
-                  <h3 className="text-xs font-semibold text-zinc-700 uppercase font-mono flex items-center gap-2 text-balance">
+                <div className="p-5 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-3">
+                  <h3 className="text-xs font-semibold text-zinc-700 flex items-center gap-2 text-balance">
                     <Info className="size-4 text-emerald-700" />
                     General PR Observations & Unanchored Comments ({review.general_comments.length})
                   </h3>
@@ -1154,12 +1229,12 @@ export const ReviewsPage: React.FC = () => {
 
           {/* Publish Confirmation Modal */}
           {publishModalOpen && (
-            <DialogOverlay label="Publish review to GitHub" onClose={() => setPublishModalOpen(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-              <div className="w-full max-w-md rounded-2xl bg-white border border-zinc-200 p-6 space-y-5 shadow-xl">
+            <DialogOverlay label="Publish review to GitHub" onClose={() => setPublishModalOpen(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
+              <div className="w-full max-w-md rounded-xl bg-white border border-zinc-200 p-6 space-y-5 shadow-overlay">
                 <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
                   <div className="flex items-center gap-2 text-zinc-900 font-semibold text-base">
                     <Send className="w-4 h-4 text-emerald-700" />
-                    <span>Publish Review to GitHub</span>
+                    <span>Publish review to GitHub</span>
                   </div>
                   <button
                     type="button"
@@ -1184,7 +1259,7 @@ export const ReviewsPage: React.FC = () => {
                     </li>
                   </ul>
                   <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800">
-                    <strong>Notice (§10.5):</strong> RepoGPT never approves or requests changes, and will never push or merge code.
+                    <strong>Note:</strong> RepoGPT never approves or requests changes, and will never push or merge code.
                   </div>
 
                   <div className="space-y-1.5 pt-1">
@@ -1229,7 +1304,7 @@ export const ReviewsPage: React.FC = () => {
                     ) : (
                       <>
                         <Send className="w-3.5 h-3.5" />
-                        <span>Confirm & Publish</span>
+                        <span>Confirm & publish</span>
                       </>
                     )}
                   </button>

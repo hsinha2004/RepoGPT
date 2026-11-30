@@ -15,10 +15,11 @@ import {
   Network,
   GitPullRequest,
   ChevronRight,
+  SlidersHorizontal,
 } from "lucide-react";
 import { useAuthStore } from "../../stores/authStore";
 import { useQuery } from "@tanstack/react-query";
-import { authFetch } from "../../api/client";
+import { apiClient, authFetch } from "../../api/client";
 import { CommandPalette } from "./CommandPalette";
 
 export const AppLayout: React.FC = () => {
@@ -31,6 +32,20 @@ export const AppLayout: React.FC = () => {
   // Extract repoId if currently within a repository surface
   const repoMatch = location.pathname.match(/\/app\/repos\/([^/]+)/);
   const currentRepoId = repoMatch ? repoMatch[1] : null;
+
+  // Shares the ["repo", id] cache with the repository pages, so the breadcrumb shows the name, not the ID.
+  const { data: currentRepo } = useQuery({
+    queryKey: ["repo", currentRepoId],
+    queryFn: async () => {
+      const res = await apiClient.GET("/api/v1/repos/{repo_id}", {
+        params: { path: { repo_id: currentRepoId! } },
+      });
+      return res.data;
+    },
+    enabled: Boolean(currentRepoId),
+  });
+  const currentRepoName =
+    (currentRepo as { display_name?: string } | undefined)?.display_name ?? currentRepoId;
 
   // Global Ctrl+K / Cmd+K Command Palette listener
   useEffect(() => {
@@ -98,27 +113,27 @@ export const AppLayout: React.FC = () => {
         { label: "Graph", path: `/app/repos/${currentRepoId}/graph`, icon: Network },
         { label: "Search", path: `/app/repos/${currentRepoId}/search`, icon: Search },
         { label: "Reviews", path: `/app/repos/${currentRepoId}/reviews`, icon: GitPullRequest },
+        { label: "Repository settings", path: `/app/repos/${currentRepoId}/settings`, icon: SlidersHorizontal },
       ]
     : [];
 
   return (
     <div className="min-h-dvh bg-zinc-50 text-zinc-900 flex font-sans antialiased">
       {/* Sidebar - Desktop */}
-      <aside className="hidden md:flex w-64 border-r border-zinc-200 bg-white flex-col justify-between shrink-0 shadow-xs">
+      <aside className="hidden md:flex w-60 border-r border-zinc-200 bg-white flex-col justify-between shrink-0 sticky top-0 h-dvh">
         <div>
           {/* Brand Logo Header */}
-          <div className="h-20 border-b border-zinc-200 px-5 flex items-center justify-between">
-            <Link to="/app" className="flex items-center gap-3.5 group">
+          <div className="h-16 border-b border-zinc-200 px-5 flex items-center justify-between">
+            <Link to="/app" className="flex items-center gap-2.5">
               <img
-                src="/logo-mark.png"
-                alt="RepoGPT Logo"
-                className="size-12 object-contain drop-shadow-sm transition-transform group-hover:scale-105 shrink-0"
+                src="/logo-mark-64.png"
+                alt=""
+                className="size-8 object-contain shrink-0"
               />
               <div>
                 <span className="font-bold text-lg tracking-tight text-zinc-950 block leading-tight">
                   RepoGPT
                 </span>
-                <span className="text-[11px] text-zinc-500 font-mono block">Code Intelligence</span>
               </div>
             </Link>
           </div>
@@ -136,9 +151,9 @@ export const AppLayout: React.FC = () => {
                 <Link
                   key={item.path}
                   to={item.path}
-                  className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all ${
+                  className={`flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
                     isActive
-                      ? "bg-emerald-50 text-emerald-900 border border-emerald-200/80 shadow-xs font-semibold"
+                      ? "bg-emerald-50 text-emerald-900"
                       : "text-zinc-600 hover:bg-zinc-100/70 hover:text-zinc-900"
                   }`}
                 >
@@ -151,8 +166,8 @@ export const AppLayout: React.FC = () => {
         </div>
 
         {/* User Profile & Sign Out Footer */}
-        <div className="p-3 border-t border-zinc-200 bg-zinc-50/50">
-          <div className="flex items-center justify-between p-2 rounded-lg bg-white border border-zinc-200 shadow-xs">
+        <div className="p-3 border-t border-zinc-200">
+          <div className="flex items-center justify-between p-2">
             <div className="flex items-center gap-2.5 overflow-hidden">
               <div className="size-7 rounded-full bg-zinc-100 border border-zinc-300 flex items-center justify-center text-xs font-semibold text-zinc-700 shrink-0">
                 {user?.name ? user.name[0].toUpperCase() : "U"}
@@ -161,7 +176,7 @@ export const AppLayout: React.FC = () => {
                 <p className="text-xs font-medium text-zinc-900 truncate leading-tight">
                   {user?.name}
                 </p>
-                <p className="text-[11px] text-zinc-500 truncate font-mono">
+                <p className="text-[11px] text-zinc-500 truncate">
                   {user?.email}
                 </p>
               </div>
@@ -181,7 +196,7 @@ export const AppLayout: React.FC = () => {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Header */}
-        <header className="h-16 border-b border-zinc-200 bg-white/90 backdrop-blur-md px-6 flex items-center justify-between sticky top-0 z-40">
+        <header className="h-16 border-b border-zinc-200 bg-white px-6 flex items-center justify-between sticky top-0 z-40">
           <div className="flex items-center gap-4 min-w-0">
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -193,7 +208,7 @@ export const AppLayout: React.FC = () => {
 
             {/* Mobile Brand Logo */}
             <Link to="/app" className="md:hidden flex items-center gap-2.5 shrink-0">
-              <img src="/logo-mark.png" alt="RepoGPT Logo" className="size-8 object-contain drop-shadow-sm" />
+              <img src="/logo-mark-64.png" alt="" className="size-8 object-contain" />
               <span className="font-bold text-base text-zinc-950">RepoGPT</span>
             </Link>
 
@@ -204,8 +219,8 @@ export const AppLayout: React.FC = () => {
                   Repositories
                 </Link>
                 <ChevronRight className="size-3.5 text-zinc-500" />
-                <span className="font-mono text-zinc-950 font-medium truncate max-w-[150px] sm:max-w-none">
-                  {currentRepoId}
+                <span className="text-zinc-950 font-medium truncate max-w-[150px] sm:max-w-[260px]">
+                  {currentRepoName}
                 </span>
               </div>
             )}
@@ -239,10 +254,10 @@ export const AppLayout: React.FC = () => {
             {/* Backend readiness, from /api/v1/health/ready */}
             <div
               role="status"
-              className="hidden lg:flex items-center gap-2 px-2.5 py-1 rounded-full bg-zinc-100 border border-zinc-200 text-xs text-zinc-700"
+              className="hidden lg:flex items-center gap-2 text-xs text-zinc-600"
             >
               <span aria-hidden="true" className={`size-1.5 rounded-full ${readinessDot}`} />
-              <span className="font-mono text-[11px] font-medium">{readinessLabel}</span>
+              <span className="font-medium">{readinessLabel}</span>
             </div>
           </div>
         </header>
@@ -276,10 +291,9 @@ export const AppLayout: React.FC = () => {
         {mobileMenuOpen && (
           <div className="md:hidden border-b border-zinc-200 bg-white p-4 space-y-3 shadow-md">
             <div className="flex items-center gap-3 px-2 py-1 border-b border-zinc-200 pb-3 mb-2">
-              <img src="/logo-mark.png" alt="RepoGPT Logo" className="size-10 object-contain drop-shadow-sm" />
+              <img src="/logo-mark-64.png" alt="" className="size-8 object-contain" />
               <div>
                 <span className="font-bold text-base text-zinc-950 block leading-tight">RepoGPT</span>
-                <span className="text-[11px] text-zinc-500 font-mono block">Code Intelligence</span>
               </div>
             </div>
             <nav className="space-y-1">

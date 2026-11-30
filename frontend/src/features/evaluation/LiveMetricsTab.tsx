@@ -69,10 +69,10 @@ export const LiveMetricsTab: React.FC = () => {
         <div>
           <h2 className="text-base font-semibold text-zinc-900 flex items-center gap-2 text-balance">
             <Activity className="size-4 text-emerald-700" />
-            Live Chat Telemetry & Production Monitoring
+            Live chat telemetry & production monitoring
           </h2>
           <p className="text-xs text-zinc-500 text-pretty">
-            Real-time evaluation signals collected from user chat sessions over the past 7 days (§14.4).
+            Real-time evaluation signals collected from user chat sessions over the past 7 days.
           </p>
         </div>
 
@@ -81,7 +81,7 @@ export const LiveMetricsTab: React.FC = () => {
           className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-zinc-50 border border-zinc-200 rounded-lg text-xs font-medium text-zinc-700 transition-colors cursor-pointer shadow-xs"
         >
           <RefreshCw className="size-3.5" />
-          Refresh Telemetry
+          Refresh telemetry
         </button>
       </div>
 
@@ -89,7 +89,7 @@ export const LiveMetricsTab: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white border border-zinc-200 rounded-xl p-4 shadow-xs">
           <div className="flex items-center justify-between text-zinc-500 text-xs">
-            <span className="font-mono uppercase">User Satisfaction</span>
+            <span className="">User satisfaction</span>
             <ThumbsUp className="size-4 text-emerald-700" />
           </div>
           <div className="text-2xl font-bold text-zinc-900 mt-2 tabular-nums">
@@ -103,7 +103,7 @@ export const LiveMetricsTab: React.FC = () => {
 
         <div className="bg-white border border-zinc-200 rounded-xl p-4 shadow-xs">
           <div className="flex items-center justify-between text-zinc-500 text-xs">
-            <span className="font-mono uppercase">Total Queries (7d)</span>
+            <span className="">Total Queries (7d)</span>
             <TrendingUp className="size-4 text-emerald-700" />
           </div>
           <div className="text-2xl font-bold text-zinc-900 mt-2 tabular-nums">
@@ -120,7 +120,7 @@ export const LiveMetricsTab: React.FC = () => {
 
         <div className="bg-white border border-zinc-200 rounded-xl p-4 shadow-xs">
           <div className="flex items-center justify-between text-zinc-500 text-xs">
-            <span className="font-mono uppercase">Total LLM Tokens</span>
+            <span className="">Total LLM tokens</span>
             <Cpu className="size-4 text-amber-700" />
           </div>
           <div className="text-2xl font-bold text-zinc-900 mt-2 tabular-nums">
@@ -133,7 +133,7 @@ export const LiveMetricsTab: React.FC = () => {
 
         <div className="bg-white border border-zinc-200 rounded-xl p-4 shadow-xs">
           <div className="flex items-center justify-between text-zinc-500 text-xs">
-            <span className="font-mono uppercase">Estimated Cost (7d)</span>
+            <span className="">Estimated Cost (7d)</span>
             <DollarSign className="size-4 text-emerald-700" />
           </div>
           <div className="text-2xl font-bold text-emerald-700 mt-2 tabular-nums">

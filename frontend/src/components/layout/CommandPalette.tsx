@@ -308,7 +308,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-start justify-center pt-[10vh] px-4 animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 bg-zinc-950/40 flex items-start justify-center pt-[10vh] px-4 animate-in fade-in duration-150"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           onClose();
@@ -316,10 +316,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       }}
     >
       <div
-        className="w-full max-w-2xl rounded-2xl border border-zinc-200 bg-white shadow-2xl shadow-zinc-400/25 flex flex-col overflow-hidden text-zinc-900 animate-in zoom-in-95 duration-150"
+        className="w-full max-w-2xl rounded-xl border border-zinc-200 bg-white shadow-overlay flex flex-col overflow-hidden text-zinc-900 animate-in zoom-in-95 duration-150"
         onKeyDown={handleKeyDown}
       >
-        <span id={titleId} className="sr-only">Command Palette</span>
+        <span id={titleId} className="sr-only">Command palette</span>
         {/* Search Input Bar */}
         <div className="flex items-center gap-3 px-4 py-3.5 border-b border-zinc-200 bg-zinc-50">
           <Search className="size-5 text-emerald-700 shrink-0" />
@@ -379,7 +379,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                       <div className="text-xs font-medium text-zinc-950 flex items-center gap-2 truncate">
                         <span>{action.title}</span>
                         {action.badge && (
-                          <span className="font-mono text-[11px] uppercase px-1.5 py-0.2 rounded bg-zinc-100 text-zinc-600 border border-zinc-200 shrink-0">
+                          <span className="text-xs px-1.5 py-0.2 rounded bg-zinc-100 text-zinc-600 border border-zinc-200 shrink-0">
                             {action.badge}
                           </span>
                         )}
@@ -422,7 +422,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               select
             </span>
           </div>
-          <div className="font-mono text-[11px] text-emerald-700 font-medium">RepoGPT Command Palette</div>
+          <div className="font-mono text-[11px] text-emerald-700 font-medium">RepoGPT command palette</div>
         </div>
       </div>
     </div>
