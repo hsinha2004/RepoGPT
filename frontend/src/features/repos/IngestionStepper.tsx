@@ -125,8 +125,8 @@ export const IngestionStepper: React.FC<IngestionStepperProps> = ({
   };
 
   return (
-    <DialogOverlay label="Ingestion progress" onClose={onClose} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-      <div className="relative w-full max-w-xl bg-white border border-zinc-200 rounded-2xl shadow-2xl p-6 text-zinc-900 animate-in fade-in zoom-in-95 duration-150 space-y-6">
+    <DialogOverlay label="Ingestion progress" onClose={onClose} className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
+      <div className="relative w-full max-w-xl bg-white border border-zinc-200 rounded-xl shadow-overlay p-6 text-zinc-900 animate-in fade-in zoom-in-95 duration-150 space-y-6">
         <button
           onClick={onClose}
           aria-label="Close ingestion progress"
@@ -136,7 +136,7 @@ export const IngestionStepper: React.FC<IngestionStepperProps> = ({
         </button>
 
         <div>
-          <h2 className="text-xl font-bold text-zinc-950 text-balance">Repository Ingestion Progress</h2>
+          <h2 className="text-xl font-bold text-zinc-950 text-balance">Repository ingestion progress</h2>
           <p className="text-xs text-zinc-500 mt-1 font-mono tabular-nums">Job ID: {jobId}</p>
         </div>
 
@@ -191,7 +191,7 @@ export const IngestionStepper: React.FC<IngestionStepperProps> = ({
                   ? "bg-red-500"
                   : jobStatus === "succeeded"
                   ? "bg-emerald-700"
-                  : "bg-gradient-to-r from-emerald-600 to-teal-500"
+                  : "bg-emerald-700"
               }`}
               style={{ width: `${progressPercent}%` }}
             />
@@ -233,7 +233,7 @@ export const IngestionStepper: React.FC<IngestionStepperProps> = ({
           <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-xs space-y-1">
             <div className="flex items-center gap-1.5 font-semibold">
               <AlertCircle className="size-4 text-amber-700" />
-              <span>Ingestion Notices</span>
+              <span>Ingestion notices</span>
             </div>
             {warnings.map((w, idx) => (
               <p key={idx} className="text-amber-800 pl-5 text-pretty">
@@ -262,7 +262,7 @@ export const IngestionStepper: React.FC<IngestionStepperProps> = ({
                 onClick={handleGoToRepo}
                 className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium rounded-lg transition-colors shadow-xs cursor-pointer"
               >
-                Explore Repository
+                Explore repository
                 <ArrowRight className="size-4" />
               </button>
             ) : (

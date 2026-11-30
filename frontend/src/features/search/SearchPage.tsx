@@ -7,7 +7,6 @@ import {
   Compass,
   FileCode,
   Clock,
-  Sparkles,
   ExternalLink,
   Copy,
   Check,
@@ -146,7 +145,7 @@ export const SearchPage: React.FC = () => {
       case "dependency":
         return "bg-indigo-50 text-indigo-700 border-indigo-200";
       case "config":
-        return "bg-teal-50 text-teal-700 border-teal-200";
+        return "bg-zinc-100 text-zinc-700 border-zinc-300";
       case "general":
         return "bg-zinc-100 text-zinc-700 border-zinc-200";
       case "out_of_scope":
@@ -160,23 +159,12 @@ export const SearchPage: React.FC = () => {
     <div className="space-y-6 pb-12 max-w-7xl mx-auto">
       {/* Header */}
       <div className="flex flex-col gap-1 border-b border-zinc-200 pb-4">
-        <div className="flex items-center gap-2 text-xs text-zinc-500">
-          <Link to="/app" className="hover:text-zinc-900 transition">
-            Repositories
-          </Link>
-          <span>/</span>
-          <span className="text-zinc-600 font-mono">{repoId}</span>
-          <span>/</span>
-          <span className="text-zinc-900 font-medium">Search Playground</span>
-        </div>
         <div className="flex items-center justify-between mt-2">
           <div>
-            <h1 className="text-2xl font-bold text-zinc-900 flex items-center gap-2 text-balance">
-              <Search className="size-6 text-emerald-700" />
-              Retrieval &amp; Router Playground
-            </h1>
-            <p className="text-sm text-zinc-600 mt-1 text-pretty">
-              Test multi-index retrieval (BM25 keyword, vector similarity, symbol lookup, graph expansion) and router classification.
+            <h1 className="text-2xl font-bold tracking-tight text-zinc-950 text-balance">Search</h1>
+            <p className="text-sm text-zinc-600 mt-1 max-w-2xl text-pretty">
+              Run a query against each index (keyword, vector, symbol, graph) and see which route the
+              router picks and why.
             </p>
           </div>
           <Link
@@ -184,7 +172,7 @@ export const SearchPage: React.FC = () => {
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-zinc-200 text-xs font-medium text-zinc-700 hover:text-zinc-950 hover:bg-zinc-50 transition-colors shadow-xs"
           >
             <Code2 className="size-4" />
-            Open Code Explorer
+            Open code explorer
           </Link>
         </div>
       </div>
@@ -200,7 +188,7 @@ export const SearchPage: React.FC = () => {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Enter query or symbol name (e.g. 'Where is auth implemented?', 'AuthService.login')..."
-                className="w-full pl-11 pr-4 py-2.5 rounded-lg bg-white border border-zinc-200 text-zinc-900 placeholder-zinc-500 text-sm focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors font-mono shadow-xs"
+                className="w-full pl-11 pr-4 py-2.5 rounded-lg bg-white border border-zinc-200 text-zinc-900 placeholder-zinc-500 text-sm focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors shadow-xs"
               />
             </div>
 
@@ -214,7 +202,7 @@ export const SearchPage: React.FC = () => {
                 <option value="auto">Strategy: Auto (Router)</option>
                 <option value="hybrid_rerank">Hybrid + Rerank</option>
                 <option value="hybrid">Hybrid (RRF)</option>
-                <option value="vector">Vector Only</option>
+                <option value="vector">Vector only</option>
                 <option value="keyword">Keyword (BM25)</option>
               </select>
 
@@ -297,8 +285,7 @@ export const SearchPage: React.FC = () => {
         {!data && (
           <div className="mt-4 pt-3 border-t border-zinc-100">
             <div className="flex items-center gap-1.5 text-xs text-zinc-500 mb-2">
-              <Sparkles className="size-3.5 text-emerald-700" />
-              <span>Try sample queries:</span>
+              <span>Try a sample query</span>
             </div>
             <div className="flex flex-wrap gap-2">
               {SAMPLE_QUERIES.map((sq) => (
@@ -331,11 +318,11 @@ export const SearchPage: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-3">
               <div className="flex items-center gap-2">
                 <Compass className="size-5 text-emerald-700" />
-                <h3 className="text-sm font-semibold text-zinc-900 text-balance">Router Decision &amp; Telemetry</h3>
+                <h3 className="text-sm font-semibold text-zinc-900 text-balance">Router decision &amp; telemetry</h3>
               </div>
               <div className="flex items-center gap-2">
                 <span
-                  className={`px-2.5 py-0.5 rounded-full text-xs font-medium border uppercase font-mono ${getIntentBadgeColor(
+                  className={`px-2.5 py-0.5 rounded-full text-xs font-medium border ${getIntentBadgeColor(
                     data.route.intent
                   )}`}
                 >
@@ -377,17 +364,17 @@ export const SearchPage: React.FC = () => {
                 <div className="flex flex-wrap gap-1.5 text-[11px] tabular-nums">
                   {data.route.enrich.symbol_lookup && (
                     <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700">
-                      Symbol Lookup
+                      Symbol lookup
                     </span>
                   )}
                   {data.route.enrich.graph_expand && (
-                    <span className="px-1.5 py-0.5 rounded bg-teal-50 border border-teal-200 text-teal-700">
-                      Graph Expand
+                    <span className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-300 text-zinc-700">
+                      Graph expand
                     </span>
                   )}
                   {data.route.enrich.summary_scope && (
                     <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700">
-                      Summary Scope
+                      Summary scope
                     </span>
                   )}
                   <span className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-600 font-mono">
@@ -469,12 +456,12 @@ export const SearchPage: React.FC = () => {
                           {chunk.path}:{chunk.start_line}-{chunk.end_line}
                         </span>
                         {chunk.symbol_name && (
-                          <span className="px-2 py-0.5 rounded bg-teal-50 border border-teal-200 text-teal-700 font-mono text-[11px]">
+                          <span className="px-2 py-0.5 rounded bg-zinc-100 border border-zinc-300 text-zinc-700 font-mono text-[11px]">
                             {chunk.symbol_name}
                             {chunk.symbol_kind ? ` (${chunk.symbol_kind})` : ""}
                           </span>
                         )}
-                        <span className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-600 text-[11px] uppercase font-mono">
+                        <span className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-600 text-xs">
                           {chunk.chunk_type}
                         </span>
                       </div>
@@ -486,7 +473,7 @@ export const SearchPage: React.FC = () => {
                         )}#L${chunk.start_line}-L${chunk.end_line}`}
                         className="flex items-center gap-1 text-xs text-emerald-700 hover:text-emerald-700 font-medium transition-colors"
                       >
-                        <span>Open in Explorer</span>
+                        <span>Open in explorer</span>
                         <ExternalLink className="size-3" />
                       </Link>
                     </div>
@@ -516,7 +503,7 @@ export const SearchPage: React.FC = () => {
                         </span>
                       )}
                       {chunk.ranks.graph && (
-                        <span className="px-1.5 py-0.5 rounded bg-teal-50 border border-teal-200 text-teal-700 font-mono text-[11px] tabular-nums">
+                        <span className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-300 text-zinc-700 font-mono text-[11px] tabular-nums">
                           Graph #{chunk.ranks.graph}
                         </span>
                       )}
@@ -565,7 +552,7 @@ export const SearchPage: React.FC = () => {
                   ) : (
                     <>
                       <Copy className="size-3.5" />
-                      <span>Copy Context</span>
+                      <span>Copy context</span>
                     </>
                   )}
                 </button>

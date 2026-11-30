@@ -15,8 +15,10 @@ import {
   Loader2,
   Clock,
   Layers,
+  RefreshCw,
 } from "lucide-react";
-import { authFetch } from "../../api/client";
+import { toast } from "sonner";
+import { authFetch, readApiError } from "../../api/client";
 import { AddRepoDialog } from "./AddRepoDialog";
 import { IngestionStepper } from "./IngestionStepper";
 
@@ -59,8 +61,16 @@ export const DashboardPage: React.FC = () => {
     fetchRepositories();
   }, []);
 
-  const fetchRepositories = async () => {
-    setIsLoading(true);
+  // Syncs run on a background worker: refresh quietly until none is in progress.
+  const anySyncing = repos.some((r) => r.status === "syncing");
+  useEffect(() => {
+    if (!anySyncing) return;
+    const timer = window.setInterval(() => fetchRepositories(true), 3000);
+    return () => window.clearInterval(timer);
+  }, [anySyncing]);
+
+  const fetchRepositories = async (quiet = false) => {
+    if (!quiet) setIsLoading(true);
     try {
       const res = await authFetch("/api/v1/repos");
       if (res.ok) {
@@ -74,17 +84,18 @@ export const DashboardPage: React.FC = () => {
     }
   };
 
-  const handleDelete = async (repoId: string, displayName: string) => {
-    if (!window.confirm(`Are you sure you want to permanently delete '${displayName}'?`)) return;
+  const handleSync = async (repoId: string) => {
     try {
-      const res = await authFetch(`/api/v1/repos/${repoId}`, {
-        method: "DELETE",
+      const res = await authFetch(`/api/v1/repos/${repoId}/sync`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
       });
-      if (res.ok) {
-        setRepos((prev) => prev.filter((r) => r.id !== repoId));
-      }
-    } catch {
-      alert("Failed to delete repository.");
+      if (!res.ok) throw new Error(await readApiError(res, "Could not start the sync"));
+      toast.success("Sync started. The card updates when it finishes.");
+      fetchRepositories(true);
+    } catch (e) {
+      toast.error((e as Error).message);
     }
   };
 
@@ -102,27 +113,20 @@ export const DashboardPage: React.FC = () => {
   return (
     <div className="max-w-6xl mx-auto space-y-6">
       {/* Top action row */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl bg-white border border-zinc-200 shadow-xs">
-        <div className="flex items-center gap-4">
-          <img
-            src="/logo-mark.png"
-            alt="RepoGPT Logo"
-            className="size-14 object-contain drop-shadow-sm hidden sm:block shrink-0"
-          />
-          <div>
-            <h1 className="text-2xl font-bold text-zinc-950 text-balance">Repositories</h1>
-            <p className="text-sm text-zinc-600 mt-1 text-pretty">
-              Manage ingested codebases, explore architecture and symbol graphs, and run intelligent code reviews.
-            </p>
-          </div>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-zinc-950 text-balance">Repositories</h1>
+          <p className="text-sm text-zinc-600 mt-1 max-w-2xl text-pretty">
+            Each repository is parsed, indexed and graphed once, then ready for questions, search and reviews.
+          </p>
         </div>
 
         <button
           onClick={() => setIsAddDialogOpen(true)}
-          className="inline-flex items-center gap-2 bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2.5 rounded-lg text-sm font-medium transition-colors shadow-sm shadow-emerald-600/15 self-start sm:self-auto cursor-pointer shrink-0"
+          className="inline-flex items-center gap-2 bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors self-start sm:self-auto cursor-pointer shrink-0"
         >
           <Plus className="size-4" />
-          <span>Add Repository</span>
+          <span>Add repository</span>
         </button>
       </div>
 
@@ -147,7 +151,7 @@ export const DashboardPage: React.FC = () => {
           <p className="text-sm">Loading repositories...</p>
         </div>
       ) : filteredRepos.length === 0 ? (
-        <div className="p-12 text-center bg-white border border-dashed border-zinc-300 rounded-2xl space-y-3">
+        <div className="p-12 text-center bg-white border border-dashed border-zinc-300 rounded-xl space-y-3">
           <FolderGit2 className="size-10 text-zinc-500 mx-auto" />
           <h3 className="text-base font-semibold text-zinc-950 text-balance">No repositories found</h3>
           <p className="text-xs text-zinc-500 max-w-sm mx-auto text-pretty">
@@ -161,7 +165,7 @@ export const DashboardPage: React.FC = () => {
               className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-emerald-700 text-white text-xs font-medium rounded-lg hover:bg-emerald-800 transition-colors cursor-pointer shadow-xs"
             >
               <Plus className="size-3.5" />
-              Add Repository
+              Add repository
             </button>
           )}
         </div>
@@ -172,7 +176,7 @@ export const DashboardPage: React.FC = () => {
             return (
               <div
                 key={repo.id}
-                className="bg-white border border-zinc-200 hover:border-emerald-400/80 rounded-2xl p-5 flex flex-col justify-between transition-all group shadow-xs hover:shadow-md"
+                className="bg-white border border-zinc-200 hover:border-emerald-400/80 rounded-xl p-5 flex flex-col justify-between transition-all group shadow-xs hover:shadow-md"
               >
                 <div>
                   <div className="flex items-start justify-between gap-3">
@@ -197,13 +201,13 @@ export const DashboardPage: React.FC = () => {
                       <GitBranch className="size-3.5 text-zinc-500" />
                       <span>{repo.source?.ref || "main"}</span>
                     </div>
-                    {repo.commit_sha && (
+                    {repo.commit_sha && !repo.commit_sha.startsWith("upload") && (
                       <span className="font-mono bg-zinc-100 border border-zinc-200 px-1.5 py-0.5 rounded text-[11px] text-zinc-700 tabular-nums">
                         @{repo.commit_sha.slice(0, 7)}
                       </span>
                     )}
-                    <span className="text-[11px] font-mono">
-                      {repo.source?.type === "github" ? "GitHub" : "ZIP Upload"}
+                    <span>
+                      {repo.source?.type === "github" ? "GitHub" : "ZIP upload"}
                     </span>
                   </div>
 
@@ -290,14 +294,26 @@ export const DashboardPage: React.FC = () => {
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => handleDelete(repo.id, repo.display_name)}
-                      className="p-1.5 text-zinc-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                      title="Delete Repository"
+                    {repo.source.type === "github" && (
+                      <button
+                        type="button"
+                        onClick={() => handleSync(repo.id)}
+                        disabled={repo.status !== "ready"}
+                        className="p-1.5 text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 rounded-lg transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                        title="Sync with the latest commit"
+                        aria-label={`Sync repository ${repo.display_name}`}
+                      >
+                        <RefreshCw className={`size-4 ${repo.status === "syncing" ? "animate-spin" : ""}`} />
+                      </button>
+                    )}
+                    <Link
+                      to={`/app/repos/${repo.id}/settings`}
+                      className="p-1.5 text-zinc-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
+                      title="Delete repository"
                       aria-label={`Delete repository ${repo.display_name}`}
                     >
                       <Trash2 className="size-4" />
-                    </button>
+                    </Link>
                     <Link
                       to={`/app/repos/${repo.id}/overview`}
                       className="inline-flex items-center gap-1 px-3 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-semibold transition-colors"
@@ -348,7 +364,7 @@ const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
     case "processing":
     case "syncing":
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-teal-50 text-teal-700 border border-teal-200">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-100 text-zinc-700 border border-zinc-300">
           <Loader2 className="size-3 animate-spin" />
           Processing
         </span>

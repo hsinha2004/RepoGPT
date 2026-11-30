@@ -224,10 +224,10 @@ export const AdminPage: React.FC = () => {
             <div className="size-8 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 flex items-center justify-center font-bold">
               <ShieldAlert className="size-5" />
             </div>
-            <h1 className="text-xl font-bold text-zinc-900 text-balance">Administration Panel</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-zinc-950 text-balance">Administration</h1>
           </div>
           <p className="text-xs text-zinc-500 mt-1 text-pretty">
-            System administration, user access control, background jobs, and compliance audit logs (§11.15, §12).
+            System administration, user access control, background jobs, and compliance audit logs.
           </p>
         </div>
 
@@ -258,7 +258,7 @@ export const AdminPage: React.FC = () => {
           }`}
         >
           <Users className="size-4" />
-          Users & Access
+          Users & access
         </button>
 
         <button
@@ -270,7 +270,7 @@ export const AdminPage: React.FC = () => {
           }`}
         >
           <Activity className="size-4" />
-          Background Jobs
+          Background jobs
         </button>
 
         <button
@@ -282,7 +282,7 @@ export const AdminPage: React.FC = () => {
           }`}
         >
           <Server className="size-4" />
-          System Telemetry
+          System telemetry
         </button>
 
         <button
@@ -294,7 +294,7 @@ export const AdminPage: React.FC = () => {
           }`}
         >
           <FileText className="size-4" />
-          Security Audit Logs
+          Security audit logs
         </button>
       </div>
 
@@ -317,7 +317,7 @@ export const AdminPage: React.FC = () => {
 
           <div className="border border-zinc-200 rounded-xl bg-white shadow-xs overflow-hidden">
             <table className="w-full text-left text-xs">
-              <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-500 uppercase font-mono text-[11px]">
+              <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-500 text-xs">
                 <tr>
                   <th className="py-2.5 px-4 font-semibold">User</th>
                   <th className="py-2.5 px-4 font-semibold">Role</th>
@@ -337,7 +337,7 @@ export const AdminPage: React.FC = () => {
                       <button
                         onClick={() => handleToggleUserRole(u)}
                         title="Click to toggle role"
-                        className={`px-2 py-0.5 rounded-full text-[11px] font-mono uppercase font-semibold border cursor-pointer ${
+                        className={`px-2 py-0.5 rounded-full text-xs  font-semibold border cursor-pointer ${
                           u.role === "admin"
                             ? "bg-rose-50 text-rose-700 border-rose-200"
                             : "bg-emerald-50 text-emerald-700 border-emerald-200"
@@ -371,7 +371,7 @@ export const AdminPage: React.FC = () => {
                         className="p-1 rounded bg-white hover:bg-zinc-50 text-zinc-700 hover:text-zinc-900 border border-zinc-200 text-xs inline-flex items-center gap-1 px-2 py-1 shadow-xs cursor-pointer transition-colors"
                       >
                         <KeyRound className="size-3.5 text-amber-700" />
-                        Reset Pass
+                        Reset pass
                       </button>
                     </td>
                   </tr>
@@ -391,7 +391,7 @@ export const AdminPage: React.FC = () => {
               onChange={(e) => setJobStatusFilter(e.target.value)}
               className="bg-white border border-zinc-200 rounded-lg px-2.5 py-1.5 text-xs text-zinc-800 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 shadow-xs"
             >
-              <option value="all">All Job Statuses</option>
+              <option value="all">All job statuses</option>
               <option value="queued">Queued</option>
               <option value="running">Running</option>
               <option value="completed">Completed</option>
@@ -402,9 +402,9 @@ export const AdminPage: React.FC = () => {
 
           <div className="border border-zinc-200 rounded-xl bg-white shadow-xs overflow-hidden">
             <table className="w-full text-left text-xs">
-              <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-500 uppercase font-mono text-[11px]">
+              <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-500 text-xs">
                 <tr>
-                  <th className="py-2.5 px-4 font-semibold">Job Type</th>
+                  <th className="py-2.5 px-4 font-semibold">Job type</th>
                   <th className="py-2.5 px-4 font-semibold">Status</th>
                   <th className="py-2.5 px-4 font-semibold">Progress / Stage</th>
                   <th className="py-2.5 px-4 font-semibold">Message</th>
@@ -417,11 +417,11 @@ export const AdminPage: React.FC = () => {
                     <td className="py-2.5 px-4 font-mono font-medium text-zinc-900">{j.type}</td>
                     <td className="py-2.5 px-4">
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[11px] font-mono uppercase border ${
+                        className={`px-2 py-0.5 rounded-full text-xs border ${
                           j.status === "completed"
                             ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                             : j.status === "running"
-                            ? "bg-blue-50 text-blue-700 border-blue-200 animate-pulse"
+                            ? "bg-blue-50 text-blue-700 border-blue-200"
                             : j.status === "failed"
                             ? "bg-rose-50 text-rose-700 border-rose-200"
                             : "bg-zinc-100 text-zinc-600 border-zinc-200"
@@ -458,7 +458,7 @@ export const AdminPage: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="bg-white border border-zinc-200 rounded-xl p-5 space-y-2 shadow-xs">
             <div className="text-xs text-zinc-500 flex items-center justify-between">
-              <span>Total Accounts</span>
+              <span>Total accounts</span>
               <Users className="size-4 text-emerald-700" />
             </div>
             <div className="text-3xl font-bold text-zinc-900 tabular-nums">{stats.total_users}</div>
@@ -476,7 +476,7 @@ export const AdminPage: React.FC = () => {
 
           <div className="bg-white border border-zinc-200 rounded-xl p-5 space-y-2 shadow-xs">
             <div className="text-xs text-zinc-500 flex items-center justify-between">
-              <span>Background Tasks</span>
+              <span>Background tasks</span>
               <Cpu className="size-4 text-amber-700" />
             </div>
             <div className="text-3xl font-bold text-zinc-900 tabular-nums">{stats.total_jobs}</div>
@@ -494,17 +494,17 @@ export const AdminPage: React.FC = () => {
               onChange={(e) => setAuditActionFilter(e.target.value)}
               className="bg-white border border-zinc-200 rounded-lg px-2.5 py-1.5 text-xs text-zinc-800 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 shadow-xs"
             >
-              <option value="all">All Audit Actions</option>
+              <option value="all">All audit actions</option>
               <option value="login">Login</option>
-              <option value="admin">Admin Operations</option>
-              <option value="repo">Repo Lifecycle</option>
+              <option value="admin">Admin operations</option>
+              <option value="repo">Repo lifecycle</option>
             </select>
             <span className="text-xs text-zinc-500 tabular-nums">{filteredAuditLogs.length} audit entries</span>
           </div>
 
           <div className="border border-zinc-200 rounded-xl bg-white shadow-xs overflow-hidden">
             <table className="w-full text-left text-xs">
-              <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-500 uppercase font-mono text-[11px]">
+              <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-500 text-xs">
                 <tr>
                   <th className="py-2.5 px-4 font-semibold">Action</th>
                   <th className="py-2.5 px-4 font-semibold">Actor ID</th>
@@ -535,10 +535,10 @@ export const AdminPage: React.FC = () => {
 
       {/* Reset Password Modal */}
       {resetPasswordUserId && (
-        <DialogOverlay label="Reset account password" onClose={() => setResetPasswordUserId(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white border border-zinc-200 rounded-xl max-w-sm w-full p-6 shadow-xl space-y-4">
+        <DialogOverlay label="Reset account password" onClose={() => setResetPasswordUserId(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
+          <div className="bg-white border border-zinc-200 rounded-xl max-w-sm w-full p-6 shadow-overlay space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-zinc-200">
-              <h3 className="text-sm font-semibold text-zinc-900">Reset Account Password</h3>
+              <h3 className="text-sm font-semibold text-zinc-900">Reset account password</h3>
               <button
                 type="button"
                 onClick={() => setResetPasswordUserId(null)}

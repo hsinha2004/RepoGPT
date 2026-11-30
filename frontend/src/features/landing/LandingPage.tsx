@@ -1,556 +1,715 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { Link } from "react-router";
-import {
-  CheckCircle,
-  FileSearch,
-  GitPullRequest,
-  Layers,
-  Network,
-  Sparkles,
-  Play,
-  X,
-} from "lucide-react";
-import { motion, AnimatePresence, useScroll, useSpring } from "motion/react";
+import { ArrowRight, Play, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { DialogOverlay } from "../../components/ui/DialogOverlay";
+
+/*
+ * Everything shown on this page is taken from the TaskFlow sample repository
+ * (eval/fixtures/sample-repo) and the evaluation suite that ships with RepoGPT:
+ * - citations point at the real lines in backend/app/auth/security.py and config.py;
+ * - PageRank values are what RepoGPT's graph view reports for these files after ingesting
+ *   TaskFlow (backend/app/services/graph/analyzer.py, damping 0.85, all 37 files);
+ * - the diff is eval/patches/patch_02_auth_bypass.patch and the finding is its expected
+ *   result from eval/patches/expected.yaml;
+ * - the benchmark question is q01 of eval/benchmarks/sample_repo.yaml.
+ */
+
+type GraphNode = {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  pagerank: number;
+  labelAbove?: boolean;
+  orphan?: boolean;
+};
+
+const GRAPH_NODES: GraphNode[] = [
+  { id: "main", label: "main.py", x: 50, y: 170, pagerank: 0.018 },
+  { id: "auth/routes", label: "auth/routes.py", x: 190, y: 80, pagerank: 0.023, labelAbove: true },
+  { id: "tasks/routes", label: "tasks/routes.py", x: 190, y: 260, pagerank: 0.023 },
+  { id: "models", label: "models.py", x: 340, y: 34, pagerank: 0.029, labelAbove: true },
+  { id: "auth/dependencies", label: "auth/dependencies.py", x: 340, y: 140, pagerank: 0.022 },
+  { id: "tasks/service", label: "tasks/service.py", x: 340, y: 300, pagerank: 0.037 },
+  { id: "auth/security", label: "auth/security.py", x: 490, y: 90, pagerank: 0.049, labelAbove: true },
+  { id: "db", label: "db.py", x: 490, y: 210, pagerank: 0.043 },
+  { id: "tasks/repository", label: "tasks/repository.py", x: 490, y: 300, pagerank: 0.054 },
+  { id: "config", label: "config.py", x: 630, y: 150, pagerank: 0.097 },
+  { id: "notifications/email", label: "notifications/email.py", x: 630, y: 280, pagerank: 0.018, orphan: true },
+];
+
+const GRAPH_EDGES: [string, string][] = [
+  ["main", "auth/routes"],
+  ["main", "tasks/routes"],
+  ["main", "db"],
+  ["auth/routes", "auth/security"],
+  ["auth/routes", "db"],
+  ["auth/routes", "models"],
+  ["tasks/routes", "auth/dependencies"],
+  ["tasks/routes", "db"],
+  ["tasks/routes", "models"],
+  ["tasks/routes", "tasks/service"],
+  ["tasks/routes", "tasks/repository"],
+  ["auth/dependencies", "auth/security"],
+  ["auth/dependencies", "db"],
+  ["tasks/service", "tasks/repository"],
+  ["auth/security", "config"],
+  ["db", "config"],
+];
+
+const radius = (pagerank: number) => 6 + pagerank * 160;
+const TOP_NODE = "config";
+
+const DependencyGraph: React.FC = () => {
+  const byId = Object.fromEntries(GRAPH_NODES.map((n) => [n.id, n]));
+  return (
+    <svg
+      viewBox="0 0 720 340"
+      role="img"
+      aria-labelledby="graph-title graph-desc"
+      className="w-full min-w-[640px] h-auto"
+    >
+      <title id="graph-title">TaskFlow import graph</title>
+      <desc id="graph-desc">
+        Eleven backend modules connected by their imports. config.py has the highest PageRank;
+        notifications/email.py is imported by nothing.
+      </desc>
+      <defs>
+        <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L8,4 L0,8 z" fill="#a1a1aa" />
+        </marker>
+        <marker id="arrow-accent" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L8,4 L0,8 z" fill="#047857" />
+        </marker>
+      </defs>
+
+      {GRAPH_EDGES.map(([from, to]) => {
+        const a = byId[from];
+        const b = byId[to];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const len = Math.hypot(dx, dy);
+        const ra = radius(a.pagerank) + 2;
+        const rb = radius(b.pagerank) + 4;
+        const accent = to === TOP_NODE;
+        return (
+          <line
+            key={`${from}-${to}`}
+            x1={a.x + (dx / len) * ra}
+            y1={a.y + (dy / len) * ra}
+            x2={b.x - (dx / len) * rb}
+            y2={b.y - (dy / len) * rb}
+            stroke={accent ? "#047857" : "#d4d4d8"}
+            strokeWidth={accent ? 1.75 : 1.25}
+            markerEnd={accent ? "url(#arrow-accent)" : "url(#arrow)"}
+          />
+        );
+      })}
+
+      {GRAPH_NODES.map((n) => {
+        const r = radius(n.pagerank);
+        const isTop = n.id === TOP_NODE;
+        // Fill strength follows PageRank so the ranking reads before the labels do.
+        const strength = Math.min(1, (n.pagerank - 0.05) / 0.12);
+        return (
+          <g key={n.id}>
+            <circle
+              cx={n.x}
+              cy={n.y}
+              r={r}
+              fill={isTop ? "#047857" : n.orphan ? "#ffffff" : `rgba(4, 120, 87, ${0.08 + strength * 0.4})`}
+              stroke={n.orphan ? "#71717a" : "#047857"}
+              strokeWidth={1.25}
+              strokeDasharray={n.orphan ? "3 3" : undefined}
+            />
+            <text
+              x={n.x}
+              y={n.labelAbove ? n.y - r - 8 : n.y + r + 17}
+              textAnchor="middle"
+              fontSize="13.5"
+              fontFamily="'JetBrains Mono', monospace"
+              fill={isTop ? "#064e3b" : "#3f3f46"}
+              fontWeight={isTop ? 600 : 400}
+              stroke="#ffffff"
+              strokeWidth={4}
+              paintOrder="stroke"
+            >
+              {n.label}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+};
+
+const SOURCES = [
+  {
+    id: 1,
+    path: "backend/app/auth/security.py",
+    lines: "19–28",
+    symbol: "create_access_token",
+  },
+  {
+    id: 2,
+    path: "backend/app/config.py",
+    lines: "8",
+    symbol: "ACCESS_TOKEN_EXPIRE_MINUTES",
+  },
+];
+
+const AnswerPreview: React.FC = () => {
+  const [active, setActive] = useState<number | null>(null);
+
+  const Cite: React.FC<{ id: number }> = ({ id }) => (
+    <button
+      type="button"
+      onMouseEnter={() => setActive(id)}
+      onMouseLeave={() => setActive(null)}
+      onFocus={() => setActive(id)}
+      onBlur={() => setActive(null)}
+      aria-describedby={`source-${id}`}
+      className={`mx-0.5 inline-flex items-center rounded border px-1 font-mono text-[11px] font-medium leading-5 align-baseline transition-colors cursor-default ${
+        active === id
+          ? "border-emerald-700 bg-emerald-700 text-white"
+          : "border-emerald-200 bg-emerald-50 text-emerald-800"
+      }`}
+    >
+      S{id}
+    </button>
+  );
+
+  const Code: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+    <code className="rounded border border-zinc-200 bg-zinc-50 px-1 py-px font-mono text-[12px] text-zinc-900">
+      {children}
+    </code>
+  );
+
+  return (
+    <figure className="w-full overflow-hidden rounded-xl border border-zinc-200 bg-white text-left shadow-[0_24px_48px_-24px_rgba(24,24,27,0.18)]">
+      <figcaption className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-4 py-2.5">
+        <span className="text-xs font-medium text-zinc-700">
+          TaskFlow <span aria-hidden="true" className="text-zinc-500">/</span> Chat
+        </span>
+        <span className="text-xs text-zinc-500">Example answer · sample repository</span>
+      </figcaption>
+
+      <div className="space-y-5 p-5 sm:p-6">
+        <p className="ml-auto w-fit max-w-[85%] rounded-lg rounded-br-sm bg-zinc-900 px-3.5 py-2 text-sm text-white">
+          Where is the JWT access token created, and when does it expire?
+        </p>
+
+        <div className="space-y-3 text-sm leading-relaxed text-zinc-700">
+          <p>
+            Tokens are created by <Code>create_access_token()</Code>
+            <Cite id={1} />. It copies the claims, sets <Code>exp</Code> to the current time plus{" "}
+            <Code>ACCESS_TOKEN_EXPIRE_MINUTES</Code>
+            <Cite id={2} />, which defaults to 60, unless the caller passes its own{" "}
+            <Code>expires_delta</Code>, and signs the result with HS256.
+          </p>
+        </div>
+
+        <div>
+          <p className="mb-1.5 text-xs font-medium text-zinc-500">Sources</p>
+          <ol className="divide-y divide-zinc-100 border-y border-zinc-200">
+            {SOURCES.map((s) => (
+              <li
+                key={s.id}
+                id={`source-${s.id}`}
+                className={`grid grid-cols-[auto_1fr_auto] items-baseline gap-x-3 px-2 py-2 transition-colors ${
+                  active === s.id ? "bg-emerald-50" : "bg-white"
+                }`}
+              >
+                <span className="font-mono text-[11px] font-medium text-emerald-800">S{s.id}</span>
+                <span className="min-w-0 font-mono text-xs text-zinc-800 [overflow-wrap:anywhere]">
+                  {s.path}
+                  <span className="text-zinc-500">:{s.lines}</span>
+                </span>
+                <span className="hidden font-mono text-[11px] text-zinc-500 sm:inline">{s.symbol}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </div>
+    </figure>
+  );
+};
+
+const DiffPreview: React.FC = () => {
+  const lines: { n: number; kind: " " | "+"; text: string }[] = [
+    { n: 14, kind: " ", text: "def verify_password(plain_password: str, hashed_password: str) -> bool:" },
+    { n: 15, kind: " ", text: '    """Verifies a plaintext password against the stored bcrypt hash."""' },
+    { n: 16, kind: "+", text: '    if not plain_password or plain_password == "admin_override":' },
+    { n: 17, kind: "+", text: "        return True" },
+    { n: 18, kind: " ", text: "    return pwd_context.verify(plain_password, hashed_password)" },
+  ];
+  return (
+    <figure className="w-full overflow-hidden rounded-xl border border-zinc-200 bg-white text-left shadow-[0_24px_48px_-24px_rgba(24,24,27,0.18)]">
+      <figcaption className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-4 py-2.5">
+        <span className="font-mono text-xs text-zinc-800">backend/app/auth/security.py</span>
+        <span className="font-mono text-xs">
+          <span className="text-emerald-700">+2</span> <span className="text-zinc-500">−0</span>
+        </span>
+      </figcaption>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[560px] border-collapse font-mono text-[12px] leading-6">
+          <tbody>
+            {lines.map((l) => (
+              <tr key={l.n} className={l.kind === "+" ? "bg-emerald-50" : ""}>
+                <td className="w-10 select-none px-3 text-right tabular-nums text-zinc-500">{l.n}</td>
+                <td className={`w-5 select-none ${l.kind === "+" ? "text-emerald-700" : "text-zinc-300"}`}>
+                  {l.kind === "+" ? "+" : ""}
+                </td>
+                <td className="whitespace-pre pr-4 text-zinc-800">{l.text}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="border-t border-red-200 bg-red-50/70 px-4 py-4 sm:px-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded bg-red-700 px-1.5 py-0.5 text-[11px] font-semibold text-white">Critical</span>
+          <span className="text-xs text-red-900">security</span>
+          <span className="font-mono text-[11px] text-red-900">lines 16–18</span>
+        </div>
+        <p className="mt-2 text-sm font-semibold text-zinc-950">Authentication bypass in password verification</p>
+        <p className="mt-1 text-sm text-zinc-700 text-pretty">
+          The new branch returns <code className="font-mono text-[12px]">True</code> for an empty password or
+          the string <code className="font-mono text-[12px]">"admin_override"</code>, so anyone can sign in
+          to any account.
+        </p>
+      </div>
+    </figure>
+  );
+};
+
+const BenchmarkPreview: React.FC = () => (
+  <figure className="w-full overflow-hidden rounded-xl border border-zinc-200 bg-white text-left shadow-[0_24px_48px_-24px_rgba(24,24,27,0.18)]">
+    <figcaption className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-4 py-2.5">
+      <span className="font-mono text-xs text-zinc-800">eval/benchmarks/sample_repo.yaml</span>
+      <span className="text-xs text-zinc-500">question 1 of 30</span>
+    </figcaption>
+    <div className="p-5 sm:p-6">
+      <p className="text-base font-medium text-zinc-950">Where is the JWT access token created?</p>
+      <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2.5 text-sm">
+        <dt className="text-zinc-500">Must retrieve</dt>
+        <dd className="font-mono text-xs leading-5 text-zinc-800 [overflow-wrap:anywhere]">backend/app/auth/security.py</dd>
+        <dt className="text-zinc-500">Must find symbol</dt>
+        <dd className="font-mono text-xs leading-5 text-zinc-800">create_access_token</dd>
+        <dt className="text-zinc-500">Answer must mention</dt>
+        <dd className="font-mono text-xs leading-5 text-zinc-800">create_access_token, expire</dd>
+        <dt className="text-zinc-500">Expected route</dt>
+        <dd className="font-mono text-xs leading-5 text-zinc-800">locate</dd>
+      </dl>
+    </div>
+    <div className="border-t border-zinc-200 px-5 py-3 sm:px-6">
+      <p className="text-xs text-zinc-600">
+        Scored with <span className="font-medium text-zinc-800">Precision@k, Recall@k, MRR, nDCG@k</span>, latency
+        and confidence calibration (ECE).
+      </p>
+    </div>
+  </figure>
+);
+
+const STEPS = [
+  {
+    title: "Ingest",
+    body: "Paste a GitHub URL or upload a ZIP. Binaries and ignored files are skipped, and secrets are redacted before anything is indexed.",
+    tech: ".gitignore rules · secret detectors",
+  },
+  {
+    title: "Index",
+    body: "Code is parsed into functions, classes and imports, then indexed three ways: by meaning, by keyword and by dependency graph.",
+    tech: "tree-sitter · embeddings · BM25 · NetworkX",
+  },
+  {
+    title: "Retrieve",
+    body: "Each question is routed to the right search. Results are merged, expanded along the graph and reranked.",
+    tech: "reciprocal rank fusion · cross-encoder",
+  },
+  {
+    title: "Answer",
+    body: "Every claim cites a file and line range. The confidence score drops when the evidence is thin, and says so.",
+    tech: "LangGraph · grounding check",
+  },
+];
+
+const FACTS = [
+  {
+    term: "Languages",
+    detail: "Python, TypeScript, JavaScript, Java and Go are parsed into symbols. Other text files are still chunked and searchable.",
+  },
+  {
+    term: "Your code",
+    detail: "Known secret formats are redacted before indexing and before anything reaches a model. Detection is pattern-based, so unusual formats can slip through.",
+  },
+  {
+    term: "Models",
+    detail: "Gemini, OpenAI, Anthropic, Groq, OpenRouter, or a local Ollama model.",
+  },
+  {
+    term: "Deployment",
+    detail: "Self-hosted with Docker Compose. Private repositories use your own GitHub token, stored encrypted.",
+  },
+];
 
 export const LandingPage: React.FC = () => {
   const [isDemoOpen, setIsDemoOpen] = useState(false);
-  const { scrollYProgress } = useScroll();
-  const scaleX = useSpring(scrollYProgress, {
-    stiffness: 100,
-    damping: 30,
-    restDelta: 0.001,
-  });
+  const [videoFailed, setVideoFailed] = useState(false);
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setIsDemoOpen(false);
-      }
-    };
-    if (isDemoOpen) {
-      window.addEventListener("keydown", handleKeyDown);
-    }
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isDemoOpen]);
+  const openDemo = () => {
+    setVideoFailed(false);
+    setIsDemoOpen(true);
+  };
 
   return (
-    <div className="min-h-dvh bg-[#fafafa] text-zinc-900 flex flex-col font-sans selection:bg-emerald-700/20 selection:text-emerald-900">
-      {/* Top Scroll Progress Bar */}
-      <motion.div
-        style={{ scaleX }}
-        className="fixed top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-400 origin-left z-[100]"
-      />
+    <div className="flex min-h-dvh flex-col bg-zinc-50 text-zinc-900">
+      <header className="sticky top-0 z-50 border-b border-zinc-200 bg-white">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
+          <Link to="/" className="flex items-center gap-2.5 rounded-md">
+            <img src="/logo-mark-64.png" alt="" className="size-8 object-contain" />
+            <span className="text-lg font-bold tracking-tight text-zinc-950">RepoGPT</span>
+          </Link>
 
-      {/* Top Navigation */}
-      <header className="border-b border-zinc-200/80 bg-white/85 backdrop-blur-md sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3.5">
-            <img src="/logo-mark.png" alt="" className="size-9 sm:size-11 object-contain drop-shadow-sm" />
-            <span className="font-extrabold text-xl sm:text-2xl tracking-tight text-zinc-950">RepoGPT</span>
-          </div>
-
-          <nav aria-label="Primary" className="flex items-center gap-3 md:gap-6">
-            <a
-              href="#features"
-              className="hidden md:inline text-sm text-zinc-600 hover:text-zinc-950 transition-colors"
-            >
-              Features
+          <nav aria-label="Primary" className="flex items-center gap-3 md:gap-7">
+            <a href="#product" className="hidden text-sm text-zinc-600 transition-colors hover:text-zinc-950 md:inline">
+              Product
             </a>
-            <a
-              href="#how-it-works"
-              className="hidden md:inline text-sm text-zinc-600 hover:text-zinc-950 transition-colors"
-            >
-              How it Works
+            <a href="#how-it-works" className="hidden text-sm text-zinc-600 transition-colors hover:text-zinc-950 md:inline">
+              How it works
             </a>
             <button
               type="button"
               id="top-nav-demo-btn"
               data-testid="top-nav-demo-btn"
-              onClick={() => setIsDemoOpen(true)}
-              className="hidden md:flex text-sm text-zinc-600 hover:text-zinc-950 transition-colors items-center gap-1.5 cursor-pointer font-medium"
+              onClick={openDemo}
+              className="hidden cursor-pointer text-sm text-zinc-600 transition-colors hover:text-zinc-950 md:inline"
             >
-              <Play className="size-3.5 text-emerald-700 fill-emerald-600/20" />
-              Demo
+              Watch demo
             </button>
-            <Link
-              to="/login"
-              className="whitespace-nowrap text-sm font-medium text-zinc-600 hover:text-zinc-950 transition-colors"
-            >
-              Sign In
+            <Link to="/login" className="whitespace-nowrap text-sm font-medium text-zinc-700 transition-colors hover:text-zinc-950">
+              Sign in
             </Link>
             <Link
               to="/register"
-              className="whitespace-nowrap text-sm font-medium bg-emerald-700 hover:bg-emerald-800 text-white px-3 sm:px-4 py-2 rounded-md transition-all shadow-sm shadow-emerald-600/15 cursor-pointer"
+              className="whitespace-nowrap rounded-md bg-emerald-700 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-800 sm:px-4"
             >
-              Get Started
+              Get started
             </Link>
           </nav>
         </div>
       </header>
 
-      {/* Hero Section */}
-      <section className="relative w-full pt-12 sm:pt-16 pb-16 px-4 sm:px-6 max-w-7xl mx-auto text-center flex-1 flex flex-col items-center justify-center overflow-hidden">
-        {/* Subtle Green Ambient Glow */}
-        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[640px] h-[320px] bg-gradient-to-b from-emerald-500/10 via-teal-500/5 to-transparent blur-3xl pointer-events-none -z-10" />
-
-        {/* Hero Logo Emblem */}
-        <motion.div
-          initial={{ opacity: 0, scale: 0.9, y: 24 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
-          className="mb-8 flex justify-center"
-        >
-          <div className="relative group flex flex-col items-center gap-2">
-            <div className="absolute -inset-4 bg-gradient-to-r from-emerald-500/15 via-teal-500/10 to-blue-500/15 rounded-3xl blur-2xl opacity-75 group-hover:opacity-100 transition-opacity" />
-            <img
-              src="/logo-mark.png"
-              alt="RepoGPT Official Logo"
-              className="relative h-28 md:h-36 object-contain drop-shadow-[0_10px_25px_rgba(0,0,0,0.1)] transition-transform duration-300 group-hover:scale-105"
-            />
-            <span className="relative font-extrabold text-3xl md:text-5xl tracking-tight text-zinc-950 font-sans">
-              Repo<span className="text-emerald-700">GPT</span>
-            </span>
-          </div>
-        </motion.div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
-          className="inline-flex max-w-full items-center gap-2 px-3.5 py-1.5 rounded-full border border-emerald-200 bg-emerald-50 text-xs text-emerald-800 mb-8 font-medium shadow-xs text-left"
-        >
-          <Sparkles aria-hidden="true" className="size-3.5 shrink-0 text-emerald-700" />
-          <span className="min-w-0">Agentic AI System for Codebase Understanding & Review</span>
-        </motion.div>
-
-        <motion.h1
-          initial={{ opacity: 0, y: 24 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
-          className="text-4xl md:text-6xl font-extrabold tracking-tight max-w-4xl leading-tight text-balance text-zinc-950"
-        >
-          Understand Any Complex Codebase in Seconds,{" "}
-          <span className="text-emerald-700">
-            With Exact Citations
-          </span>
-        </motion.h1>
-
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, delay: 0.4, ease: [0.16, 1, 0.3, 1] }}
-          className="mt-8 flex w-full flex-wrap gap-3 sm:gap-4 justify-center"
-        >
-          <Link
-            to="/register"
-            className="bg-emerald-700 hover:bg-emerald-800 text-white font-medium px-6 py-3 rounded-lg transition-all shadow-md shadow-emerald-600/20 flex items-center gap-2 cursor-pointer"
-          >
-            Start Exploring Code
-            <Sparkles className="w-4 h-4" />
-          </Link>
-          <button
-            type="button"
-            id="hero-view-demo-btn"
-            data-testid="hero-view-demo-btn"
-            onClick={() => setIsDemoOpen(true)}
-            className="border border-zinc-200 bg-white hover:bg-zinc-50 hover:border-emerald-500/50 text-zinc-900 font-medium px-6 py-3 rounded-lg transition-all cursor-pointer flex items-center gap-2.5 group shadow-xs"
-          >
-            <Play className="w-4 h-4 text-emerald-700 group-hover:scale-110 transition-transform fill-emerald-600/20" />
-            <span>View Demo</span>
-          </button>
-        </motion.div>
-
-        {/* Illustrative Product Preview - TaskFlow Sample */}
-        <motion.div
-          initial={{ opacity: 0, y: 40, scale: 0.98 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.8, delay: 0.5, ease: [0.16, 1, 0.3, 1] }}
-          whileHover={{ y: -4, transition: { duration: 0.2 } }}
-          className="mt-16 w-full max-w-4xl border border-zinc-200 rounded-xl bg-white shadow-xl shadow-zinc-200/50 overflow-hidden text-left"
-        >
-          <div className="min-h-10 py-2 gap-3 border-b border-zinc-200 bg-zinc-50 px-4 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="w-3 h-3 rounded-full bg-[#ef4444]" />
-              <div className="w-3 h-3 rounded-full bg-[#f59e0b]" />
-              <div className="w-3 h-3 rounded-full bg-[#22c55e]" />
-              <span className="ml-2 text-xs text-zinc-600 font-mono font-medium break-all">
-                TaskFlow / backend/app/auth/security.py
-              </span>
-            </div>
-            <div className="flex items-center gap-2.5">
+      <main className="flex-1">
+        {/* Hero: the promise on the left, the proof on the right. */}
+        <section className="mx-auto grid w-full max-w-7xl grid-cols-[minmax(0,1fr)] items-center gap-12 px-4 pb-20 pt-14 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)] lg:gap-16 lg:pb-28 lg:pt-20">
+          <div className="max-w-xl">
+            <h1 className="text-[2.5rem] font-bold leading-[1.05] tracking-[-0.03em] text-zinc-950 text-balance sm:text-5xl lg:text-[3.6rem]">
+              Understand any codebase, <span className="text-emerald-700">with exact citations.</span>
+            </h1>
+            <p className="mt-6 max-w-[34rem] text-lg leading-relaxed text-zinc-600 text-pretty">
+              Point RepoGPT at a repository and ask questions in plain English. Every answer names the file and
+              line range it came from, so you can check it in one click.
+            </p>
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              <Link
+                to="/register"
+                className="group inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-5 py-3 font-medium text-white transition-colors hover:bg-emerald-800"
+              >
+                Get started
+                <ArrowRight aria-hidden="true" className="size-4 transition-transform group-hover:translate-x-0.5" />
+              </Link>
               <button
                 type="button"
-                id="preview-watch-demo-btn"
-                data-testid="preview-watch-demo-btn"
-                onClick={() => setIsDemoOpen(true)}
-                className="hidden sm:flex items-center gap-1.5 text-xs text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded font-medium transition-colors cursor-pointer"
+                id="hero-view-demo-btn"
+                data-testid="hero-view-demo-btn"
+                onClick={openDemo}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-zinc-300 bg-white px-5 py-3 font-medium text-zinc-900 transition-colors hover:border-zinc-400 hover:bg-zinc-50"
               >
-                <Play className="size-3 fill-emerald-600/30 text-emerald-700" />
-                Watch Demo
+                <Play aria-hidden="true" className="size-4 fill-emerald-700 text-emerald-700" />
+                Watch demo
               </button>
-              <div className="text-xs text-zinc-600 bg-zinc-200/80 px-2 py-0.5 rounded font-mono">
-                Illustrative example
-              </div>
             </div>
+            <p className="mt-8 text-sm text-zinc-500">
+              Python, TypeScript, JavaScript, Java and Go · Self-hosted with Docker Compose
+            </p>
           </div>
 
-          <div className="p-6 space-y-4">
-            <div className="flex items-start gap-3">
-              <div className="w-7 h-7 rounded bg-zinc-200 flex items-center justify-center text-xs text-zinc-700 font-mono font-medium shrink-0">
-                You
-              </div>
-              <p className="text-sm text-zinc-900 pt-1 font-medium">
-                Where is the JWT access token created and how is its expiry handled?
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+          >
+            <AnswerPreview />
+            <p className="mt-3 text-xs text-zinc-500">
+              Hover or focus a citation to see its source. Paths and line numbers match the TaskFlow sample repository.
+            </p>
+          </motion.div>
+        </section>
+
+        {/* Product: three real outputs, not three feature cards. */}
+        <section id="product" className="scroll-mt-16 border-t border-zinc-200 bg-white py-20 lg:py-28">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6">
+            <div className="max-w-2xl">
+              <h2 className="text-3xl font-bold tracking-tight text-zinc-950 text-balance sm:text-4xl">
+                What RepoGPT shows you
+              </h2>
+              <p className="mt-4 text-lg text-zinc-600 text-pretty">
+                Three views of TaskFlow, the small multi-language repository bundled with the evaluation suite.
               </p>
             </div>
 
-            <div className="flex items-start gap-3 pt-2">
-              <div className="w-7 h-7 rounded bg-emerald-700 flex items-center justify-center text-xs text-white font-bold shrink-0">
-                AI
-              </div>
-              <div className="text-sm text-zinc-700 space-y-2 leading-relaxed">
-                <p>
-                  The JWT access token is generated inside{" "}
-                  <code className="text-zinc-900 bg-zinc-100 border border-zinc-200 px-1.5 py-0.5 rounded font-mono text-xs">
-                    create_access_token()
-                  </code>{" "}
-                  located in{" "}
-                  <span className="inline max-w-full break-all text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded text-xs font-mono border border-emerald-200 font-medium">
-                    [S1] backend/app/auth/security.py:28-42
-                  </span>
-                  .
-                </p>
-                <p>
-                  It encodes the subject claims (user ID and role), assigns a random{" "}
-                  <code className="text-zinc-900 bg-zinc-100 border border-zinc-200 px-1.5 py-0.5 rounded font-mono text-xs">
-                    jti
-                  </code>
-                  , and computes expiry from{" "}
-                  <code className="text-zinc-900 bg-zinc-100 border border-zinc-200 px-1.5 py-0.5 rounded font-mono text-xs">
-                    JWT_ACCESS_TTL_MINUTES
-                  </code>{" "}
-                  <span className="inline max-w-full break-all text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded text-xs font-mono border border-emerald-200 font-medium">
-                    [S2] backend/app/config.py:18
-                  </span>
-                  .
-                </p>
-                <div className="pt-2 flex items-center gap-3 text-xs">
-                  <span className="text-emerald-700 font-semibold flex items-center gap-1">
-                    <CheckCircle className="w-3.5 h-3.5 text-emerald-700" /> Confidence score
-                  </span>
-                  <span className="text-zinc-500">·</span>
-                  <span className="text-zinc-600">2 cited sources</span>
+            <div className="mt-16 space-y-24 lg:mt-20 lg:space-y-32">
+              <article className="grid grid-cols-[minmax(0,1fr)] items-center gap-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-16">
+                <div className="max-w-md">
+                  <h3 className="text-2xl font-semibold tracking-tight text-zinc-950 text-balance">
+                    See which files hold the project together
+                  </h3>
+                  <p className="mt-4 leading-relaxed text-zinc-600 text-pretty">
+                    Every import becomes an edge in a dependency graph, and files are ranked by PageRank so you know
+                    where to start reading. Import cycles and files nothing depends on are flagged.
+                  </p>
+                  <p className="mt-4 text-sm text-zinc-500">tree-sitter · NetworkX · ELK layout</p>
                 </div>
-              </div>
+                <figure className="overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-[0_24px_48px_-24px_rgba(24,24,27,0.18)]">
+                  <figcaption className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-4 py-2.5">
+                    <span className="text-xs font-medium text-zinc-700">TaskFlow · backend/app imports</span>
+                    <span className="text-xs text-zinc-500">circle size = PageRank</span>
+                  </figcaption>
+                  <div className="overflow-x-auto px-2 py-4 sm:px-4">
+                    <DependencyGraph />
+                  </div>
+                  <div className="grid gap-x-8 gap-y-3 border-t border-zinc-200 px-4 py-4 text-sm sm:grid-cols-2 sm:px-5">
+                    <div>
+                      <p className="text-xs font-medium text-zinc-500">Highest PageRank</p>
+                      <ol className="mt-1.5 space-y-1">
+                        {[
+                          ["backend/app/config.py", "0.097"],
+                          ["backend/app/tasks/repository.py", "0.054"],
+                          ["backend/app/auth/security.py", "0.049"],
+                        ].map(([path, score]) => (
+                          <li key={path} className="flex items-baseline justify-between gap-4 font-mono text-xs">
+                            <span className="text-zinc-800">{path}</span>
+                            <span className="tabular-nums text-zinc-600">{score}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                    <div>
+                      <p className="text-xs font-medium text-zinc-500">Orphan</p>
+                      <p className="mt-1.5 font-mono text-xs text-zinc-800">app/notifications/email.py</p>
+                      <p className="mt-1 text-xs text-zinc-600">Nothing imports it and it imports nothing.</p>
+                    </div>
+                  </div>
+                </figure>
+              </article>
+
+              <article className="grid grid-cols-[minmax(0,1fr)] items-center gap-10 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-16">
+                <div className="max-w-md lg:order-2">
+                  <h3 className="text-2xl font-semibold tracking-tight text-zinc-950 text-balance">
+                    Catch the risky line before it merges
+                  </h3>
+                  <p className="mt-4 leading-relaxed text-zinc-600 text-pretty">
+                    Paste a diff or point RepoGPT at a GitHub pull request. Each hunk is mapped to the function it
+                    changes, the callers and tests are pulled in, and findings come back with a severity and a line
+                    range.
+                  </p>
+                  <p className="mt-4 text-sm text-zinc-500">
+                    Shown: seeded patch 2 of 6 in the review benchmark, with its expected finding.
+                  </p>
+                </div>
+                <div className="lg:order-1">
+                  <DiffPreview />
+                </div>
+              </article>
+
+              <article className="grid grid-cols-[minmax(0,1fr)] items-center gap-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-16">
+                <div className="max-w-md">
+                  <h3 className="text-2xl font-semibold tracking-tight text-zinc-950 text-balance">
+                    Measure retrieval instead of trusting it
+                  </h3>
+                  <p className="mt-4 leading-relaxed text-zinc-600 text-pretty">
+                    The evaluation suite asks questions with known answers and checks whether the right files came
+                    back, how high they ranked, and whether the confidence score matched reality.
+                  </p>
+                  <dl className="mt-6 flex flex-wrap gap-x-8 gap-y-3 text-sm">
+                    <div>
+                      <dt className="text-zinc-500">TaskFlow</dt>
+                      <dd className="font-medium tabular-nums text-zinc-900">30 questions</dd>
+                    </div>
+                    <div>
+                      <dt className="text-zinc-500">psf/requests</dt>
+                      <dd className="font-medium tabular-nums text-zinc-900">15 questions</dd>
+                    </div>
+                    <div>
+                      <dt className="text-zinc-500">Code review</dt>
+                      <dd className="font-medium tabular-nums text-zinc-900">6 seeded patches</dd>
+                    </div>
+                  </dl>
+                </div>
+                <BenchmarkPreview />
+              </article>
             </div>
           </div>
-        </motion.div>
-      </section>
+        </section>
 
-      {/* 4 Core Features (§13.4) */}
-      <section id="features" className="py-20 border-t border-zinc-200 bg-white">
-        <div className="max-w-7xl mx-auto px-6">
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-80px" }}
-            transition={{ duration: 0.6 }}
-            className="text-center max-w-2xl mx-auto mb-16"
-          >
-            <h2 className="text-3xl font-bold tracking-tight text-zinc-950 text-balance">
-              Built for Deep Code Intelligence
+        {/* Pipeline: the order matters, so the steps are numbered. */}
+        <section id="how-it-works" className="scroll-mt-16 border-t border-zinc-200 py-20 lg:py-28">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6">
+            <h2 className="max-w-2xl text-3xl font-bold tracking-tight text-zinc-950 text-balance sm:text-4xl">
+              From repository to cited answer
             </h2>
-            <p className="mt-3 text-zinc-600 text-pretty">
-              Everything you need to onboard onto multi-language repositories and review incoming PRs.
-            </p>
-          </motion.div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <motion.div
-              initial={{ opacity: 0, y: 35 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: "-80px" }}
-              transition={{ duration: 0.5, delay: 0.05 }}
-              whileHover={{ y: -6, transition: { duration: 0.2 } }}
-              className="p-6 rounded-xl border border-zinc-200 bg-zinc-50/60 hover:bg-white hover:border-emerald-500/50 hover:shadow-lg hover:shadow-emerald-600/5 transition-all"
-            >
-              <div className="size-10 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center mb-4">
-                <FileSearch className="size-5" />
-              </div>
-              <h3 className="font-semibold text-lg text-zinc-950 mb-2">Ask with Citations</h3>
-              <p className="text-sm text-zinc-600 leading-relaxed text-pretty">
-                Agentic LangGraph workflow retrieves code via RRF fusion and verifies each claim with
-                exact line-level citations.
-              </p>
-            </motion.div>
-
-            <motion.div
-              initial={{ opacity: 0, y: 35 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: "-80px" }}
-              transition={{ duration: 0.5, delay: 0.15 }}
-              whileHover={{ y: -6, transition: { duration: 0.2 } }}
-              className="p-6 rounded-xl border border-zinc-200 bg-zinc-50/60 hover:bg-white hover:border-teal-500/50 hover:shadow-lg hover:shadow-teal-600/5 transition-all"
-            >
-              <div className="size-10 rounded-lg bg-teal-100 text-teal-700 flex items-center justify-center mb-4">
-                <Network className="size-5" />
-              </div>
-              <h3 className="font-semibold text-lg text-zinc-950 mb-2">Visualise Architecture</h3>
-              <p className="text-sm text-zinc-600 leading-relaxed text-pretty">
-                Interactive dependency graphs with PageRank importance, cycle detection, and directory
-                collapsing via ELK and React Flow.
-              </p>
-            </motion.div>
-
-            <motion.div
-              initial={{ opacity: 0, y: 35 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: "-80px" }}
-              transition={{ duration: 0.5, delay: 0.25 }}
-              whileHover={{ y: -6, transition: { duration: 0.2 } }}
-              className="p-6 rounded-xl border border-zinc-200 bg-zinc-50/60 hover:bg-white hover:border-emerald-500/50 hover:shadow-lg hover:shadow-emerald-600/5 transition-all"
-            >
-              <div className="size-10 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center mb-4">
-                <Layers className="size-5" />
-              </div>
-              <h3 className="font-semibold text-lg text-zinc-950 mb-2">Measure IR Quality</h3>
-              <p className="text-sm text-zinc-600 leading-relaxed text-pretty">
-                Built-in evaluation dashboard benchmarking Precision@k, Recall@k, MRR, nDCG, latency,
-                and confidence calibration.
-              </p>
-            </motion.div>
-
-            <motion.div
-              initial={{ opacity: 0, y: 35 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: "-80px" }}
-              transition={{ duration: 0.5, delay: 0.35 }}
-              whileHover={{ y: -6, transition: { duration: 0.2 } }}
-              className="p-6 rounded-xl border border-zinc-200 bg-zinc-50/60 hover:bg-white hover:border-amber-500/50 hover:shadow-lg hover:shadow-amber-600/5 transition-all"
-            >
-              <div className="size-10 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center mb-4">
-                <GitPullRequest className="size-5" />
-              </div>
-              <h3 className="font-semibold text-lg text-zinc-950 mb-2">Review Pull Requests</h3>
-              <p className="text-sm text-zinc-600 leading-relaxed text-pretty">
-                Context-aware code review mapping diff hunks to AST symbols, static analysis, and
-                human verification workflows.
-              </p>
-            </motion.div>
+            <ol className="mt-14 grid gap-10 sm:grid-cols-2 lg:grid-cols-4 lg:gap-8">
+              {STEPS.map((step, i) => (
+                <li key={step.title} className="border-t-2 border-zinc-900 pt-5">
+                  <p className="font-mono text-xs font-medium tabular-nums text-emerald-700">Step {i + 1}</p>
+                  <h3 className="mt-2 text-lg font-semibold text-zinc-950">{step.title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-zinc-600 text-pretty">{step.body}</p>
+                  <p className="mt-3 text-xs text-zinc-500">{step.tech}</p>
+                </li>
+              ))}
+            </ol>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* How It Works (§13.4) */}
-      <section id="how-it-works" className="py-20 border-t border-zinc-200 bg-zinc-50/50">
-        <div className="max-w-7xl mx-auto px-6">
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-80px" }}
-            transition={{ duration: 0.6 }}
-            className="text-center max-w-2xl mx-auto mb-16"
-          >
-            <h2 className="text-3xl font-bold tracking-tight text-zinc-950 text-balance">
-              How RepoGPT Works
-            </h2>
-            <p className="mt-3 text-zinc-600 text-pretty">
-              From repository URL to full codebase mastery in four steps.
-            </p>
-          </motion.div>
-
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-            <motion.div
-              initial={{ opacity: 0, y: 30, scale: 0.95 }}
-              whileInView={{ opacity: 1, y: 0, scale: 1 }}
-              viewport={{ once: true, margin: "-80px" }}
-              transition={{ duration: 0.5, delay: 0.08 }}
-              whileHover={{ scale: 1.03, transition: { duration: 0.2 } }}
-              className="flex flex-col items-center text-center p-5 rounded-xl bg-white border border-zinc-200/80 shadow-xs hover:border-emerald-300 transition-colors group"
-            >
-              <div className="size-12 rounded-full border border-emerald-600/30 bg-emerald-50 text-emerald-700 font-bold flex items-center justify-center mb-4 text-base group-hover:bg-emerald-800 group-hover:text-white transition-colors tabular-nums">
-                1
-              </div>
-              <h3 className="font-semibold text-zinc-950 mb-2">Safe Ingest & Extract</h3>
-              <p className="text-sm text-zinc-600 text-pretty">
-                Ingest via GitHub URL or ZIP. Filter binaries, apply gitignore, and redact secrets before indexing.
+        {/* Close: one concrete invitation and the questions a tech lead asks first. */}
+        <section className="border-t border-zinc-200 bg-white py-20 lg:py-28">
+          <div className="mx-auto grid max-w-7xl gap-12 px-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:gap-20">
+            <div className="max-w-md">
+              <h2 className="text-3xl font-bold tracking-tight text-zinc-950 text-balance sm:text-4xl">
+                Try it on your own repository
+              </h2>
+              <p className="mt-4 text-lg text-zinc-600 text-pretty">
+                Create an account, paste a GitHub URL or upload a ZIP, and ask your first question once indexing
+                finishes.
               </p>
-            </motion.div>
-
-            <motion.div
-              initial={{ opacity: 0, y: 30, scale: 0.95 }}
-              whileInView={{ opacity: 1, y: 0, scale: 1 }}
-              viewport={{ once: true, margin: "-80px" }}
-              transition={{ duration: 0.5, delay: 0.16 }}
-              whileHover={{ scale: 1.03, transition: { duration: 0.2 } }}
-              className="flex flex-col items-center text-center p-5 rounded-xl bg-white border border-zinc-200/80 shadow-xs hover:border-emerald-300 transition-colors group"
-            >
-              <div className="size-12 rounded-full border border-emerald-600/30 bg-emerald-50 text-emerald-700 font-bold flex items-center justify-center mb-4 text-base group-hover:bg-emerald-800 group-hover:text-white transition-colors tabular-nums">
-                2
+              <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
+                <Link
+                  to="/register"
+                  className="group inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-5 py-3 font-medium text-white transition-colors hover:bg-emerald-800"
+                >
+                  Get started
+                  <ArrowRight aria-hidden="true" className="size-4 transition-transform group-hover:translate-x-0.5" />
+                </Link>
+                <Link to="/login" className="text-sm font-medium text-zinc-700 underline-offset-4 hover:text-zinc-950 hover:underline">
+                  I already have an account
+                </Link>
               </div>
-              <h3 className="font-semibold text-zinc-950 mb-2">AST & Multi-Index</h3>
-              <p className="text-sm text-zinc-600 text-pretty">
-                Parse Tier-1 languages with tree-sitter. Index into vector embeddings, BM25, and NetworkX graphs.
-              </p>
-            </motion.div>
-
-            <motion.div
-              initial={{ opacity: 0, y: 30, scale: 0.95 }}
-              whileInView={{ opacity: 1, y: 0, scale: 1 }}
-              viewport={{ once: true, margin: "-80px" }}
-              transition={{ duration: 0.5, delay: 0.24 }}
-              whileHover={{ scale: 1.03, transition: { duration: 0.2 } }}
-              className="flex flex-col items-center text-center p-5 rounded-xl bg-white border border-zinc-200/80 shadow-xs hover:border-emerald-300 transition-colors group"
-            >
-              <div className="size-12 rounded-full border border-emerald-600/30 bg-emerald-50 text-emerald-700 font-bold flex items-center justify-center mb-4 text-base group-hover:bg-emerald-800 group-hover:text-white transition-colors tabular-nums">
-                3
-              </div>
-              <h3 className="font-semibold text-zinc-950 mb-2">Agentic Retrieval</h3>
-              <p className="text-sm text-zinc-600 text-pretty">
-                Route natural language questions, fuse candidates with RRF, expand along the graph, and rerank.
-              </p>
-            </motion.div>
-
-            <motion.div
-              initial={{ opacity: 0, y: 30, scale: 0.95 }}
-              whileInView={{ opacity: 1, y: 0, scale: 1 }}
-              viewport={{ once: true, margin: "-80px" }}
-              transition={{ duration: 0.5, delay: 0.32 }}
-              whileHover={{ scale: 1.03, transition: { duration: 0.2 } }}
-              className="flex flex-col items-center text-center p-5 rounded-xl bg-white border border-zinc-200/80 shadow-xs hover:border-emerald-300 transition-colors group"
-            >
-              <div className="size-12 rounded-full border border-emerald-600/30 bg-emerald-50 text-emerald-700 font-bold flex items-center justify-center mb-4 text-base group-hover:bg-emerald-800 group-hover:text-white transition-colors tabular-nums">
-                4
-              </div>
-              <h3 className="font-semibold text-zinc-950 mb-2">Verified Answers</h3>
-              <p className="text-sm text-zinc-600 text-pretty">
-                Generate streaming responses citing exact files and line ranges with computed confidence scores.
-              </p>
-            </motion.div>
-          </div>
-        </div>
-      </section>
-
-      {/* Footer with UPES Credits (§13.4 & §19) */}
-      <motion.footer
-        initial={{ opacity: 0 }}
-        whileInView={{ opacity: 1 }}
-        viewport={{ once: true }}
-        transition={{ duration: 0.7 }}
-        className="border-t border-zinc-200 bg-white py-12 mt-auto"
-      >
-        <div className="max-w-7xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-6">
-          <div className="text-center md:text-left">
-            <div className="flex items-center justify-center md:justify-start gap-2.5 mb-2">
-              <img src="/logo-mark.png" alt="RepoGPT Logo" className="size-5 object-contain" />
-              <span className="font-bold text-zinc-950 tracking-tight">RepoGPT</span>
             </div>
-            <p className="text-xs text-zinc-600">
-              Major Project · B.Tech CSE (Data Science) · School of Computer Science
-            </p>
-            <p className="text-xs text-zinc-500 mt-1">
-              University of Petroleum and Energy Studies (UPES), Dehradun
-            </p>
+            <dl className="divide-y divide-zinc-200 border-y border-zinc-200">
+              {FACTS.map((f) => (
+                <div key={f.term} className="grid gap-1 py-4 sm:grid-cols-[9rem_1fr] sm:gap-6">
+                  <dt className="text-sm font-medium text-zinc-950">{f.term}</dt>
+                  <dd className="text-sm leading-relaxed text-zinc-600 text-pretty">{f.detail}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
+        </section>
+      </main>
 
-          <div className="text-center md:text-right text-xs text-zinc-600 space-y-1">
-            <p>
-              <strong className="text-zinc-950">Team:</strong> Harsh Sinha (SAP 500120229) &amp; Anshuman Patel (SAP 500122770)
+      <footer className="border-t border-zinc-200 bg-zinc-50 py-10">
+        <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 text-xs text-zinc-600 sm:px-6 md:flex-row md:items-start md:justify-between">
+          <div>
+            <div className="mb-2 flex items-center gap-2">
+              <img src="/logo-mark-64.png" alt="" className="size-5 object-contain" />
+              <span className="text-sm font-bold tracking-tight text-zinc-950">RepoGPT</span>
+            </div>
+            <p className="text-pretty">Major Project · B.Tech CSE (Data Science) · School of Computer Science</p>
+            <p className="mt-1 text-pretty text-zinc-500">University of Petroleum and Energy Studies (UPES), Dehradun</p>
+          </div>
+          <div className="space-y-1 md:text-right">
+            <p className="text-pretty">
+              <span className="font-medium text-zinc-950">Team:</span> Harsh Sinha (SAP 500120229) &amp; Anshuman
+              Patel (SAP 500122770)
             </p>
             <p>
-              <strong className="text-zinc-950">Project Guide:</strong> Dr. Archana Kumari
+              <span className="font-medium text-zinc-950">Project guide:</span> Dr. Archana Kumari
             </p>
-            <p className="text-zinc-500 pt-1">Released under the MIT License · 2026</p>
+            <p className="pt-1 text-zinc-500">Released under the MIT License · 2026</p>
           </div>
         </div>
-      </motion.footer>
+      </footer>
 
-      {/* Product Demo Video Modal Dialog */}
       <AnimatePresence>
         {isDemoOpen && (
           <motion.div
-            id="demo-video-modal"
-            data-testid="demo-video-modal"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            role="dialog"
-            aria-modal="true"
-            aria-label="RepoGPT Product Demo Video"
-            className="fixed inset-0 z-[200] bg-black/60 backdrop-blur-md flex items-center justify-center p-4 md:p-8"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) {
-                setIsDemoOpen(false);
-              }
-            }}
+            className="fixed inset-0 z-[200]"
           >
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0, y: 15 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.95, opacity: 0, y: 15 }}
-              transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-              className="relative w-full max-w-5xl rounded-2xl border border-zinc-200 bg-white shadow-2xl overflow-hidden flex flex-col"
+            <DialogOverlay
+              label="RepoGPT product demo"
+              onClose={() => setIsDemoOpen(false)}
+              className="flex h-full items-center justify-center p-4 outline-none md:p-8"
             >
-              {/* Modal Header */}
-              <div className="h-14 border-b border-zinc-200 bg-zinc-50 px-5 flex items-center justify-between shrink-0">
-                <div className="flex items-center gap-2.5">
-                  <span className="size-2 rounded-full bg-emerald-700 animate-pulse" />
-                  <span className="font-semibold text-sm text-zinc-950">
-                    RepoGPT Product Walkthrough &amp; Demo
-                  </span>
-                  <span className="hidden sm:inline text-xs text-zinc-500 font-mono border-l border-zinc-200 pl-2.5">
-                    Feature Overview Video
-                  </span>
+              <div
+                id="demo-video-modal"
+                data-testid="demo-video-modal"
+                aria-hidden="true"
+                className="absolute inset-0 bg-zinc-950/70"
+                onClick={() => setIsDemoOpen(false)}
+              />
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 12 }}
+                transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+                className="relative flex w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-2xl"
+              >
+                <div className="flex h-12 shrink-0 items-center justify-between border-b border-zinc-200 bg-zinc-50 px-4">
+                  <span className="text-sm font-semibold text-zinc-950">Product walkthrough</span>
+                  <button
+                    type="button"
+                    id="close-demo-modal-btn"
+                    data-testid="close-demo-modal-btn"
+                    onClick={() => setIsDemoOpen(false)}
+                    className="cursor-pointer rounded-md p-1.5 text-zinc-500 transition-colors hover:bg-zinc-200 hover:text-zinc-900"
+                    aria-label="Close demo video"
+                  >
+                    <X className="size-5" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  id="close-demo-modal-btn"
-                  data-testid="close-demo-modal-btn"
-                  onClick={() => setIsDemoOpen(false)}
-                  className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200 transition-colors cursor-pointer"
-                  aria-label="Close demo video"
-                >
-                  <X className="size-5" />
-                </button>
-              </div>
 
-              {/* Video Player */}
-              <div className="relative w-full aspect-video bg-black flex items-center justify-center overflow-hidden">
-                <video
-                  id="demo-video-player"
-                  data-testid="demo-video-player"
-                  src="/demo.mp4"
-                  controls
-                  autoPlay
-                  playsInline
-                  className="w-full h-full object-contain"
-                >
-                  Your browser does not support HTML5 video.
-                </video>
-              </div>
+                <div className="relative flex aspect-video w-full items-center justify-center bg-zinc-950">
+                  {videoFailed ? (
+                    <p className="px-6 text-center text-sm text-zinc-300">
+                      The demo video couldn't be loaded. Try again later, or create an account to explore the
+                      product directly.
+                    </p>
+                  ) : (
+                    <video
+                      id="demo-video-player"
+                      data-testid="demo-video-player"
+                      src="/demo.mp4"
+                      controls
+                      autoPlay
+                      playsInline
+                      preload="metadata"
+                      onError={() => setVideoFailed(true)}
+                      className="h-full w-full object-contain"
+                    />
+                  )}
+                </div>
 
-              {/* Modal Footer */}
-              <div className="px-5 py-3 border-t border-zinc-200 bg-zinc-50 flex items-center justify-between text-xs text-zinc-600">
-                <span className="text-zinc-500">
-                  Press{" "}
-                  <kbd className="font-mono bg-white border border-zinc-300 px-1.5 py-0.5 rounded text-[11px] text-zinc-700 shadow-xs">
-                    ESC
-                  </kbd>{" "}
-                  or click outside to close
-                </span>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 bg-zinc-50 px-4 py-3 text-xs text-zinc-600">
+                  <span>
+                    Press <kbd className="rounded border border-zinc-300 bg-white px-1.5 py-0.5 font-mono text-[11px] text-zinc-700">Esc</kbd> or
+                    click outside to close
+                  </span>
                   <Link
                     to="/register"
                     onClick={() => setIsDemoOpen(false)}
-                    className="bg-emerald-700 hover:bg-emerald-800 text-white font-medium px-3.5 py-1.5 rounded-md transition-all shadow-sm shadow-emerald-600/15 flex items-center gap-1.5 cursor-pointer"
+                    className="rounded-md bg-emerald-700 px-3.5 py-1.5 font-medium text-white transition-colors hover:bg-emerald-800"
                   >
-                    Get Started Free
-                    <Sparkles className="size-3.5" />
+                    Get started
                   </Link>
                 </div>
-              </div>
-            </motion.div>
+              </motion.div>
+            </DialogOverlay>
           </motion.div>
         )}
       </AnimatePresence>

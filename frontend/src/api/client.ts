@@ -112,6 +112,24 @@ export async function readApiError(res: Response, fallback: string): Promise<str
   return fallback;
 }
 
+/**
+ * Download an authenticated API response as a file. Plain <a href> links cannot carry the
+ * in-memory Bearer token, so exports go through authFetch and a temporary object URL.
+ */
+export async function downloadFile(url: string, filename: string): Promise<void> {
+  const res = await authFetch(url);
+  if (!res.ok) throw new Error(await readApiError(res, "Download failed"));
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = objectUrl;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(objectUrl);
+}
+
 const authMiddleware: Middleware = {
   async onRequest({ request }) {
     let token = getAccessToken();

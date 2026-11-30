@@ -143,7 +143,7 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
           className="flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-sm font-medium transition-colors shadow-xs cursor-pointer"
         >
           <Upload className="size-4" />
-          Upload Custom Benchmark
+          Upload custom benchmark
         </button>
       </div>
 
@@ -204,7 +204,7 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white hover:bg-zinc-50 border border-zinc-200 text-xs font-medium text-zinc-700 transition-colors cursor-pointer shadow-xs"
                 >
                   <Eye className="size-3.5" />
-                  View Questions
+                  View questions
                 </button>
 
                 <div className="flex items-center gap-1.5">
@@ -222,7 +222,7 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
                     className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-md text-xs font-medium transition-colors cursor-pointer shadow-xs"
                   >
                     <Play className="size-3.5 fill-current" />
-                    Run Eval
+                    Run eval
                   </button>
                 </div>
               </div>
@@ -233,8 +233,8 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
 
       {/* Benchmark Question Viewer Drawer/Modal */}
       {viewBenchmark && (
-        <DialogOverlay label="Benchmark questions" onClose={() => setViewBenchmark(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white border border-zinc-200 rounded-xl max-w-3xl w-full max-h-[85vh] flex flex-col shadow-2xl">
+        <DialogOverlay label="Benchmark questions" onClose={() => setViewBenchmark(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
+          <div className="bg-white border border-zinc-200 rounded-xl max-w-3xl w-full max-h-[85vh] flex flex-col shadow-overlay">
             <div className="px-6 py-4 border-b border-zinc-200 flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-semibold text-zinc-900">{viewBenchmark.name}</h3>
@@ -306,7 +306,7 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
                 }}
                 className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-sm font-medium transition-colors cursor-pointer shadow-xs"
               >
-                Run Evaluation With This Benchmark
+                Run evaluation with this benchmark
               </button>
             </div>
           </div>
@@ -315,10 +315,10 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
 
       {/* Upload Benchmark Modal */}
       {isUploadOpen && (
-        <DialogOverlay label="Upload benchmark" onClose={() => setIsUploadOpen(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white border border-zinc-200 rounded-xl max-w-lg w-full p-6 shadow-2xl">
+        <DialogOverlay label="Upload benchmark" onClose={() => setIsUploadOpen(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
+          <div className="bg-white border border-zinc-200 rounded-xl max-w-lg w-full p-6 shadow-overlay">
             <div className="flex items-center justify-between pb-3 border-b border-zinc-200 mb-4">
-              <h3 className="text-base font-semibold text-zinc-900">Upload Benchmark YAML</h3>
+              <h3 className="text-base font-semibold text-zinc-900">Upload benchmark YAML</h3>
               <button
                 type="button"
                 onClick={() => setIsUploadOpen(false)}
@@ -394,9 +394,9 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
 
       {/* Delete Confirmation Modal */}
       {deleteConfirmId && (
-        <DialogOverlay label="Delete benchmark" onClose={() => setDeleteConfirmId(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white border border-zinc-200 rounded-xl max-w-sm w-full p-6 shadow-2xl">
-            <h3 className="text-base font-semibold text-zinc-900 text-balance">Delete Benchmark</h3>
+        <DialogOverlay label="Delete benchmark" onClose={() => setDeleteConfirmId(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
+          <div className="bg-white border border-zinc-200 rounded-xl max-w-sm w-full p-6 shadow-overlay">
+            <h3 className="text-base font-semibold text-zinc-900 text-balance">Delete benchmark</h3>
             <p className="text-xs text-zinc-500 mt-2 text-pretty">
               Are you sure you want to delete this custom benchmark suite? This action cannot be undone.
             </p>

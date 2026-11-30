@@ -7,7 +7,6 @@ import remarkGfm from "remark-gfm";
 import rehypeSanitize from "rehype-sanitize";
 import { toast } from "sonner";
 import {
-  Layers,
   RefreshCw,
   Code2,
   Boxes,
@@ -19,8 +18,8 @@ import {
   Calendar,
   X,
   FileText,
-  Sparkles,
   ArrowRight,
+  MessageSquare,
 } from "lucide-react";
 import { DialogOverlay } from "../../components/ui/DialogOverlay";
 
@@ -251,22 +250,19 @@ export const OverviewPage: React.FC = () => {
       {/* Surface Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-zinc-200">
         <div className="flex items-center gap-3">
-          <div className="size-9 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700">
-            <Layers className="size-4" />
-          </div>
           <div>
             <div className="flex items-center gap-2.5">
-              <h1 className="text-lg font-semibold text-zinc-900 text-balance">
+              <h1 className="text-2xl font-bold tracking-tight text-zinc-950 text-balance">
                 {repo?.display_name || "Repository Overview"}
               </h1>
-              {overview?.commit_sha && (
+              {overview?.commit_sha && !overview.commit_sha.startsWith("upload") && (
                 <span className="px-2 py-0.5 rounded font-mono text-[11px] tabular-nums bg-zinc-100 text-zinc-600 border border-zinc-200">
                   @{overview.commit_sha.slice(0, 7)}
                 </span>
               )}
             </div>
-            <p className="text-xs text-zinc-500 mt-0.5 text-pretty">
-              Architectural tour, entry points, technology stack, and recommended onboarding reading order
+            <p className="text-sm text-zinc-600 mt-1 text-pretty">
+              Architecture tour, entry points, technology stack and a suggested reading order
             </p>
           </div>
         </div>
@@ -283,7 +279,7 @@ export const OverviewPage: React.FC = () => {
                 regenerateMutation.isPending || overviewRefetching ? "animate-spin text-emerald-700" : ""
               }`}
             />
-            <span>Regenerate Summary</span>
+            <span>Regenerate summary</span>
           </button>
         </div>
       </div>
@@ -291,7 +287,7 @@ export const OverviewPage: React.FC = () => {
       {/* Architecture Metrics Rail */}
       <div className="rounded-xl bg-white border border-zinc-200 shadow-xs p-4 divide-y divide-zinc-200 sm:divide-y-0 sm:divide-x sm:divide-zinc-200 grid grid-cols-2 sm:grid-cols-5 gap-3 sm:gap-0">
         <div className="px-3 sm:px-4 py-1.5">
-          <span className="text-[11px] text-zinc-500 block font-medium">Indexed Files</span>
+          <span className="text-[11px] text-zinc-500 block font-medium">Indexed files</span>
           <span className="text-base font-semibold font-mono text-zinc-900 tabular-nums block mt-0.5">
             {totalFiles}
           </span>
@@ -301,7 +297,7 @@ export const OverviewPage: React.FC = () => {
         </div>
 
         <div className="px-3 sm:px-4 py-1.5">
-          <span className="text-[11px] text-zinc-500 block font-medium">Total Lines</span>
+          <span className="text-[11px] text-zinc-500 block font-medium">Total lines</span>
           <span className="text-base font-semibold font-mono text-zinc-900 tabular-nums block mt-0.5">
             {totalLoc.toLocaleString()}
           </span>
@@ -309,7 +305,7 @@ export const OverviewPage: React.FC = () => {
         </div>
 
         <div className="px-3 sm:px-4 py-1.5">
-          <span className="text-[11px] text-zinc-500 block font-medium">AST Symbols</span>
+          <span className="text-[11px] text-zinc-500 block font-medium">AST symbols</span>
           <span className="text-base font-semibold font-mono text-emerald-700 tabular-nums block mt-0.5">
             {totalSymbols}
           </span>
@@ -317,7 +313,7 @@ export const OverviewPage: React.FC = () => {
         </div>
 
         <div className="px-3 sm:px-4 py-1.5">
-          <span className="text-[11px] text-zinc-500 block font-medium">Semantic Chunks</span>
+          <span className="text-[11px] text-zinc-500 block font-medium">Semantic chunks</span>
           <span className="text-base font-semibold font-mono text-zinc-900 tabular-nums block mt-0.5">
             {totalChunks}
           </span>
@@ -325,7 +321,7 @@ export const OverviewPage: React.FC = () => {
         </div>
 
         <div className="px-3 sm:px-4 py-1.5">
-          <span className="text-[11px] text-zinc-500 block font-medium">Secret Redaction</span>
+          <span className="text-[11px] text-zinc-500 block font-medium">Secret redaction</span>
           <span className="text-base font-semibold font-mono text-emerald-700 tabular-nums block mt-0.5 flex items-center gap-1.5">
             <ShieldCheck className="size-3.5 shrink-0" />
             <span>{totalRedactions === 0 ? "Clean" : `${totalRedactions} redacted`}</span>
@@ -340,7 +336,7 @@ export const OverviewPage: React.FC = () => {
           <div className="flex items-center justify-between text-xs text-zinc-600">
             <span className="flex items-center gap-1.5 font-medium text-zinc-900">
               <Code2 className="size-3.5 text-emerald-700" />
-              <span>Language Distribution</span>
+              <span>Language distribution</span>
             </span>
             <span className="font-mono text-[11px] text-zinc-500 tabular-nums">
               {totalLoc.toLocaleString()} LOC
@@ -377,8 +373,8 @@ export const OverviewPage: React.FC = () => {
       {overview?.suggested_questions && overview.suggested_questions.length > 0 && (
         <div className="p-3.5 rounded-xl bg-emerald-50/50 border border-emerald-100 shadow-xs space-y-2">
           <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-900">
-            <Sparkles className="size-3.5 text-emerald-700" />
-            <span>Explore with Agentic QA</span>
+            <MessageSquare className="size-3.5 text-emerald-700" />
+            <span>Ask about this repository</span>
           </div>
           <div className="flex flex-wrap gap-2">
             {overview.suggested_questions.map((question, i) => (
@@ -409,7 +405,7 @@ export const OverviewPage: React.FC = () => {
             <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
               <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900 text-balance">
                 <BookOpen className="size-4 text-emerald-700" />
-                <span>Architecture &amp; System Tour</span>
+                <span>Architecture &amp; system tour</span>
               </div>
               {overview?.updated_at && (
                 <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 font-mono tabular-nums">
@@ -476,7 +472,7 @@ export const OverviewPage: React.FC = () => {
               <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
                 <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900 text-balance">
                   <Compass className="size-4 text-emerald-700" />
-                  <span>Onboarding Reading Order</span>
+                  <span>Onboarding reading order</span>
                 </div>
                 <span className="text-[11px] text-zinc-500 font-mono tabular-nums">
                   {overview.reading_order.length} sequential milestones
@@ -521,7 +517,7 @@ export const OverviewPage: React.FC = () => {
           <div className="p-5 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-4">
             <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900 border-b border-zinc-200 pb-3 text-balance">
               <Boxes className="size-4 text-emerald-700" />
-              <span>Technology Stack</span>
+              <span>Technology stack</span>
             </div>
 
             {Object.keys(techByCategory).length === 0 ? (
@@ -554,8 +550,8 @@ export const OverviewPage: React.FC = () => {
           {/* Application Entry Points */}
           <div className="p-5 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-4">
             <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900 border-b border-zinc-200 pb-3 text-balance">
-              <Terminal className="size-4 text-teal-700" />
-              <span>Application Entry Points</span>
+              <Terminal className="size-4 text-zinc-700" />
+              <span>Application entry points</span>
             </div>
 
             {!overview?.entry_points || overview.entry_points.length === 0 ? (
@@ -593,8 +589,8 @@ export const OverviewPage: React.FC = () => {
 
       {/* Interactive Citation Snippet Drawer Modal */}
       {activeSource && (
-        <DialogOverlay label="Cited source" onClose={() => setActiveSource(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="relative w-full max-w-2xl bg-white border border-zinc-200 rounded-xl shadow-2xl p-5 text-zinc-900 animate-in fade-in zoom-in-95 duration-150">
+        <DialogOverlay label="Cited source" onClose={() => setActiveSource(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
+          <div className="relative w-full max-w-2xl bg-white border border-zinc-200 rounded-xl shadow-overlay p-5 text-zinc-900 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-start justify-between pb-3 border-b border-zinc-200">
               <div>
                 <div className="flex items-center gap-2">
@@ -638,7 +634,7 @@ export const OverviewPage: React.FC = () => {
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-700 text-white hover:bg-emerald-800 transition-colors shadow-xs"
               >
                 <FileText className="size-3.5" />
-                <span>Open in Explorer</span>
+                <span>Open in explorer</span>
               </Link>
               <button
                 onClick={() => setActiveSource(null)}

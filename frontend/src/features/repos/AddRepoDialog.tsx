@@ -105,8 +105,8 @@ export const AddRepoDialog: React.FC<AddRepoDialogProps> = ({ isOpen, onClose, o
   };
 
   return (
-    <DialogOverlay label="Add repository" onClose={onClose} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-      <div className="relative w-full max-w-lg bg-white border border-zinc-200 rounded-2xl shadow-2xl p-6 text-zinc-900 animate-in fade-in zoom-in-95 duration-150">
+    <DialogOverlay label="Add repository" onClose={onClose} className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
+      <div className="relative w-full max-w-lg bg-white border border-zinc-200 rounded-xl shadow-overlay p-6 text-zinc-900 animate-in fade-in zoom-in-95 duration-150">
         <button
           onClick={onClose}
           aria-label="Close dialog"
@@ -115,7 +115,7 @@ export const AddRepoDialog: React.FC<AddRepoDialogProps> = ({ isOpen, onClose, o
           <X className="size-5" />
         </button>
 
-        <h2 className="text-xl font-bold mb-1 text-zinc-950 text-balance">Add Repository to RepoGPT</h2>
+        <h2 className="text-xl font-bold mb-1 text-zinc-950 text-balance">Add repository to RepoGPT</h2>
         <p className="text-sm text-zinc-600 mb-6 text-pretty">
           Ingest a GitHub repository or upload a local ZIP archive to enable agentic search, graph visualization, and code review.
         </p>
@@ -157,7 +157,7 @@ export const AddRepoDialog: React.FC<AddRepoDialogProps> = ({ isOpen, onClose, o
         {tab === "github" ? (
           <form onSubmit={handleGitHubSubmit} className="space-y-4">
             <div>
-              <label htmlFor="addrepodialog-github-repository-url-or-shorthand" className="block text-xs font-semibold uppercase text-zinc-700 mb-1 font-mono">
+              <label htmlFor="addrepodialog-github-repository-url-or-shorthand" className="block text-xs font-semibold text-zinc-700 mb-1">
                 GitHub Repository URL or Shorthand
               </label>
               <input id="addrepodialog-github-repository-url-or-shorthand"
@@ -174,7 +174,7 @@ export const AddRepoDialog: React.FC<AddRepoDialogProps> = ({ isOpen, onClose, o
             </div>
 
             <div>
-              <label htmlFor="addrepodialog-branch-tag-or-commit-sha-optional" className="block text-xs font-semibold uppercase text-zinc-700 mb-1 font-mono">
+              <label htmlFor="addrepodialog-branch-tag-or-commit-sha-optional" className="block text-xs font-semibold text-zinc-700 mb-1">
                 Branch, Tag, or Commit SHA (Optional)
               </label>
               <input id="addrepodialog-branch-tag-or-commit-sha-optional"
@@ -200,7 +200,7 @@ export const AddRepoDialog: React.FC<AddRepoDialogProps> = ({ isOpen, onClose, o
                 className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50 cursor-pointer shadow-xs"
               >
                 {isSubmitting ? <Loader2 className="size-4 animate-spin" /> : <Github className="size-4" />}
-                Ingest Repository
+                Ingest repository
               </button>
             </div>
           </form>
@@ -208,8 +208,8 @@ export const AddRepoDialog: React.FC<AddRepoDialogProps> = ({ isOpen, onClose, o
           /* Tab 2: Upload ZIP */
           <form onSubmit={handleUploadSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold uppercase text-zinc-700 mb-1 font-mono">
-                Select ZIP Archive
+              <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                Select ZIP archive
               </label>
               <div className="border-2 border-dashed border-zinc-300 hover:border-emerald-500 bg-zinc-50 hover:bg-zinc-100/60 rounded-xl p-6 text-center transition-colors">
                 <input
@@ -234,7 +234,7 @@ export const AddRepoDialog: React.FC<AddRepoDialogProps> = ({ isOpen, onClose, o
             </div>
 
             <div>
-              <label htmlFor="addrepodialog-display-name-optional" className="block text-xs font-semibold uppercase text-zinc-700 mb-1 font-mono">
+              <label htmlFor="addrepodialog-display-name-optional" className="block text-xs font-semibold text-zinc-700 mb-1">
                 Display Name (Optional)
               </label>
               <input id="addrepodialog-display-name-optional"
@@ -260,7 +260,7 @@ export const AddRepoDialog: React.FC<AddRepoDialogProps> = ({ isOpen, onClose, o
                 className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50 cursor-pointer shadow-xs"
               >
                 {isSubmitting ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
-                Upload & Ingest
+                Upload & ingest
               </button>
             </div>
           </form>
