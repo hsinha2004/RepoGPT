@@ -16,6 +16,7 @@ class QAState(TypedDict, total=False):
     standalone_question: str
     history: list[dict[str, str]]
     strategy_override: str | None
+    stream_tokens: bool
 
     # Routing
     route: dict[str, Any]

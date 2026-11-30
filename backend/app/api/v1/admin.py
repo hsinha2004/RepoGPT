@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
 from app.core.deps import require_role
-from app.core.errors import NotFoundError
+from app.core.errors import ConflictError, NotFoundError, ValidationFailedError
 from app.core.security import hash_password, validate_password_strength
 from app.db.mongo import ping_mongo
 from app.db.redis import ping_redis
@@ -22,6 +22,7 @@ from app.db.repositories.jobs import JobRepository
 from app.db.repositories.repos import RepositoryRepository
 from app.db.repositories.sessions import SessionRepository
 from app.db.repositories.users import UserRepository
+from app.jobs.dispatch import enqueue
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -176,10 +177,64 @@ async def retry_job(
     job_repo: JobRepository = Depends(get_job_repo),
     audit_repo: AuditLogRepository = Depends(get_audit_repo),
 ) -> dict[str, Any]:
-    """Retries a failed background job (§12)."""
+    """Re-queue a failed or cancelled ingestion or sync job (§12)."""
+    job = await job_repo.get_by_id(job_id)
+    if not job:
+        raise NotFoundError("Job not found")
+    if job.get("status") not in {"failed", "cancelled"}:
+        raise ConflictError(
+            "Only failed or cancelled jobs can be retried.", code="JOB_NOT_RETRYABLE"
+        )
+
+    repo_repo = RepositoryRepository()
+    repo_id = str(job["repo_id"])
+    repo = await repo_repo.get_by_id(repo_id)
+    if not repo:
+        raise NotFoundError("The job's repository no longer exists.")
+    job_type = job.get("type", "ingest")
+    if job_type == "ingest" and (repo.get("source") or {}).get("type") != "github":
+        # The uploaded archive is deleted after extraction, so there is nothing to re-run.
+        raise ValidationFailedError(
+            "Uploaded repositories cannot be retried. Ask the owner to upload the ZIP again.",
+            code="JOB_NOT_RETRYABLE",
+        )
+
     retried = await job_repo.retry_job(job_id)
     if not retried:
         raise NotFoundError("Job not found")
+    requester = str(job.get("user_id") or repo.get("owner_id"))
+    if job_type == "sync":
+        from app.jobs.tasks import _async_sync_runner, sync_repository_task
+
+        await repo_repo.update_status(repo_id, status="syncing", status_message="Sync re-queued")
+
+        async def run_sync_inline() -> None:
+            try:
+                await _async_sync_runner(job_id, repo_id, None, requester)
+            except Exception:
+                pass
+
+        async def fail_sync(message: str) -> None:
+            await job_repo.mark_failed(job_id, "WORKERS_UNAVAILABLE", message)
+            await repo_repo.update_status(repo_id, status="ready", status_message=message)
+
+        await enqueue(
+            sync_repository_task,
+            inline=run_sync_inline,
+            on_dispatch_failure=fail_sync,
+            job_id=job_id,
+            repo_id=repo_id,
+            ref=None,
+            requester_id=requester,
+        )
+    else:
+        from app.api.v1.repos import start_ingestion
+
+        await repo_repo.update_status(
+            repo_id, status="queued", status_message="Ingestion re-queued"
+        )
+        await start_ingestion(job_repo, repo_repo, job_id, repo_id, None, requester)
+    retried = await job_repo.get_by_id(job_id) or retried
 
     await audit_repo.record_event(
         actor_id=str(admin["_id"]),

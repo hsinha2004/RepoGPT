@@ -160,6 +160,9 @@ class Settings(BaseSettings):
     # ---------- Processes ----------
     API_WORKERS: int = Field(default=1)
     CELERY_CONCURRENCY: int = Field(default=2)
+    # Run background jobs (ingest, sync, eval, review) inside the API process instead of
+    # Celery. For tests and single-process development only; production uses the workers.
+    JOBS_INLINE: bool = Field(default=False)
 
     # ---------- Phase 2 ----------
     ENABLE_STATIC_ANALYSIS: bool = Field(default=True)

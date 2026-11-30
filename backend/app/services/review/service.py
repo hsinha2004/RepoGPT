@@ -12,18 +12,27 @@ import structlog
 
 from app.agents.review_graph import ReviewGraphRunner, ReviewGraphState
 from app.core.config import Settings, get_settings
-from app.core.errors import BadRequestError, NotFoundError, PayloadTooLargeError
+from app.core.errors import (
+    AppError,
+    BadRequestError,
+    ConflictError,
+    NotFoundError,
+    PayloadTooLargeError,
+)
+from app.core.security import decrypt_secret, encrypt_secret
 from app.db.repositories.chunks import ChunkRepository
 from app.db.repositories.files import FileRepository
 from app.db.repositories.graph import GraphRepository
 from app.db.repositories.repos import RepositoryRepository
 from app.db.repositories.reviews import ReviewRepository
 from app.db.repositories.symbols import SymbolRepository
+from app.services.llm.retry import describe_llm_error
 from app.services.review.context import ReviewContextBuilder
 from app.services.review.diff_parser import apply_patch_to_text, parse_unified_diff
 from app.services.review.github import GitHubReviewClient, parse_github_pr_url
 from app.services.review.static_analysis import StaticAnalyzer
 from app.services.review.validator import ReviewValidator
+from app.services.users.github_token import load_user_github_pat
 
 logger = structlog.get_logger(__name__)
 
@@ -80,26 +89,11 @@ class ReviewService:
         except OSError:
             return ""
 
-    async def create_review_from_diff(
-        self,
-        repo_id: str,
-        user_id: str,
-        diff_text: str,
-        patch_filename: str = "uploaded.patch",
-        source: dict[str, Any] | None = None,
-        indexed_commit_mismatch: bool = False,
-    ) -> dict[str, Any]:
-        """
-        Processes a raw diff/patch upload against an indexed repository (§10.1).
-        """
-        repo_doc = await self.repo_repo.get_by_id(repo_id)
-        if not repo_doc:
-            raise NotFoundError(f"Repository {repo_id} not found.")
-
-        # 1. Parse unified diff
+    def validate_diff(self, diff_text: str) -> list[Any]:
+        """Parse a unified diff and enforce the review size limits (§10.2)."""
         parsed_diffs = parse_unified_diff(diff_text)
         if not parsed_diffs:
-            raise BadRequestError("No valid file diffs or hunks found in provided patch.")
+            raise BadRequestError("No valid file diffs or hunks found in the patch.")
         if len(parsed_diffs) > self.settings.REVIEW_MAX_FILES:
             raise PayloadTooLargeError(
                 f"Diff touches {len(parsed_diffs)} files; the limit is {self.settings.REVIEW_MAX_FILES}."
@@ -109,21 +103,180 @@ class ReviewService:
             raise PayloadTooLargeError(
                 f"Diff changes {changed_lines} lines; the limit is {self.settings.REVIEW_MAX_DIFF_LINES}."
             )
+        return parsed_diffs
 
-        # 2. Create pending review document in database
-        review_source = source or {
-            "type": "upload",
-            "patch_filename": patch_filename,
-        }
-        review_doc = await self.review_repo.create_review(
+    async def _require_repo(self, repo_id: str) -> dict[str, Any]:
+        repo_doc = await self.repo_repo.get_by_id(repo_id)
+        if not repo_doc:
+            raise NotFoundError(f"Repository {repo_id} not found.")
+        return repo_doc
+
+    async def prepare_review_from_diff(
+        self,
+        repo_id: str,
+        user_id: str,
+        diff_text: str,
+        patch_filename: str = "uploaded.patch",
+    ) -> dict[str, Any]:
+        """Validate an uploaded diff and store it as a pending review for the worker (§10.1)."""
+        await self._require_repo(repo_id)
+        self.validate_diff(diff_text)
+        return await self.review_repo.create_review(
             repo_id=repo_id,
             user_id=user_id,
-            source=review_source,
-            indexed_commit_mismatch=indexed_commit_mismatch,
+            source={"type": "upload", "patch_filename": patch_filename},
+            extra={"diff_text": diff_text},
         )
-        review_id = str(review_doc["_id"])
 
-        # 3. Build file representations & context
+    async def prepare_review_from_pr(
+        self,
+        repo_id: str,
+        user_id: str,
+        pr_url: str,
+        custom_token: str | None = None,
+    ) -> dict[str, Any]:
+        """Validate a PR URL and store a pending review; the worker fetches the PR (§10.1).
+
+        A token typed into the review dialog is stored encrypted on the review and removed
+        once the worker has used it. Without one the worker uses the user's saved PAT.
+        """
+        parsed_pr = parse_github_pr_url(pr_url)
+        if not parsed_pr:
+            raise BadRequestError(
+                "Invalid GitHub pull request URL. Must be https://github.com/{owner}/{repo}/pull/{number}"
+            )
+        await self._require_repo(repo_id)
+        pr_num = parsed_pr[2]
+        extra: dict[str, Any] = {}
+        if custom_token:
+            extra["github_token_encrypted"] = encrypt_secret(custom_token)
+        return await self.review_repo.create_review(
+            repo_id=repo_id,
+            user_id=user_id,
+            source={
+                "type": "github",
+                "pr_number": pr_num,
+                "pr_url": pr_url,
+                "patch_filename": f"pr_{pr_num}.diff",
+            },
+            extra=extra,
+        )
+
+    async def _fetch_pr_input(
+        self, review_doc: dict[str, Any], repo_doc: dict[str, Any]
+    ) -> tuple[str, str, str, bool]:
+        """Fetch a PR's diff and metadata. Returns (diff, title, description, commit mismatch)."""
+        source = review_doc.get("source", {})
+        parsed_pr = parse_github_pr_url(source.get("pr_url", ""))
+        if not parsed_pr:
+            raise BadRequestError("Could not parse the GitHub pull request URL.")
+        owner, repo_name, pr_num = parsed_pr
+
+        token: str | None = None
+        if review_doc.get("github_token_encrypted"):
+            try:
+                token = decrypt_secret(review_doc["github_token_encrypted"]) or None
+            except Exception:
+                token = None
+        if token is None:
+            token = await load_user_github_pat(str(review_doc.get("user_id")))
+
+        pr_details = await self.github_client.fetch_pr_details(owner, repo_name, pr_num, token)
+        diff_text = await self.github_client.fetch_pr_diff(owner, repo_name, pr_num, token)
+
+        indexed_commit = repo_doc.get("commit_sha")
+        base_sha = pr_details.get("base", {}).get("sha")
+        head_sha = pr_details.get("head", {}).get("sha")
+        mismatch = bool(indexed_commit and base_sha and indexed_commit != base_sha)
+        title = pr_details.get("title") or f"Pull request #{pr_num}"
+        await self.review_repo.set_fields(
+            str(review_doc["_id"]),
+            {
+                "source": {
+                    **source,
+                    "base_sha": base_sha,
+                    "head_sha": head_sha,
+                    "title": title,
+                    "author": (pr_details.get("user") or {}).get("login"),
+                },
+                "indexed_commit_mismatch": mismatch,
+            },
+        )
+        return diff_text, title, pr_details.get("body") or "", mismatch
+
+    async def execute_review(self, review_id: str) -> dict[str, Any]:
+        """Run the review pipeline for a pending review (Celery ``review`` queue).
+
+        Idempotent: a review that already finished is returned unchanged. Failures are
+        recorded on the review with a readable message instead of propagating, so the UI
+        always reaches a final state.
+        """
+        review_doc = await self.review_repo.get_by_id(review_id)
+        if not review_doc:
+            raise NotFoundError(f"Review {review_id} not found.")
+        if review_doc.get("status") in {"completed", "failed"}:
+            return review_doc
+
+        await self.review_repo.set_fields(review_id, {"status": "running"})
+        source = review_doc.get("source", {})
+        try:
+            repo_doc = await self._require_repo(str(review_doc["repo_id"]))
+            if source.get("type") == "github":
+                diff_text, title, description, _ = await self._fetch_pr_input(review_doc, repo_doc)
+            else:
+                diff_text = review_doc.get("diff_text", "")
+                title = f"Review {source.get('patch_filename', 'uploaded.patch')}"
+                description = ""
+            parsed_diffs = self.validate_diff(diff_text)
+            result_state = await self._run_pipeline(
+                review_id, repo_doc, parsed_diffs, title, description
+            )
+            updated = await self.review_repo.update_results(
+                review_id=review_id,
+                status="completed",
+                risk_level=result_state.get("risk_level", "low"),
+                stats=result_state.get("stats", {}),
+                summary=result_state.get("summary", ""),
+                file_walkthrough=result_state.get("file_walkthrough", []),
+                findings=result_state.get("validated_findings", []),
+                general_comments=result_state.get("general_comments", []),
+            )
+            return updated or review_doc
+        except Exception as exc:
+            llm_error = describe_llm_error(exc)
+            if isinstance(exc, AppError):
+                message = exc.message
+            elif llm_error:
+                message = llm_error[1]
+            else:
+                message = "The review failed unexpectedly."
+            logger.error("review_execution_failed", review_id=review_id, error=str(exc))
+            updated = await self.review_repo.update_results(
+                review_id=review_id,
+                status="failed",
+                risk_level="low",
+                stats={},
+                summary="",
+                file_walkthrough=[],
+                findings=[],
+                general_comments=[],
+                error=message,
+            )
+            return updated or review_doc
+        finally:
+            if review_doc.get("github_token_encrypted"):
+                await self.review_repo.set_fields(review_id, {}, unset=["github_token_encrypted"])
+
+    async def _run_pipeline(
+        self,
+        review_id: str,
+        repo_doc: dict[str, Any],
+        parsed_diffs: list[Any],
+        title: str,
+        description: str,
+    ) -> dict[str, Any]:
+        """Map hunks to symbols, gather context and static analysis, then run the review graph."""
+        repo_id = str(repo_doc["_id"])
         diff_dicts: list[dict[str, Any]] = []
         file_contexts: dict[str, list[dict[str, Any]]] = {}
         file_symbols: dict[str, list[dict[str, Any]]] = {}
@@ -148,15 +301,14 @@ class ReviewService:
             file_symbols[path] = mapped_syms
 
             # Retrieve context (callers, related tests, conventions)
-            ctx = await self.context_builder.retrieve_file_context(
+            file_contexts[path] = await self.context_builder.retrieve_file_context(
                 repo_id=repo_id,
                 path=path,
                 changed_symbols=mapped_syms,
             )
-            file_contexts[path] = ctx
 
             # Run isolated static analysis on changed lines
-            static_issues = (
+            static_results[path] = (
                 self.static_analyzer.analyze_python_file(
                     path=path,
                     head_content=head_content,
@@ -165,7 +317,6 @@ class ReviewService:
                 if self.settings.ENABLE_STATIC_ANALYSIS
                 else []
             )
-            static_results[path] = static_issues
 
             diff_dicts.append(
                 {
@@ -192,45 +343,28 @@ class ReviewService:
                 }
             )
 
-        # 4. Execute LangGraph Review Graph
         state: ReviewGraphState = {
             "repo_id": repo_id,
-            "pr_title": f"Review {patch_filename}",
-            "pr_description": f"Diff review of {len(parsed_diffs)} file(s)",
+            "pr_title": title,
+            "pr_description": description or f"Diff review of {len(parsed_diffs)} file(s)",
             "file_diffs": diff_dicts,
             "file_contexts": file_contexts,
             "file_symbols": file_symbols,
             "static_analysis_results": static_results,
         }
+        logger.info("review_graph_started", review_id=review_id, files=len(diff_dicts))
+        return dict(await self.runner.run(state))
 
-        try:
-            result_state = await self.runner.run(state)
-            # Update review record in MongoDB
-            updated = await self.review_repo.update_results(
-                review_id=review_id,
-                status="completed",
-                risk_level=result_state.get("risk_level", "low"),
-                stats=result_state.get("stats", {}),
-                summary=result_state.get("summary", ""),
-                file_walkthrough=result_state.get("file_walkthrough", []),
-                findings=result_state.get("validated_findings", []),
-                general_comments=result_state.get("general_comments", []),
-            )
-            return updated or review_doc
-        except Exception as exc:
-            logger.error("review_graph_execution_failed", review_id=review_id, error=str(exc))
-            await self.review_repo.update_results(
-                review_id=review_id,
-                status="failed",
-                risk_level="low",
-                stats={},
-                summary="",
-                file_walkthrough=[],
-                findings=[],
-                general_comments=[],
-                error=str(exc),
-            )
-            raise
+    async def create_review_from_diff(
+        self,
+        repo_id: str,
+        user_id: str,
+        diff_text: str,
+        patch_filename: str = "uploaded.patch",
+    ) -> dict[str, Any]:
+        """Create and run a diff review in-process (CLI, evaluation and tests)."""
+        doc = await self.prepare_review_from_diff(repo_id, user_id, diff_text, patch_filename)
+        return await self.execute_review(str(doc["_id"]))
 
     async def create_review_from_pr(
         self,
@@ -239,50 +373,9 @@ class ReviewService:
         pr_url: str,
         custom_token: str | None = None,
     ) -> dict[str, Any]:
-        """
-        Fetches GitHub PR diff and executes review workflow (§10.1).
-        """
-        parsed_pr = parse_github_pr_url(pr_url)
-        if not parsed_pr:
-            raise BadRequestError(
-                "Invalid GitHub pull request URL. Must be https://github.com/{owner}/{repo}/pull/{number}"
-            )
-
-        owner, repo_name, pr_num = parsed_pr
-        pr_details = await self.github_client.fetch_pr_details(
-            owner, repo_name, pr_num, custom_token
-        )
-        diff_text = await self.github_client.fetch_pr_diff(owner, repo_name, pr_num, custom_token)
-
-        # Check commit mismatch against indexed commit
-        repo_doc = await self.repo_repo.get_by_id(repo_id)
-        if not repo_doc:
-            raise NotFoundError(f"Repository {repo_id} not found.")
-
-        indexed_commit = repo_doc.get("commit_sha")
-        base_sha = pr_details.get("base", {}).get("sha")
-        head_sha = pr_details.get("head", {}).get("sha")
-        mismatch = bool(indexed_commit and base_sha and indexed_commit != base_sha)
-
-        parsed_diffs = parse_unified_diff(diff_text)
-        if not parsed_diffs:
-            raise BadRequestError("No valid file diffs found in GitHub pull request.")
-
-        # Execute diff review
-        return await self.create_review_from_diff(
-            repo_id=repo_id,
-            user_id=user_id,
-            diff_text=diff_text,
-            patch_filename=f"pr_{pr_num}.diff",
-            source={
-                "type": "github",
-                "pr_number": pr_num,
-                "pr_url": pr_url,
-                "base_sha": base_sha,
-                "head_sha": head_sha,
-            },
-            indexed_commit_mismatch=mismatch,
-        )
+        """Create and run a PR review in-process (CLI, evaluation and tests)."""
+        doc = await self.prepare_review_from_pr(repo_id, user_id, pr_url, custom_token)
+        return await self.execute_review(str(doc["_id"]))
 
     async def publish_to_github(
         self,
@@ -316,14 +409,24 @@ class ReviewService:
                 "At least one accepted finding is required to publish review to GitHub."
             )
 
-        res = await self.github_client.publish_review_comments(
-            owner=owner,
-            repo=repo_name,
-            pull_number=pr_num,
-            summary=review_doc.get("summary", ""),
-            accepted_findings=accepted_findings,
-            custom_token=custom_token,
-        )
+        if review_doc.get("published_to_github") or not await self.review_repo.claim_publish(
+            review_id
+        ):
+            raise ConflictError(
+                "This review has already been published to GitHub.", code="ALREADY_PUBLISHED"
+            )
+        try:
+            res = await self.github_client.publish_review_comments(
+                owner=owner,
+                repo=repo_name,
+                pull_number=pr_num,
+                summary=review_doc.get("summary", ""),
+                accepted_findings=accepted_findings,
+                custom_token=custom_token,
+            )
+        except Exception:
+            await self.review_repo.release_publish(review_id)
+            raise
 
         logger.info("review_published", review_id=review_id, user_id=user_id)
         gh_id = str(res.get("id", ""))

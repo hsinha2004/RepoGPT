@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
 
 from app.core.config import get_settings
 from app.core.deps import get_accessible_repo, get_current_user
-from app.core.errors import NotFoundError, ValidationFailedError
+from app.core.errors import ConflictError, NotFoundError, ValidationFailedError
 from app.core.quotas import check_and_consume_quota
 from app.db.repositories.chunks import ChunkRepository
 from app.db.repositories.files import FileRepository
@@ -23,7 +23,7 @@ from app.db.repositories.overview import OverviewRepository
 from app.db.repositories.repos import RepositoryRepository
 from app.db.repositories.symbols import SymbolRepository
 from app.db.repositories.users import UserRepository
-from app.jobs.tasks import ingest_repository_task
+from app.jobs.dispatch import enqueue
 from app.schemas.graph import GraphResponse, RepoStatsResponse
 from app.schemas.overview import OverviewResponse
 from app.schemas.repos import (
@@ -46,7 +46,7 @@ from app.services.analysis.reading_order import ReadingOrderGenerator
 from app.services.analysis.tech_stack import TechStackDetector
 from app.services.graph.analyzer import GraphAnalyzer
 from app.services.graph.builder import GraphBuilder
-from app.services.indexing.sync import IncrementalSyncService, RepoDeletionService
+from app.services.indexing.sync import RepoDeletionService
 from app.services.ingestion.archive import is_valid_zip_magic
 from app.services.ingestion.github_fetcher import parse_github_url
 from app.services.llm.factory import get_llm_provider
@@ -119,6 +119,40 @@ def _format_repo_response(doc: dict[str, Any]) -> RepoResponse:
     )
 
 
+async def start_ingestion(
+    job_repo: JobRepository,
+    repo_repo: RepositoryRepository,
+    job_id: str,
+    repo_id: str,
+    archive_path: str | None,
+    user_id: str,
+) -> None:
+    """Queue ingestion on the ``ingest`` queue; a dead broker fails the job and the repo."""
+    from app.jobs.tasks import _async_ingest_runner, ingest_repository_task
+
+    async def run_inline() -> None:
+        try:
+            await _async_ingest_runner(job_id, repo_id, archive_path, user_id)
+        except Exception as exc:
+            logger.warning("inline_ingest_failed", repo_id=repo_id, error=str(exc))
+
+    async def mark_failed(message: str) -> None:
+        await job_repo.mark_failed(job_id, "WORKERS_UNAVAILABLE", message)
+        await repo_repo.update_status(repo_id, status="failed", status_message=message)
+
+    task_id = await enqueue(
+        ingest_repository_task,
+        inline=run_inline,
+        on_dispatch_failure=mark_failed,
+        job_id=job_id,
+        repo_id=repo_id,
+        archive_path=archive_path,
+        requester_id=user_id,
+    )
+    if task_id:
+        await job_repo.set_celery_task_id(job_id, task_id)
+
+
 @router.post(
     "",
     response_model=dict[str, Any],
@@ -164,14 +198,7 @@ async def create_from_github(
     job_doc = await job_repo.create_job(job_type="ingest", repo_id=repo_id, user_id=user_id)
     job_id = str(job_doc["_id"])
 
-    # Dispatch Celery task
-    try:
-        task_res = ingest_repository_task.delay(
-            job_id=job_id, repo_id=repo_id, archive_path=None, requester_id=user_id
-        )
-        await job_repo.mark_running(job_id, celery_task_id=task_res.id)
-    except Exception as e:
-        logger.warning("celery_dispatch_failed_running_inline_or_queued", error=str(e))
+    await start_ingestion(job_repo, repo_repo, job_id, repo_id, None, user_id)
 
     return {
         "repository": _format_repo_response(repo_doc),
@@ -252,16 +279,7 @@ async def upload_repository_archive(
     job_doc = await job_repo.create_job(job_type="ingest", repo_id=repo_id, user_id=user_id)
     job_id = str(job_doc["_id"])
 
-    try:
-        task_res = ingest_repository_task.delay(
-            job_id=job_id,
-            repo_id=repo_id,
-            archive_path=temp_file_path,
-            requester_id=user_id,
-        )
-        await job_repo.mark_running(job_id, celery_task_id=task_res.id)
-    except Exception as e:
-        logger.warning("celery_dispatch_failed_running_inline_or_queued", error=str(e))
+    await start_ingestion(job_repo, repo_repo, job_id, repo_id, temp_file_path, user_id)
 
     return {
         "repository": _format_repo_response(repo_doc),
@@ -588,6 +606,7 @@ async def remove_repo_member(
 @router.post(
     "/{repo_id}/sync",
     response_model=RepoSyncResponse,
+    status_code=status.HTTP_202_ACCEPTED,
     summary="Incrementally sync repository to latest commit (§8.10)",
 )
 async def sync_repository(
@@ -595,21 +614,54 @@ async def sync_repository(
     payload: RepoSyncRequest | None = None,
     user: dict[str, Any] = Depends(get_current_user),
     repo_repo: RepositoryRepository = Depends(get_repo_repository),
+    job_repo: JobRepository = Depends(get_job_repository),
 ) -> RepoSyncResponse:
-    """Incrementally syncs repository changes against the latest commit or ref."""
-    await get_accessible_repo(repo_id, user, "editor")
+    """Queue an incremental sync against the latest commit of the stored ref (or ``ref``).
 
-    sync_service = IncrementalSyncService(repo_repo=repo_repo)
-    new_ref = payload.ref if payload else None
-    res = await sync_service.sync_repository(repo_id, new_ref=new_ref)
+    Poll ``GET /jobs/{job_id}`` (or stream ``/jobs/{job_id}/events``) for the outcome.
+    """
+    repo_doc = await get_accessible_repo(repo_id, user, "editor")
+    if (repo_doc.get("source") or {}).get("type") != "github":
+        raise ValidationFailedError(
+            "Only GitHub repositories can be synced. Upload a new ZIP to index a newer version.",
+            code="SYNC_UNSUPPORTED",
+        )
+    if repo_doc.get("status") != "ready":
+        raise ConflictError(
+            "This repository is still being ingested or synced. Try again when it is ready.",
+            code="REPO_BUSY",
+        )
+
+    user_id = str(user["_id"])
+    job_doc = await job_repo.create_job(job_type="sync", repo_id=repo_id, user_id=user_id)
+    job_id = str(job_doc["_id"])
+    await repo_repo.update_status(repo_id, status="syncing", status_message="Sync queued")
+    ref = payload.ref if payload else None
+
+    from app.jobs.tasks import _async_sync_runner, sync_repository_task
+
+    async def run_inline() -> None:
+        try:
+            await _async_sync_runner(job_id, repo_id, ref, user_id)
+        except Exception as exc:
+            logger.warning("inline_sync_failed", repo_id=repo_id, error=str(exc))
+
+    async def mark_failed(message: str) -> None:
+        await job_repo.mark_failed(job_id, "WORKERS_UNAVAILABLE", message)
+        await repo_repo.update_status(repo_id, status="ready", status_message=message)
+
+    await enqueue(
+        sync_repository_task,
+        inline=run_inline,
+        on_dispatch_failure=mark_failed,
+        job_id=job_id,
+        repo_id=repo_id,
+        ref=ref,
+        requester_id=user_id,
+    )
+    job = await job_repo.get_by_id(job_id) or job_doc
     return RepoSyncResponse(
-        status=res.get("status", "synced"),
-        commit_sha=res.get("commit_sha", ""),
-        message=res.get("message", "Sync completed"),
-        added_files=res.get("added_files", 0),
-        changed_files=res.get("changed_files", 0),
-        removed_files=res.get("removed_files", 0),
-        total_files=res.get("total_files", 0),
+        job_id=job_id, status=job.get("status", "queued"), message=job.get("message", "")
     )
 
 

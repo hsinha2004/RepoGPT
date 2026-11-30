@@ -13,6 +13,7 @@ from fastapi.responses import StreamingResponse
 
 from app.core.deps import get_accessible_repo, get_current_user
 from app.core.errors import NotFoundError
+from app.core.sse import SSE_HEADERS, with_keepalive
 from app.db.redis import get_redis_client
 from app.db.repositories.jobs import JobRepository
 from app.schemas.jobs import JobError, JobResponse
@@ -174,11 +175,5 @@ async def stream_job_events(
             await pubsub.close()
 
     return StreamingResponse(
-        event_generator(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
+        with_keepalive(event_generator()), media_type="text/event-stream", headers=SSE_HEADERS
     )

@@ -145,6 +145,7 @@ class IncrementalSyncService:
         repo_id: str,
         new_ref: str | None = None,
         archive_path: str | None = None,
+        github_pat: str | None = None,
     ) -> dict[str, Any]:
         """
         Synchronizes repository with a new commit ref or archive.
@@ -163,9 +164,10 @@ class IncrementalSyncService:
         # 1. Fetch / determine new commit SHA
         if source_type == "github":
             owner = source.get("owner", "")
-            repo_name = source.get("repo", "")
-            target_ref = new_ref or source.get("ref", "HEAD")
-            fetcher = GitHubFetcher()
+            # Repositories store the GitHub name under "name" (older documents used "repo").
+            repo_name = source.get("name") or source.get("repo", "")
+            target_ref = new_ref or source.get("ref") or "HEAD"
+            fetcher = GitHubFetcher(pat=github_pat)
 
             new_commit_sha = await fetcher.resolve_commit_sha(owner, repo_name, target_ref)
             if old_commit_sha and new_commit_sha == old_commit_sha:

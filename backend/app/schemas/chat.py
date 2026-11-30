@@ -56,7 +56,7 @@ class MessageResponse(BaseModel):
     user_id: str
     role: Literal["user", "assistant"]
     content: str
-    status: Literal["complete", "stopped", "error"] = "complete"
+    status: Literal["streaming", "complete", "stopped", "error"] = "complete"
     route: RouteResult | None = None
     sources: list[dict[str, Any]] = Field(default_factory=list)
     citations: list[ValidCitation] = Field(default_factory=list)
