@@ -11,6 +11,7 @@ from app.core.deps import get_accessible_repo, get_current_user
 from app.core.errors import NotFoundError
 from app.core.quotas import check_and_consume_quota
 from app.core.rate_limit import check_sliding_window_limit
+from app.core.sse import SSE_HEADERS, with_keepalive
 from app.db.repositories.conversations import ConversationRepository
 from app.db.repositories.messages import MessageRepository
 from app.db.repositories.repos import RepositoryRepository
@@ -253,11 +254,5 @@ async def send_message(
             yield f"event: {event_name}\ndata: {data_str}\n\n"
 
     return StreamingResponse(
-        event_generator(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
+        with_keepalive(event_generator()), media_type="text/event-stream", headers=SSE_HEADERS
     )

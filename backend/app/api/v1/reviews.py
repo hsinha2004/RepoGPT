@@ -18,17 +18,19 @@ from app.core.config import get_settings
 from app.core.deps import get_accessible_repo, get_current_user, require_repo_access
 from app.core.errors import BadRequestError, NotFoundError, PayloadTooLargeError
 from app.core.quotas import check_and_consume_quota
-from app.core.security import decrypt_secret
 from app.db.repositories.files import FileRepository
 from app.db.repositories.repos import RepositoryRepository
 from app.db.repositories.reviews import ReviewRepository
 from app.db.repositories.symbols import SymbolRepository
+from app.jobs.dispatch import enqueue
 from app.schemas.review import (
     PublishReviewRequest,
+    ReviewFindingBulkUpdate,
     ReviewFindingUpdate,
     ReviewResponse,
 )
 from app.services.review.service import ReviewService
+from app.services.users.github_token import decrypt_user_pat
 
 
 async def require_review_feature() -> None:
@@ -59,13 +61,28 @@ def get_review_service(
 
 def user_github_token(user: dict[str, Any]) -> str | None:
     """Decrypt the user's stored GitHub PAT, if any."""
-    encrypted = user.get("github_pat_encrypted")
-    if not encrypted:
-        return None
-    try:
-        return decrypt_secret(encrypted) or None
-    except Exception:
-        return None
+    return decrypt_user_pat(user)
+
+
+async def start_review(review_service: ReviewService, review_id: str) -> dict[str, Any]:
+    """Queue the review on the ``review`` worker queue and return its current document."""
+    from app.jobs.tasks import review_task
+
+    async def mark_failed(message: str) -> None:
+        await review_service.review_repo.set_fields(
+            review_id, {"status": "failed", "error": message}
+        )
+
+    await enqueue(
+        review_task,
+        inline=lambda: review_service.execute_review(review_id),
+        on_dispatch_failure=mark_failed,
+        review_id=review_id,
+    )
+    doc = await review_service.review_repo.get_by_id(review_id)
+    if not doc:
+        raise NotFoundError("Review not found", code="REVIEW_NOT_FOUND")
+    return doc
 
 
 async def get_review_for_user(
@@ -115,8 +132,8 @@ def _format_review_response(doc: dict[str, Any]) -> dict[str, Any]:
 @router.post(
     "/repos/{repo_id}/reviews",
     response_model=ReviewResponse,
-    status_code=status.HTTP_201_CREATED,
-    summary="Trigger code review from PR URL or diff upload",
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Start a code review from a PR URL or diff upload",
 )
 async def create_review(
     repo_id: str,
@@ -125,7 +142,11 @@ async def create_review(
     _repo_access: dict[str, Any] = Depends(require_repo_access("editor")),
     review_service: ReviewService = Depends(get_review_service),
 ) -> dict[str, Any]:
-    """Triggers automated code review via PR URL or uploaded .diff/.patch file."""
+    """Validate the input, store a pending review and queue it (§10.1).
+
+    The response is the pending review; poll ``GET /reviews/{review_id}`` until its status is
+    ``completed`` or ``failed``.
+    """
     user_id = str(current_user["_id"])
     content_type = request.headers.get("content-type", "")
 
@@ -141,7 +162,7 @@ async def create_review(
         filename = file.filename or "uploaded.patch"
 
         await check_and_consume_quota(user_id, "reviews")
-        review_doc = await review_service.create_review_from_diff(
+        review_doc = await review_service.prepare_review_from_diff(
             repo_id=repo_id,
             user_id=user_id,
             diff_text=diff_text,
@@ -157,14 +178,17 @@ async def create_review(
             raise BadRequestError("pr_url string or multipart .diff file required.")
 
         await check_and_consume_quota(user_id, "reviews")
-        review_doc = await review_service.create_review_from_pr(
+        # Only a token typed into the dialog is stored (encrypted) with the review; otherwise
+        # the worker loads the user's saved PAT itself.
+        review_doc = await review_service.prepare_review_from_pr(
             repo_id=repo_id,
             user_id=user_id,
             pr_url=pr_url,
-            custom_token=(body.get("github_token") or None) or user_github_token(current_user),
+            custom_token=body.get("github_token") or None,
         )
 
-    return _format_review_response(review_doc)
+    started = await start_review(review_service, str(review_doc["_id"]))
+    return _format_review_response(started)
 
 
 @router.get(
@@ -221,6 +245,34 @@ async def update_finding(
     if not updated:
         raise NotFoundError("Finding not found in review", code="FINDING_NOT_FOUND")
 
+    return _format_review_response(updated)
+
+
+@router.post(
+    "/reviews/{review_id}/findings/bulk",
+    response_model=ReviewResponse,
+    summary="Accept or reject several findings at once",
+)
+async def bulk_update_findings(
+    review_id: str,
+    payload: ReviewFindingBulkUpdate,
+    current_user: dict[str, Any] = Depends(get_current_user),
+    review_service: ReviewService = Depends(get_review_service),
+) -> dict[str, Any]:
+    """Apply one status (and optional note) to a set of findings in a single write (§10.5)."""
+    await get_review_for_user(review_id, current_user, review_service.review_repo, "editor")
+    updates: dict[str, Any] = {"status": payload.status}
+    if payload.note is not None:
+        updates["user_note"] = payload.note
+    updated = await review_service.review_repo.update_findings(
+        review_id=review_id,
+        finding_ids=list(dict.fromkeys(payload.finding_ids)),
+        updates=updates,
+    )
+    if not updated:
+        raise NotFoundError(
+            "One or more findings were not found in this review", code="FINDING_NOT_FOUND"
+        )
     return _format_review_response(updated)
 
 

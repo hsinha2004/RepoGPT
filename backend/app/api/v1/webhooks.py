@@ -19,7 +19,6 @@ import structlog
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Request, status
 
 from app.core.config import get_settings
-from app.core.security import decrypt_secret
 from app.db.mongo import get_collection
 from app.db.redis import get_redis
 
@@ -72,22 +71,16 @@ async def find_auto_review_repos(full_name: str) -> list[dict[str, Any]]:
 
 
 async def run_auto_review(repo: dict[str, Any], pr_url: str) -> None:
-    """Background task: review the PR as the repository owner, using the owner's PAT."""
+    """Queue a review of the PR owned by the repository owner (uses the owner's PAT).
+
+    Results stay inside RepoGPT; nothing is posted to GitHub automatically (§10.1).
+    """
+    from app.api.v1.reviews import start_review
     from app.db.repositories.files import FileRepository
     from app.db.repositories.repos import RepositoryRepository
     from app.db.repositories.reviews import ReviewRepository
     from app.db.repositories.symbols import SymbolRepository
-    from app.db.repositories.users import UserRepository
     from app.services.review.service import ReviewService
-
-    owner_id = str(repo["owner_id"])
-    token: str | None = None
-    owner = await UserRepository().get_by_id(owner_id)
-    if owner and owner.get("github_pat_encrypted"):
-        try:
-            token = decrypt_secret(owner["github_pat_encrypted"]) or None
-        except Exception:
-            token = None
 
     service = ReviewService(
         review_repo=ReviewRepository(),
@@ -96,10 +89,11 @@ async def run_auto_review(repo: dict[str, Any], pr_url: str) -> None:
         symbol_repo=SymbolRepository(),
     )
     try:
-        await service.create_review_from_pr(
-            repo_id=str(repo["_id"]), user_id=owner_id, pr_url=pr_url, custom_token=token
+        doc = await service.prepare_review_from_pr(
+            repo_id=str(repo["_id"]), user_id=str(repo["owner_id"]), pr_url=pr_url
         )
-        logger.info("webhook_auto_review_completed", repo_id=str(repo["_id"]), pr_url=pr_url)
+        await start_review(service, str(doc["_id"]))
+        logger.info("webhook_auto_review_queued", repo_id=str(repo["_id"]), pr_url=pr_url)
     except Exception as exc:
         logger.warning("webhook_auto_review_failed", repo_id=str(repo["_id"]), error=str(exc))
 

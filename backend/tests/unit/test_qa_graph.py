@@ -92,3 +92,37 @@ async def test_qa_graph_full_execution(mock_retrieval_service) -> None:
     assert result.get("confidence", {}).get("score", 0.0) > 0.0
     assert result.get("trace", {}).get("attempts") == 1
     assert "total" in result.get("timings", {})
+
+
+@pytest.mark.asyncio
+async def test_qa_graph_stream_emits_live_events_in_protocol_order(mock_retrieval_service) -> None:
+    """Tokens come from the LLM stream while the graph runs, after route and sources (§9.8)."""
+    runner = QAGraphRunner(
+        settings=Settings(LLM_PROVIDER="fake"),
+        retrieval_service=mock_retrieval_service,
+        llm_provider=FakeProvider(),
+    )
+    state: QAState = {
+        "repo_id": "test_repo",
+        "commit_sha": "abc1234",
+        "user_id": "user1",
+        "question": "Where is create_access_token defined?",
+    }
+
+    events: list[tuple[str, object]] = [ev async for ev in runner.stream(state)]
+    names = [name for name, _ in events]
+
+    assert names[-1] == "final"
+    assert "token" in names
+    assert names.index("route") < names.index("sources") < names.index("token")
+    stages = [data["stage"] for name, data in events if name == "status"]  # type: ignore[index]
+    assert stages[:2] == ["routing", "retrieving"]
+    assert "generating" in stages and stages[-1] == "verifying"
+
+    streamed = "".join(data["text"] for name, data in events if name == "token")  # type: ignore[index]
+    final = events[-1][1]
+    assert streamed == final["answer"]  # type: ignore[index]
+    assert "[S1]" in final["cleaned_answer"]  # type: ignore[index]
+    sources = next(data for name, data in events if name == "sources")
+    assert sources[0]["id"] == "S1"  # type: ignore[index]
+    assert sources[0]["scores"]["bm25_rank"] == 1  # type: ignore[index]

@@ -6,6 +6,39 @@ from typing import Any
 import networkx as nx  # type: ignore[import-untyped]
 
 
+def pagerank(
+    graph: nx.DiGraph, alpha: float = 0.85, max_iter: int = 200, tol: float = 1.0e-10
+) -> dict[str, float]:
+    """PageRank by power iteration, matching ``networkx.pagerank`` defaults.
+
+    ``networkx.pagerank`` needs SciPy, which the runtime image does not ship; an import
+    error there used to be swallowed and every file got the same score. This version is
+    dependency-free. Dangling nodes (no outgoing imports) spread their rank uniformly.
+    """
+    nodes = list(graph.nodes())
+    n = len(nodes)
+    if n == 0:
+        return {}
+    rank = dict.fromkeys(nodes, 1.0 / n)
+    out_degree = {node: graph.out_degree(node) for node in nodes}
+    dangling = [node for node in nodes if out_degree[node] == 0]
+    base = (1.0 - alpha) / n
+
+    for _ in range(max_iter):
+        dangling_share = alpha * sum(rank[node] for node in dangling) / n
+        new_rank = dict.fromkeys(nodes, base + dangling_share)
+        for src in nodes:
+            if out_degree[src]:
+                share = alpha * rank[src] / out_degree[src]
+                for tgt in graph.successors(src):
+                    new_rank[tgt] += share
+        delta = sum(abs(new_rank[node] - rank[node]) for node in nodes)
+        rank = new_rank
+        if delta < n * tol:
+            break
+    return rank
+
+
 class GraphAnalyzer:
     """NetworkX-based dependency graph analysis, metrics computation, and filtering (§8.8)."""
 
@@ -63,14 +96,7 @@ class GraphAnalyzer:
                 "is_orphan": bool,
             }
         """
-        # PageRank with damping 0.85
-        try:
-            if len(self.internal_import_graph) > 0:
-                pagerank_scores = nx.pagerank(self.internal_import_graph, alpha=0.85)
-            else:
-                pagerank_scores = {}
-        except Exception:
-            pagerank_scores = {f: 1.0 / max(len(self.all_files), 1) for f in self.all_files}
+        pagerank_scores = pagerank(self.internal_import_graph, alpha=0.85)
 
         # Cycles detection (bounded search, max 50 simple cycles)
         cycles = self.detect_cycles(max_cycles=50)

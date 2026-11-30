@@ -6,7 +6,6 @@ metrics inspection, comparison, and exporting.
 
 from __future__ import annotations
 
-import asyncio
 from typing import Any
 
 import structlog
@@ -20,6 +19,7 @@ from app.core.errors import NotFoundError, ValidationFailedError
 from app.db.repositories.benchmarks import BenchmarkRepository
 from app.db.repositories.eval_runs import EvalRunRepository
 from app.db.repositories.repos import RepositoryRepository
+from app.jobs.dispatch import enqueue
 from app.schemas.eval import (
     Benchmark,
     BenchmarkCreate,
@@ -53,10 +53,6 @@ def get_eval_repo() -> EvalRunRepository:
 
 def get_repo_repo() -> RepositoryRepository:
     return RepositoryRepository()
-
-
-# Strong references to running background evaluations so they are not garbage collected.
-_RUNNING_EVALS: set[asyncio.Task[None]] = set()
 
 
 async def get_run_for_user(
@@ -214,30 +210,19 @@ async def create_eval_run(
 
     run_id = str(run_doc["id"])
 
-    # Launch evaluation asynchronously
-    async def _run_bg() -> None:
+    from app.jobs.tasks import _async_eval_runner, eval_run_task
+
+    async def run_inline() -> None:
         try:
-            await runner.run_evaluation(
-                run_id=run_id,
-                repo_id=payload.repo_id,
-                benchmark_id=payload.benchmark_id,
-                strategies=payload.strategies,
-                router_mode=payload.router_mode,
-                k_values=payload.k_values,
-                generate_answers=payload.generate_answers,
-                llm_judge=payload.llm_judge,
-                vector_store=payload.vector_store,
-                embedding_model=payload.embedding_model,
-            )
+            await _async_eval_runner(run_id, runner)
         except Exception as e:
-            logger.error("background_eval_run_failed", run_id=run_id, error=str(e))
-            await eval_repo.fail_run(run_id, str(e))
+            logger.error("eval_run_failed", run_id=run_id, error=str(e))
 
-    task = asyncio.create_task(_run_bg())
-    _RUNNING_EVALS.add(task)
-    task.add_done_callback(_RUNNING_EVALS.discard)
+    async def mark_failed(message: str) -> None:
+        await eval_repo.fail_run(run_id, message)
 
-    return run_doc
+    await enqueue(eval_run_task, inline=run_inline, on_dispatch_failure=mark_failed, run_id=run_id)
+    return (await eval_repo.get_run(run_id)) or run_doc
 
 
 @router.get("/runs", response_model=list[EvalRunSummary])

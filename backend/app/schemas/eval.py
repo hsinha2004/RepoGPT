@@ -65,7 +65,7 @@ class EvalEstimateResponse(BaseModel):
 
     estimated_llm_calls: int
     estimated_tokens: int
-    estimated_cost_usd: float
+    estimated_cost_usd: float | None  # None: model price unknown
     estimated_duration_seconds: float
     question_count: int
     strategies_count: int
@@ -122,12 +122,15 @@ class StrategyMetrics(BaseModel):
     citation_recall: float = 0.0
     must_mention_coverage: float = 0.0
     answer_correctness: float = 0.0
-    faithfulness: float = 0.0
+    # LLM-judge scores normalised to 0-1; None when the run did not use the judge.
+    faithfulness: float | None = None
+    judge_correctness: float | None = None
     latency_p50_ms: float = 0.0
     latency_p95_ms: float = 0.0
     total_tokens: int = 0
-    total_cost_usd: float = 0.0
-    avg_cost_usd: float = 0.0
+    # None when the model has no entry in the pricing table (never guessed, §9.7).
+    total_cost_usd: float | None = 0.0
+    avg_cost_usd: float | None = 0.0
     brier_score: float = 0.0
     ece: float = 0.0
     calibration_bins: list[CalibrationBin] = Field(default_factory=list)
@@ -184,8 +187,19 @@ class EvalQuestionResult(BaseModel):
     answer_correct: bool = False
     latency_ms: float = 0.0
     tokens: int = 0
-    cost_usd: float = 0.0
+    cost_usd: float | None = 0.0
+    judge_correctness: int | None = None
+    judge_faithfulness: int | None = None
+    judge_rationale: str | None = None
     timings: dict[str, float] = Field(default_factory=dict)
+
+
+class JudgeVerdict(BaseModel):
+    """LLM-judge output for one answer (§14.2)."""
+
+    correctness: int = Field(ge=1, le=5)
+    faithfulness: int = Field(ge=1, le=5)
+    rationale: str = ""
 
 
 class EvalLiveMetrics(BaseModel):

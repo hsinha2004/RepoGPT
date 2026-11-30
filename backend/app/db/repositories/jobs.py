@@ -80,6 +80,12 @@ class JobRepository:
         result = await self._col.update_one({"_id": oid}, {"$set": update_data})
         return result.modified_count > 0
 
+    async def set_celery_task_id(self, job_id: str | ObjectId, celery_task_id: str) -> None:
+        """Record the Celery task ID without changing the job's state (it is still queued)."""
+        await self._col.update_one(
+            {"_id": to_object_id(job_id)}, {"$set": {"celery_task_id": celery_task_id}}
+        )
+
     async def update_progress(
         self,
         job_id: str | ObjectId,
@@ -111,14 +117,16 @@ class JobRepository:
         job_id: str | ObjectId,
         result_ref: str | None = None,
         counters: dict[str, Any] | None = None,
+        message: str = "Completed successfully",
     ) -> bool:
         """Marks job as successfully finished with 100% progress."""
         oid = to_object_id(job_id)
         now = datetime.now(UTC)
         update_data: dict[str, Any] = {
             "status": "succeeded",
+            "stage": "done",
             "progress": 100,
-            "message": "Completed successfully",
+            "message": message,
             "finished_at": now,
         }
         if result_ref:
