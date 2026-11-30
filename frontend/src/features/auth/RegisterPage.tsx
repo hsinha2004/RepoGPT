@@ -63,7 +63,7 @@ export const RegisterPage: React.FC = () => {
       setUser(resData.user);
       navigate(returnTo, { replace: true });
     } catch {
-      setServerError("Unable to connect to server. Please try again.");
+      setServerError("Can't reach RepoGPT right now. Check your connection and try again.");
     }
   };
 
@@ -83,7 +83,7 @@ export const RegisterPage: React.FC = () => {
           </Link>
           <h1 className="text-2xl font-bold tracking-tight text-zinc-950 text-balance">Create your account</h1>
           <p className="text-sm text-zinc-600 mt-1 text-pretty">
-            Get started with AI-driven repository intelligence
+            Understand any codebase by asking questions about it
           </p>
         </div>
 

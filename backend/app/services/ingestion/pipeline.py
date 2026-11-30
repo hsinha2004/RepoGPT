@@ -135,7 +135,7 @@ class IngestionPipeline:
         if await self.job_repo.is_cancel_requested(self.job_id):
             await self.job_repo.mark_cancelled(self.job_id)
             await self.repo_repo.update_status(
-                self.repo_id, "failed", status_message="Ingestion cancelled by user"
+                self.repo_id, "failed", status_message="Import cancelled"
             )
             raise AppError("Ingestion cancelled by user request", code="CANCELLED")
 
@@ -149,7 +149,7 @@ class IngestionPipeline:
         """
         await self.job_repo.mark_running(self.job_id, stage="fetching")
         await self.repo_repo.update_status(
-            self.repo_id, "processing", status_message="Ingestion in progress"
+            self.repo_id, "processing", status_message="Reading the code"
         )
 
         repo_doc = await self.repo_repo.get_by_id(self.repo_id)
@@ -166,7 +166,7 @@ class IngestionPipeline:
             await self.emit_progress(
                 stage="fetching",
                 progress=2,
-                message="Fetching repository metadata and sources...",
+                message="Finding the repository on GitHub…",
             )
 
             if source_type == "github":
@@ -197,7 +197,7 @@ class IngestionPipeline:
                 await self.emit_progress(
                     stage="fetching",
                     progress=6,
-                    message=f"Downloading archive from GitHub (@{commit_sha[:7]})...",
+                    message="Downloading the code from GitHub…",
                 )
                 await fetcher.download_tarball(owner, repo_name, commit_sha, temp_archive_path)
 
@@ -215,7 +215,7 @@ class IngestionPipeline:
                 await self.repo_repo.update_status(
                     self.repo_id,
                     status="processing",
-                    status_message="Verifying uploaded archive",
+                    status_message="Checking the uploaded ZIP",
                     commit_sha=commit_sha,
                 )
 
@@ -225,7 +225,7 @@ class IngestionPipeline:
             await self.emit_progress(
                 stage="extracting",
                 progress=10,
-                message="Safely extracting codebase archive...",
+                message="Unpacking the files…",
             )
 
             if not temp_archive_path or not os.path.exists(temp_archive_path):
@@ -252,7 +252,7 @@ class IngestionPipeline:
             await self.emit_progress(
                 stage="filtering",
                 progress=15,
-                message="Filtering files and applying ignore rules...",
+                message="Skipping images, build output and ignored files…",
             )
 
             extra_ignores = repo_doc.get("settings", {}).get("extra_ignore_patterns", [])
@@ -290,7 +290,7 @@ class IngestionPipeline:
             await self.emit_progress(
                 stage="parsing",
                 progress=20,
-                message=f"Parsing AST and symbols for {len(valid_files)} files...",
+                message=f"Finding functions and classes in {len(valid_files)} files…",
             )
             parser_registry = ParserRegistry()
             parsed_files_map: dict[str, ParsedFile] = {}
@@ -341,7 +341,7 @@ class IngestionPipeline:
             await self.emit_progress(
                 stage="redacting",
                 progress=35,
-                message="Scanning and redacting credentials...",
+                message="Hiding passwords and keys…",
                 counters={
                     "files_parsed": len(valid_files),
                     "symbols_found": len(all_symbols_to_upsert),
@@ -368,7 +368,7 @@ class IngestionPipeline:
             await self.emit_progress(
                 stage="chunking",
                 progress=40,
-                message="Generating code-aware chunks, skeletons, and summaries...",
+                message="Splitting the code into small searchable pieces…",
                 counters={
                     "files_scanned": len(valid_files),
                     "redactions_found": total_redactions,
@@ -439,7 +439,7 @@ class IngestionPipeline:
             await self.emit_progress(
                 stage="embedding",
                 progress=45,
-                message=f"Computing code embeddings for {len(all_chunks_to_upsert)} chunks...",
+                message=f"Learning what {len(all_chunks_to_upsert)} pieces of code mean…",
                 counters={
                     "chunks_total": len(all_chunks_to_upsert),
                     "chunks_embedded": 0,
@@ -512,7 +512,7 @@ class IngestionPipeline:
                 await self.emit_progress(
                     stage="embedding",
                     progress=progress_val,
-                    message=f"Embedded {embedded_so_far}/{total_chunks} chunks...",
+                    message=f"Learned {embedded_so_far} of {total_chunks} pieces…",
                     counters={
                         "chunks_total": total_chunks,
                         "chunks_embedded": embedded_so_far,
@@ -525,7 +525,7 @@ class IngestionPipeline:
             await self.emit_progress(
                 stage="indexing",
                 progress=80,
-                message="Building vector index and code-aware BM25 keyword index...",
+                message="Making the code searchable…",
             )
 
             # 1. Vector Store upsert
@@ -551,14 +551,14 @@ class IngestionPipeline:
             await self.emit_progress(
                 stage="indexing",
                 progress=90,
-                message=f"Indexes built successfully: {len(chunk_vector_ids)} vectors, {len(all_chunks_to_upsert)} BM25 docs.",
+                message="The code is now searchable.",
             )
 
             # ================= STAGE 9: GRAPH (90 -> 95%) =================
             await self.emit_progress(
                 stage="graph",
                 progress=90,
-                message="Constructing dependency graph and computing centrality metrics...",
+                message="Mapping which files use which…",
             )
 
             # Build symbols_by_file map
@@ -603,14 +603,14 @@ class IngestionPipeline:
             await self.emit_progress(
                 stage="graph",
                 progress=95,
-                message=f"Dependency graph constructed ({len(edges)} edges) and centrality metrics calculated.",
+                message=f"File map ready ({len(edges)} imports).",
             )
 
             # ================= STAGE 10: OVERVIEW (95 -> 100%) =================
             await self.emit_progress(
                 stage="overview",
                 progress=95,
-                message="Generating architectural overview and onboarding tour...",
+                message="Writing a summary of the repository…",
             )
 
             files_with_content = []
@@ -659,7 +659,7 @@ class IngestionPipeline:
             await self.emit_progress(
                 stage="overview",
                 progress=100,
-                message="Repository indexing, dependency graph, and architectural overview complete.",
+                message="Done. The repository is ready.",
                 status="succeeded",
             )
 
@@ -668,8 +668,8 @@ class IngestionPipeline:
                 self.repo_id,
                 status="ready",
                 status_message=(
-                    f"Repository ready ({len(valid_files)} files, "
-                    f"{len(all_symbols_to_upsert)} symbols, {len(all_chunks_to_upsert)} chunks indexed)"
+                    f"Ready: {len(valid_files)} files, "
+                    f"{len(all_symbols_to_upsert)} functions and classes"
                 ),
                 commit_sha=commit_sha,
                 indexed_model=provider.model,

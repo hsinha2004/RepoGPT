@@ -58,7 +58,7 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
           : `#L${highlightRange.start}-L${highlightRange.end}`;
     }
     navigator.clipboard.writeText(url);
-    toast.success("Permalink copied to clipboard");
+    toast.success("Link to these lines copied");
   };
 
   const copyCode = () => {
@@ -105,18 +105,18 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
 
           <button
             onClick={copyPermalink}
-            title="Copy deep-link permalink"
-            aria-label="Copy deep-link permalink"
+            title="Copy a link to these lines"
+            aria-label="Copy a link to these lines"
             className="flex items-center gap-1 px-2 py-1 bg-white border border-zinc-200 hover:bg-zinc-100 text-zinc-700 rounded text-xs transition-colors font-sans cursor-pointer shadow-xs"
           >
             <Link2 className="size-3.5" />
-            <span>Permalink</span>
+            <span>Copy link</span>
           </button>
 
           <button
             onClick={copyCode}
-            title="Copy content"
-            aria-label="Copy code content"
+            title="Copy the code"
+            aria-label="Copy the code"
             className="flex items-center gap-1 px-2 py-1 bg-white border border-zinc-200 hover:bg-zinc-100 text-zinc-700 rounded text-xs transition-colors font-sans cursor-pointer shadow-xs"
           >
             {copied ? (

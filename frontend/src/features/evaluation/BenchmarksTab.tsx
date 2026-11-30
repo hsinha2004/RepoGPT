@@ -44,7 +44,7 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
   const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!uploadFile) {
-      setUploadError("Please select a .yaml file to upload.");
+      setUploadError("Choose a .yaml file first.");
       return;
     }
     setIsUploading(true);
@@ -126,9 +126,9 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="relative w-full sm:w-80">
           <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
-          <input aria-label="Search benchmarks"
+          <input aria-label="Search test sets"
             type="text"
-            placeholder="Search benchmarks..."
+            placeholder="Search test sets…"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full bg-white border border-zinc-200 rounded-lg pl-9 pr-4 py-2 text-sm text-zinc-900 placeholder:text-zinc-500 focus:outline-none focus:border-emerald-500 shadow-xs transition-colors"
@@ -143,19 +143,19 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
           className="flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-sm font-medium transition-colors shadow-xs cursor-pointer"
         >
           <Upload className="size-4" />
-          Upload custom benchmark
+          Upload your own questions
         </button>
       </div>
 
       {/* Benchmarks Grid */}
       {isLoading ? (
-        <div className="py-16 text-center text-zinc-500">Loading benchmark suites...</div>
+        <div className="py-16 text-center text-zinc-500">Loading test sets…</div>
       ) : filtered.length === 0 ? (
         <div className="py-16 text-center border border-dashed border-zinc-200 rounded-xl bg-white shadow-xs">
           <FileCode2 className="size-10 text-zinc-500 mx-auto mb-3" />
-          <p className="text-zinc-900 font-medium">No benchmarks found</p>
+          <p className="text-zinc-900 font-medium">No test sets found</p>
           <p className="text-xs text-zinc-500 mt-1 text-pretty">
-            Try adjusting your search query or upload a custom YAML suite.
+            Try another search, or upload your own questions as a YAML file.
           </p>
         </div>
       ) : (
@@ -186,14 +186,14 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
 
                 <div className="space-y-1.5 py-3 border-y border-zinc-200 text-xs text-zinc-500">
                   <div className="flex items-center justify-between">
-                    <span>Target Repository:</span>
+                    <span>For repository</span>
                     <span className="font-mono text-zinc-800">
-                      {b.repo?.path || b.repo?.url || "Sample Repo"}
+                      {b.repo?.path || b.repo?.url || "Sample repository"}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span>Questions:</span>
-                    <span className="font-medium text-zinc-900 tabular-nums">{b.question_count} verified Qs</span>
+                    <span>Questions</span>
+                    <span className="font-medium text-zinc-900 tabular-nums">{b.question_count} with known answers</span>
                   </div>
                 </div>
               </div>
@@ -211,7 +211,7 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
                   {!b.is_builtin && (
                     <button
                       onClick={() => setDeleteConfirmId(b.id)}
-                      aria-label="Delete benchmark suite"
+                      aria-label="Delete this test set"
                       className="p-1.5 text-zinc-500 hover:text-rose-700 hover:bg-rose-50 rounded-md transition-colors cursor-pointer"
                     >
                       <Trash2 className="size-4" />
@@ -222,7 +222,7 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
                     className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-md text-xs font-medium transition-colors cursor-pointer shadow-xs"
                   >
                     <Play className="size-3.5 fill-current" />
-                    Run eval
+                    Start a run
                   </button>
                 </div>
               </div>
@@ -233,7 +233,7 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
 
       {/* Benchmark Question Viewer Drawer/Modal */}
       {viewBenchmark && (
-        <DialogOverlay label="Benchmark questions" onClose={() => setViewBenchmark(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
+        <DialogOverlay label="Test questions" onClose={() => setViewBenchmark(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
           <div className="bg-white border border-zinc-200 rounded-xl max-w-3xl w-full max-h-[85vh] flex flex-col shadow-overlay">
             <div className="px-6 py-4 border-b border-zinc-200 flex items-center justify-between">
               <div>
@@ -306,7 +306,7 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
                 }}
                 className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-sm font-medium transition-colors cursor-pointer shadow-xs"
               >
-                Run evaluation with this benchmark
+                Start a run with these questions
               </button>
             </div>
           </div>
@@ -315,10 +315,10 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
 
       {/* Upload Benchmark Modal */}
       {isUploadOpen && (
-        <DialogOverlay label="Upload benchmark" onClose={() => setIsUploadOpen(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
+        <DialogOverlay label="Upload test questions" onClose={() => setIsUploadOpen(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
           <div className="bg-white border border-zinc-200 rounded-xl max-w-lg w-full p-6 shadow-overlay">
             <div className="flex items-center justify-between pb-3 border-b border-zinc-200 mb-4">
-              <h3 className="text-base font-semibold text-zinc-900">Upload benchmark YAML</h3>
+              <h3 className="text-base font-semibold text-zinc-900">Upload test questions</h3>
               <button
                 type="button"
                 onClick={() => setIsUploadOpen(false)}
@@ -355,9 +355,9 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
                   ) : (
                     <div className="flex flex-col items-center">
                       <Upload className="size-8 text-zinc-500 mb-2" />
-                      <p className="text-sm font-medium text-zinc-800">Click to choose benchmark YAML</p>
+                      <p className="text-sm font-medium text-zinc-800">Choose a YAML file</p>
                       <p className="text-xs text-zinc-500 mt-1">
-                        Must contain name, repo, and questions array.
+                        It needs a name, a repository and a list of questions with their expected files.
                       </p>
                     </div>
                   )}
@@ -394,11 +394,11 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
 
       {/* Delete Confirmation Modal */}
       {deleteConfirmId && (
-        <DialogOverlay label="Delete benchmark" onClose={() => setDeleteConfirmId(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
+        <DialogOverlay label="Delete test set" onClose={() => setDeleteConfirmId(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
           <div className="bg-white border border-zinc-200 rounded-xl max-w-sm w-full p-6 shadow-overlay">
-            <h3 className="text-base font-semibold text-zinc-900 text-balance">Delete benchmark</h3>
+            <h3 className="text-base font-semibold text-zinc-900 text-balance">Delete this test set?</h3>
             <p className="text-xs text-zinc-500 mt-2 text-pretty">
-              Are you sure you want to delete this custom benchmark suite? This action cannot be undone.
+              Its questions are removed for good. Past runs that used it stay.
             </p>
             <div className="flex justify-end gap-3 mt-6">
               <button

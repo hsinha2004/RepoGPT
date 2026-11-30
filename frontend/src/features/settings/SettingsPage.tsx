@@ -150,13 +150,13 @@ export const SettingsPage: React.FC = () => {
       if (res.ok) {
         const updated = await res.json();
         setProfile(updated);
-        setProfileMessage({ type: "success", text: "Profile updated successfully!" });
+        setProfileMessage({ type: "success", text: "Profile saved." });
       } else {
         const err = await res.json();
         setProfileMessage({ type: "error", text: err.error?.message || "Failed to update profile." });
       }
     } catch {
-      setProfileMessage({ type: "error", text: "Network error while saving profile." });
+      setProfileMessage({ type: "error", text: "Could not save. Check your connection and try again." });
     } finally {
       setIsSavingProfile(false);
     }
@@ -189,7 +189,7 @@ export const SettingsPage: React.FC = () => {
         });
       }
     } catch {
-      setGithubMessage({ type: "error", text: "Failed to connect to GitHub validation endpoint." });
+      setGithubMessage({ type: "error", text: "Could not reach GitHub to check the token. Try again." });
     } finally {
       setIsTestingPat(false);
     }
@@ -198,7 +198,7 @@ export const SettingsPage: React.FC = () => {
   // Handle GitHub PAT Save
   const handleSavePat = async () => {
     if (!githubPat.trim()) {
-      setGithubMessage({ type: "error", text: "Please enter a personal access token." });
+      setGithubMessage({ type: "error", text: "Paste a GitHub token first." });
       return;
     }
     setIsSavingPat(true);
@@ -214,7 +214,7 @@ export const SettingsPage: React.FC = () => {
         body: JSON.stringify({ token: githubPat }),
       });
       if (res.ok) {
-        setGithubMessage({ type: "success", text: "GitHub PAT encrypted and saved successfully!" });
+        setGithubMessage({ type: "success", text: "Token saved. It is stored encrypted." });
         setGithubPat("");
         await fetchProfile();
       } else {
@@ -222,7 +222,7 @@ export const SettingsPage: React.FC = () => {
         setGithubMessage({ type: "error", text: err.error?.message || "Failed to save token." });
       }
     } catch {
-      setGithubMessage({ type: "error", text: "Network error saving GitHub token." });
+      setGithubMessage({ type: "error", text: "Could not save the token. Check your connection and try again." });
     } finally {
       setIsSavingPat(false);
     }
@@ -243,10 +243,10 @@ export const SettingsPage: React.FC = () => {
         setGithubMessage({ type: "success", text: "GitHub access token revoked." });
         await fetchProfile();
       } else {
-        setGithubMessage({ type: "error", text: "Failed to revoke token." });
+        setGithubMessage({ type: "error", text: "Could not remove the token. Try again." });
       }
     } catch {
-      setGithubMessage({ type: "error", text: "Network error revoking token." });
+      setGithubMessage({ type: "error", text: "Could not remove the token. Check your connection and try again." });
     } finally {
       setIsRevokingPat(false);
     }
@@ -293,7 +293,7 @@ export const SettingsPage: React.FC = () => {
         setSecurityMessage({ type: "error", text: err.error?.message || "Failed to update password." });
       }
     } catch {
-      setSecurityMessage({ type: "error", text: "Network error changing password." });
+      setSecurityMessage({ type: "error", text: "Could not change the password. Check your connection and try again." });
     } finally {
       setIsChangingPassword(false);
     }
@@ -329,7 +329,7 @@ export const SettingsPage: React.FC = () => {
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-zinc-950 text-balance">Settings</h1>
         <p className="text-sm text-zinc-500 mt-1 text-pretty">
-          Manage your personal details, GitHub PAT integration, security credentials, and view daily usage quotas.
+          Your profile, GitHub access, password and daily limits.
         </p>
       </div>
 
@@ -452,10 +452,10 @@ export const SettingsPage: React.FC = () => {
       {activeTab === "github" && (
         <div className="bg-white border border-zinc-200 rounded-xl p-6 shadow-xs space-y-6">
           <div>
-            <h2 className="text-lg font-semibold text-zinc-900 text-balance">GitHub integration & personal access token</h2>
+            <h2 className="text-lg font-semibold text-zinc-900 text-balance">GitHub access token</h2>
             <p className="text-sm text-zinc-500 text-pretty">
-              RepoGPT connects to GitHub using a Personal Access Token (classic or fine-grained) to clone private
-              repositories and publish intelligent pull request reviews.
+              A GitHub access token lets RepoGPT read your private repositories and post review comments.
+              Create one on GitHub under Settings → Developer settings → Personal access tokens.
             </p>
           </div>
 
@@ -463,9 +463,9 @@ export const SettingsPage: React.FC = () => {
           <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4 flex items-start gap-3 text-sm text-emerald-800">
             <Github className="size-5 text-emerald-700 shrink-0 mt-0.5" />
             <div>
-              <p className="font-semibold text-zinc-900">Required permissions</p>
+              <p className="font-semibold text-zinc-900">Permissions to give the token</p>
               <p className="text-xs text-emerald-700 mt-0.5 text-pretty">
-                Ensure your Personal Access Token includes <code className="bg-emerald-100 px-1.5 py-0.5 rounded text-emerald-900 font-mono text-[11px] border border-emerald-200">repo</code> (Full repository read/write access) and <code className="bg-emerald-100 px-1.5 py-0.5 rounded text-emerald-900 font-mono text-[11px] border border-emerald-200">read:user</code> (Account profile identity) scopes.
+                Tick <code className="bg-emerald-100 px-1.5 py-0.5 rounded text-emerald-900 font-mono text-[11px] border border-emerald-200">repo</code> (read your repositories and comment on pull requests) and <code className="bg-emerald-100 px-1.5 py-0.5 rounded text-emerald-900 font-mono text-[11px] border border-emerald-200">read:user</code> (see your GitHub username).
               </p>
             </div>
           </div>
@@ -522,7 +522,7 @@ export const SettingsPage: React.FC = () => {
           <div className="space-y-4 max-w-xl">
             <div>
               <label htmlFor="settings-personal-access-token-pat" className="block text-xs font-semibold text-zinc-700 mb-1">
-                Personal Access Token (PAT)
+                GitHub access token
               </label>
               <div className="relative">
                 <input id="settings-personal-access-token-pat"
@@ -551,7 +551,7 @@ export const SettingsPage: React.FC = () => {
                 className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50 cursor-pointer shadow-xs"
               >
                 {isSavingPat ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-                Save & encrypt
+                Save token
               </button>
               <button
                 type="button"
@@ -573,9 +573,9 @@ export const SettingsPage: React.FC = () => {
           {/* Change Password Form */}
           <div className="space-y-6">
             <div>
-              <h2 className="text-lg font-semibold text-zinc-900 text-balance">Password & authentication</h2>
+              <h2 className="text-lg font-semibold text-zinc-900 text-balance">Password</h2>
               <p className="text-sm text-zinc-500 text-pretty">
-                Update your password. Changing your password will automatically invalidate all other active sessions.
+                Changing your password signs you out on every other device.
               </p>
             </div>
 
@@ -608,7 +608,7 @@ export const SettingsPage: React.FC = () => {
 
               <div>
                 <label htmlFor="settings-new-password" className="block text-xs font-semibold text-zinc-700 mb-1">
-                  New Password (min 10 chars)
+                  New password (at least 10 characters)
                 </label>
                 <input id="settings-new-password"
                   type="password"
@@ -648,17 +648,16 @@ export const SettingsPage: React.FC = () => {
           {/* Active Sessions */}
           <div className="space-y-4">
             <div>
-              <h2 className="text-lg font-semibold text-zinc-900 text-balance">Active sessions</h2>
+              <h2 className="text-lg font-semibold text-zinc-900 text-balance">Signed-in devices</h2>
               <p className="text-sm text-zinc-500 text-pretty">
-                You are currently signed in from this browser. If you notice any suspicious activity, immediately revoke
-                all device sessions.
+                If you think someone else is using your account, sign out everywhere and change your password.
               </p>
             </div>
 
             <div className="flex items-center justify-between p-4 bg-zinc-50 rounded-lg border border-zinc-200">
               <div>
-                <p className="text-sm font-medium text-zinc-900">Current browser session</p>
-                <p className="text-xs text-emerald-700 font-medium">Active now • Automatic rotating refresh family</p>
+                <p className="text-sm font-medium text-zinc-900">This browser</p>
+                <p className="text-xs text-emerald-700 font-medium">Signed in now</p>
               </div>
               <button
                 onClick={handleLogoutAll}
@@ -724,15 +723,15 @@ export const SettingsPage: React.FC = () => {
         <div className="bg-white border border-zinc-200 rounded-xl p-6 shadow-xs space-y-6">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-lg font-semibold text-zinc-900 text-balance">Daily quotas & usage</h2>
+              <h2 className="text-lg font-semibold text-zinc-900 text-balance">Daily limits</h2>
               <p className="text-sm text-zinc-500 text-pretty">
-                All quotas reset daily at midnight UTC (00:00 UTC).
+                Limits reset every day at midnight UTC.
               </p>
             </div>
             <button
               onClick={fetchUsage}
               disabled={isLoadingUsage}
-              aria-label="Refresh daily usage"
+              aria-label="Refresh"
               className="p-2 text-zinc-500 hover:text-zinc-900 rounded-lg hover:bg-zinc-100 transition-colors cursor-pointer"
             >
               <RefreshCw className={`size-4 ${isLoadingUsage ? "animate-spin" : ""}`} />
@@ -742,7 +741,7 @@ export const SettingsPage: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Questions Quota */}
             <QuotaCard
-              title="Questions Asked"
+              title="Questions asked"
               current={usage?.quotas?.questions?.current ?? 0}
               limit={usage?.quotas?.questions?.limit ?? 100}
               unit="queries"
@@ -750,7 +749,7 @@ export const SettingsPage: React.FC = () => {
 
             {/* Ingestions Quota */}
             <QuotaCard
-              title="Repository Ingestions"
+              title="Repositories added"
               current={usage?.quotas?.ingestions?.current ?? 0}
               limit={usage?.quotas?.ingestions?.limit ?? 10}
               unit="repos"
@@ -758,7 +757,7 @@ export const SettingsPage: React.FC = () => {
 
             {/* PR Reviews Quota */}
             <QuotaCard
-              title="Pull Request Reviews"
+              title="Reviews started"
               current={usage?.quotas?.reviews?.current ?? 0}
               limit={usage?.quotas?.reviews?.limit ?? 20}
               unit="reviews"
@@ -766,7 +765,7 @@ export const SettingsPage: React.FC = () => {
 
             {/* Token Quota */}
             <QuotaCard
-              title="Daily LLM Token Usage"
+              title="AI tokens used"
               current={usage?.quotas?.tokens?.current ?? 0}
               limit={usage?.quotas?.tokens?.limit ?? 2000000}
               unit="tokens"

@@ -109,8 +109,8 @@ export const AppLayout: React.FC = () => {
     ? [
         { label: "Overview", path: `/app/repos/${currentRepoId}/overview`, icon: Layers },
         { label: "Chat", path: `/app/repos/${currentRepoId}/chat`, icon: MessageSquare },
-        { label: "Explorer", path: `/app/repos/${currentRepoId}/explorer`, icon: FileCode },
-        { label: "Graph", path: `/app/repos/${currentRepoId}/graph`, icon: Network },
+        { label: "Files", path: `/app/repos/${currentRepoId}/explorer`, icon: FileCode },
+        { label: "File map", path: `/app/repos/${currentRepoId}/graph`, icon: Network },
         { label: "Search", path: `/app/repos/${currentRepoId}/search`, icon: Search },
         { label: "Reviews", path: `/app/repos/${currentRepoId}/reviews`, icon: GitPullRequest },
         { label: "Repository settings", path: `/app/repos/${currentRepoId}/settings`, icon: SlidersHorizontal },
@@ -183,7 +183,7 @@ export const AppLayout: React.FC = () => {
             </div>
             <button
               onClick={() => void handleLogout()}
-              title="Sign Out"
+              title="Sign out"
               aria-label="Sign out"
               className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 transition-colors cursor-pointer"
             >
@@ -229,11 +229,11 @@ export const AppLayout: React.FC = () => {
             <button
               type="button"
               onClick={() => setCommandPaletteOpen(true)}
-              aria-label="Search repository, symbol, file (Ctrl K)"
+              aria-label="Search files, functions and pages (Ctrl K)"
               className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 hover:border-zinc-300 text-xs text-zinc-500 hover:text-zinc-900 transition-all cursor-pointer shadow-xs group"
             >
               <Search className="size-3.5 text-zinc-500 group-hover:text-emerald-700 transition-colors" />
-              <span>Search repository, symbol, file...</span>
+              <span>Search files, functions, pages…</span>
               <kbd className="ml-2 font-mono bg-white group-hover:bg-zinc-50 border border-zinc-200 px-1.5 py-0.5 rounded text-[11px] text-zinc-600 shadow-xs transition-colors">
                 Ctrl K
               </kbd>
@@ -245,7 +245,7 @@ export const AppLayout: React.FC = () => {
             <button
               type="button"
               onClick={() => setCommandPaletteOpen(true)}
-              aria-label="Search repository, symbol, file"
+              aria-label="Search files, functions and pages"
               className="sm:hidden p-2 rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-600 hover:text-zinc-950 hover:border-zinc-300 transition-colors cursor-pointer"
             >
               <Search className="size-4" />

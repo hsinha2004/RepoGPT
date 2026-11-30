@@ -238,7 +238,7 @@ export const RepoSettingsPage: React.FC = () => {
               <dd className="font-mono text-xs text-zinc-900">{repo.source.ref || "default branch"}</dd>
             </>
           )}
-          <dt className="text-zinc-500">Indexed commit</dt>
+          <dt className="text-zinc-500">Version read</dt>
           <dd className="font-mono text-xs text-zinc-900">
             {repo.commit_sha && !repo.commit_sha.startsWith("upload_") ? repo.commit_sha.slice(0, 12) : "—"}
           </dd>
@@ -294,7 +294,7 @@ export const RepoSettingsPage: React.FC = () => {
 
       <Section
         title="Ignored files"
-        description="Glob patterns to skip in addition to .gitignore, one per line. They apply on the next sync or re-index."
+        description="Files or folders RepoGPT should skip, one per line (for example docs/old/** skips that folder). Applies the next time the code is read."
       >
         <form
           className="space-y-3"
@@ -445,7 +445,7 @@ export const RepoSettingsPage: React.FC = () => {
         <Section
           tone="danger"
           title="Delete repository"
-          description="Removes the index, embeddings, graph, conversations and reviews for this repository. This cannot be undone."
+          description="Deletes everything RepoGPT stored for this repository: its code copy, search data, file map, chats and reviews. This cannot be undone."
         >
           <form
             className="space-y-3"

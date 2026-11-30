@@ -155,7 +155,7 @@ export const ExplorerPage: React.FC = () => {
       <div className="flex flex-1 min-h-0 items-center justify-center">
         <div className="flex flex-col items-center gap-3 text-zinc-500">
           <Loader2 className="size-6 animate-spin text-emerald-700" />
-          <span className="text-sm">Loading repository tree...</span>
+          <span className="text-sm">Loading files…</span>
         </div>
       </div>
     );
@@ -166,7 +166,7 @@ export const ExplorerPage: React.FC = () => {
       <div className="flex flex-1 min-h-0 items-center justify-center p-6">
         <div role="alert" className="flex items-center gap-2 p-4 bg-rose-50 border border-rose-200 text-rose-700 rounded text-sm text-pretty shadow-xs">
           <AlertCircle className="size-5 text-rose-700 shrink-0" />
-          <span>Failed to load repository files. Please try again or check ingestion status.</span>
+          <span>Could not load the files. If the repository is still importing, wait for it to finish and reload.</span>
         </div>
       </div>
     );
@@ -214,7 +214,7 @@ export const ExplorerPage: React.FC = () => {
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center text-zinc-500 gap-2">
             <FileCode className="size-8 text-zinc-500" />
-            <p className="text-xs text-pretty">Select a file from the explorer tree to view its content</p>
+            <p className="text-xs text-pretty">Pick a file on the left to read it.</p>
           </div>
         )}
       </div>

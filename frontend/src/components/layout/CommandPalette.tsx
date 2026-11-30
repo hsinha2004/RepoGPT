@@ -96,8 +96,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       if (currentRepoId) {
         list.push({
           id: `search-curr-${currentRepoId}`,
-          title: `Search codebase for "${query.trim()}"`,
-          subtitle: `Query current repository symbols, files, and semantics`,
+          title: `Search the code for "${query.trim()}"`,
+          subtitle: `Find matching files, functions and code`,
           category: "search",
           icon: Code2,
           badge: "Current Repo",
@@ -111,7 +111,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         list.push({
           id: `search-first-${targetRepo.id}`,
           title: `Search code in ${targetRepo.display_name} for "${query.trim()}"`,
-          subtitle: `Query symbols, files, and semantics`,
+          subtitle: `Find matching files, functions and code`,
           category: "search",
           icon: Code2,
           badge: targetRepo.display_name,
@@ -135,40 +135,40 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         sub: string;
       }> = [
         {
-          title: `Chat & Ask AI`,
+          title: `Chat`,
           path: `/app/repos/${currentRepoId}/chat`,
           icon: MessageSquare,
           sub: `Ask questions about ${repoLabel}`,
         },
         {
-          title: `Overview & Architecture`,
+          title: `Overview`,
           path: `/app/repos/${currentRepoId}/overview`,
           icon: Layers,
-          sub: `High-level architecture and ingestion status`,
+          sub: `What the code does and where to start`,
         },
         {
-          title: `Codebase Explorer`,
+          title: `Files`,
           path: `/app/repos/${currentRepoId}/explorer`,
           icon: FileCode,
-          sub: `Browse files, symbols, and syntax trees`,
+          sub: `Browse and read every file`,
         },
         {
-          title: `Dependency Graph`,
+          title: `File map`,
           path: `/app/repos/${currentRepoId}/graph`,
           icon: Network,
-          sub: `Explore module and package dependencies`,
+          sub: `See which files use which`,
         },
         {
-          title: `Search Code & Symbols`,
+          title: `Search`,
           path: `/app/repos/${currentRepoId}/search`,
           icon: Search,
-          sub: `Hybrid BM25 and vector retrieval`,
+          sub: `Find code by words or meaning`,
         },
         {
-          title: `Code Reviews`,
+          title: `Reviews`,
           path: `/app/repos/${currentRepoId}/reviews`,
           icon: GitPullRequest,
-          sub: `Automated PR and diff code reviews`,
+          sub: `Let AI review a pull request or patch`,
         },
       ];
 
@@ -217,22 +217,22 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     // 4. Global App Navigation
     const navItems = [
       {
-        title: "All Repositories",
+        title: "Repositories",
         path: "/app",
         icon: FolderGit2,
-        sub: "Dashboard and repository management",
+        sub: "All your projects",
       },
       {
-        title: "Evaluation Benchmark",
+        title: "Evaluation",
         path: "/app/evaluation",
         icon: BarChart3,
-        sub: "Recall, precision, and latency evaluation",
+        sub: "Test how accurate RepoGPT is",
       },
       {
-        title: "Settings & LLM Config",
+        title: "Settings",
         path: "/app/settings",
         icon: Settings,
-        sub: "API keys, models, and provider preferences",
+        sub: "Profile, GitHub token, password and usage",
       },
     ];
 
@@ -241,7 +241,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         title: "Administration",
         path: "/app/admin",
         icon: ShieldAlert,
-        sub: "System telemetry and administrative control",
+        sub: "Users, background jobs and system health",
       });
     }
 
@@ -331,9 +331,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               setQuery(e.target.value);
               setSelectedIndex(0);
             }}
-            placeholder="Type a command, search repository, symbol, file..."
+            placeholder="Go to a page, or search files and functions…"
             className="flex-1 bg-transparent text-sm text-zinc-950 placeholder-zinc-500 outline-none"
-            aria-label="Search repository, symbol, file or command"
+            aria-label="Go to a page, or search files and functions"
           />
           <kbd className="font-mono text-[11px] bg-white text-zinc-600 border border-zinc-200 px-1.5 py-0.5 rounded shadow-xs shrink-0">
             ESC
