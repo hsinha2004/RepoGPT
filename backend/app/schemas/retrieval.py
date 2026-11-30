@@ -70,6 +70,7 @@ class RetrievedChunk(BaseModel):
     embed_text: str
     token_count: int
     score: float = 0.0
+    norm_score: float = 0.0  # fused score / best achievable; 1.0 = ranked first everywhere
     ranks: RankScores = Field(default_factory=RankScores)
     rerank_score: float | None = None
 

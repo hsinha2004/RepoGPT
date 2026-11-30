@@ -1,3 +1,5 @@
+import pytest
+
 from app.core.config import Settings
 
 
@@ -35,3 +37,28 @@ def test_settings_redis_url_generation():
     url1 = settings.get_redis_url(db=1)
     assert url0 == "redis://:secretredis@127.0.0.1:6379/0"
     assert url1 == "redis://:secretredis@127.0.0.1:6379/1"
+
+
+def test_redis_url_keeps_custom_port_and_password():
+    settings = Settings(REDIS_URL="redis://:p4ss@cache.internal:6380/0")
+    assert settings.get_redis_url(db=1) == "redis://:p4ss@cache.internal:6380/1"
+    assert Settings(REDIS_URL="redis://redis:6379").get_redis_url(db=0) == "redis://redis:6379/0"
+
+
+def test_production_rejects_placeholder_secrets():
+    placeholder_jwt = (
+        "default-dev-secret-key-must-be-replaced-with-64-random-bytes-in-prod-environment"
+    )
+    with pytest.raises(ValueError, match="Insecure default values in production for: JWT_SECRET"):
+        Settings(ENVIRONMENT="production", JWT_SECRET=placeholder_jwt)
+
+
+def test_production_accepts_real_secrets():
+    settings = Settings(
+        ENVIRONMENT="production",
+        JWT_SECRET="x" * 64,
+        ENCRYPTION_KEY="Vb3H2jUiqz0Ar1n7JTwJ0yE3c7q9Lb2cQ2QK1y0Y8hE=",
+        ADMIN_PASSWORD="a-long-random-admin-password",
+        GITHUB_WEBHOOK_SECRET="0123456789abcdef0123456789abcdef01234567",
+    )
+    assert settings.ENVIRONMENT == "production"

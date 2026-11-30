@@ -74,16 +74,37 @@ CONN_STRING_RE = re.compile(
     """
 )
 
-# 13. Generic high-entropy secret assignment
+# 13. Generic secret assignments.
+# A key is sensitive when it contains one of these words not glued to other letters, so
+# SECRET_KEY, DB_PASSWORD, aws_secret_access_key and csrf_token match, while max_tokens,
+# tokenizer and passwordless do not.
+_SENSITIVE_WORD = (
+    r"(?<![A-Za-z])"
+    r"(?:password|passwd|passphrase|pwd|secret|token|api[_-]?key|access[_-]?key"
+    r"|private[_-]?key|client[_-]?secret|credentials?|auth)"
+    r"(?![A-Za-z])"
+)
+_KEY = rf"[A-Za-z0-9_.\-]*{_SENSITIVE_WORD}[A-Za-z0-9_.\-]*"
+
+# key = "value" / key: 'value' / "key": "value" (JSON)
 GENERIC_ASSIGNMENT_RE = re.compile(
-    r"""(?xi)
-    (?P<prefix>
-        (?P<key>\b(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret|auth)\b)
-        \s*[:=]\s*
-        (?P<quote>['"])
-    )
-    (?P<val>[^'"\r\n]{8,})
-    (?P<suffix>(?P=quote))
+    rf"""(?xi)
+    (?P<kq>["']?)(?P<key>{_KEY})(?P=kq)
+    \s*[:=]\s*
+    (?P<quote>["'])
+    (?P<val>[^"'\r\n]{{6,}})
+    (?P=quote)
+    """
+)
+
+# Unquoted values on config-style lines (.env, YAML, properties):  KEY=value  /  key: value
+UNQUOTED_ASSIGNMENT_RE = re.compile(
+    rf"""(?xim)
+    ^[ \t]*(?:export[ \t]+)?
+    (?P<key>{_KEY})
+    [ \t]*[:=][ \t]*
+    (?P<val>[^\s"'#;,(){{}}\[\]<>]{{6,}})
+    [ \t]*(?:\#.*)?$
     """
 )
 
@@ -168,41 +189,58 @@ def find_known_secrets(text: str) -> list[MatchSpan]:
     return spans
 
 
+def _is_placeholder(val: str) -> bool:
+    val_lower = val.lower()
+    return (
+        val_lower in KNOWN_PLACEHOLDERS
+        or val_lower.startswith(("your-", "your_", "xxx", "<", "${", "$", "{{", "%("))
+        or val_lower.startswith(("os.environ", "process.env", "env.", "settings.", "config."))
+        or "changeme" in val_lower
+        or "example" in val_lower
+        or val_lower.strip("*x.") == ""
+    )
+
+
+def looks_like_secret(val: str, min_len: int = 8) -> bool:
+    """
+    True for values shaped like credentials rather than ordinary words or identifiers.
+
+    High-entropy strings always qualify. Shorter human passwords qualify when they mix
+    letters with digits or with punctuation (identifier characters _ - . / don't count).
+    """
+    if len(val) < min_len or " " in val or _is_placeholder(val):
+        return False
+    if shannon_entropy(val) >= 3.5:
+        return True
+    has_letter = any(c.isalpha() for c in val)
+    has_digit = any(c.isdigit() for c in val)
+    has_symbol = any(not c.isalnum() and c not in "_-./" for c in val)
+    return has_letter and (has_digit or has_symbol)
+
+
+def _min_len_for_key(key: str) -> int:
+    k = key.lower()
+    return 6 if ("pass" in k or "pwd" in k) else 8
+
+
 def find_generic_secrets(text: str) -> list[MatchSpan]:
     """
-    Finds generic high-entropy secret assignments.
-    Condition: key matches sensitive words, quoted value >= 8 chars, entropy >= 3.5,
-    excluding common placeholders.
+    Finds secret values assigned to sensitive keys, quoted or (on config-style lines) unquoted.
+    Placeholders, template variables and identifier-like values are left alone.
     """
     spans: list[MatchSpan] = []
-    for m in GENERIC_ASSIGNMENT_RE.finditer(text):
-        val = m.group("val")
-        val_lower = val.lower()
-
-        # Filter out common placeholders and template variables
-        if (
-            val_lower in KNOWN_PLACEHOLDERS
-            or val_lower.startswith("your-")
-            or val_lower.startswith("xxx")
-            or val_lower.startswith("<")
-            or val_lower.startswith("${")
-            or val_lower.startswith("os.environ")
-            or val_lower.startswith("process.env")
-            or "changeme" in val_lower
-        ):
-            continue
-
-        entropy = shannon_entropy(val)
-        if entropy >= 3.5:
+    for regex in (GENERIC_ASSIGNMENT_RE, UNQUOTED_ASSIGNMENT_RE):
+        for m in regex.finditer(text):
+            val = m.group("val").strip()
+            if not looks_like_secret(val, _min_len_for_key(m.group("key"))):
+                continue
             val_start = m.start("val")
-            val_end = m.end("val")
             spans.append(
                 MatchSpan(
                     start=val_start,
-                    end=val_end,
+                    end=val_start + len(val),
                     detector="generic_secret",
                     replacement="<REDACTED_SECRET:generic_secret>",
                 )
             )
-
     return spans

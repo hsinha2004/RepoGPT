@@ -49,6 +49,90 @@
         }
       }
     },
+    "/api/v1/webhooks/github": {
+      "post": {
+        "tags": [
+          "webhooks"
+        ],
+        "summary": "GitHub Pull Request Webhook",
+        "description": "Receives, verifies, and dispatches GitHub pull request webhook events.",
+        "operationId": "github_webhook_api_v1_webhooks_github_post",
+        "parameters": [
+          {
+            "name": "X-Hub-Signature-256",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Hub-Signature-256"
+            }
+          },
+          {
+            "name": "X-GitHub-Event",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Github-Event"
+            }
+          },
+          {
+            "name": "X-GitHub-Delivery",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Github-Delivery"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Github Webhook Api V1 Webhooks Github Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/register": {
       "post": {
         "tags": [
@@ -3026,7 +3110,7 @@
           "admin"
         ],
         "summary": "Reset User Password",
-        "description": "Administrator resets a user's password (\u00a712).",
+        "description": "Administrator resets a user's password (\u00a712) and signs the user out everywhere.",
         "operationId": "reset_user_password_api_v1_admin_users__user_id__reset_password_post",
         "security": [
           {
@@ -3623,7 +3707,7 @@
         "tags": [
           "reviews"
         ],
-        "summary": "Export review report as Markdown",
+        "summary": "Export review report as Markdown or JSON",
         "description": "Exports review report as downloadable Markdown or JSON.",
         "operationId": "export_review_api_v1_reviews__review_id__export_get",
         "security": [
@@ -3674,92 +3758,6 @@
           }
         }
       }
-    },
-    "/api/v1/webhooks/github": {
-      "post": {
-        "tags": [
-          "webhooks"
-        ],
-        "summary": "GitHub Pull Request Webhook",
-        "description": "Receives, verifies, and dispatches GitHub pull request webhook events.",
-        "operationId": "github_webhook_api_v1_webhooks_github_post",
-        "parameters": [
-          {
-            "name": "X-Hub-Signature-256",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Hub-Signature-256"
-            }
-          },
-          {
-            "name": "X-GitHub-Event",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Github-Event"
-            }
-          },
-          {
-            "name": "X-GitHub-Delivery",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Github-Delivery"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Github Webhook Api V1 Webhooks Github Post"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
     }
   },
   "components": {
@@ -3769,7 +3767,7 @@
           "new_password": {
             "type": "string",
             "maxLength": 128,
-            "minLength": 8,
+            "minLength": 10,
             "title": "New Password"
           }
         },
@@ -6426,6 +6424,11 @@
           "score": {
             "type": "number",
             "title": "Score",
+            "default": 0.0
+          },
+          "norm_score": {
+            "type": "number",
+            "title": "Norm Score",
             "default": 0.0
           },
           "ranks": {

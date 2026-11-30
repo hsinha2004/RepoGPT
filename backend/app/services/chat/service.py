@@ -12,6 +12,7 @@ from app.agents.qa_graph import QAGraphRunner
 from app.agents.state import QAState
 from app.core.config import Settings
 from app.core.errors import NotFoundError
+from app.db.redis import get_redis
 from app.db.repositories.conversations import ConversationRepository
 from app.db.repositories.messages import MessageRepository
 from app.db.repositories.repos import RepositoryRepository
@@ -19,9 +20,19 @@ from app.services.chat.cache import AnswerCache, build_answer_cache_key
 from app.services.llm.base import LLMProvider
 from app.services.llm.factory import get_llm_provider
 from app.services.llm.prompts.templates import PROMPT_VERSION
+from app.services.llm.retry import describe_llm_error
+from app.services.retrieval.embedding_model import repo_embedding_model
 from app.services.retrieval.service import RetrievalService
 
 logger = structlog.get_logger(__name__)
+
+
+def _redis_or_none() -> Any:
+    """Shared Redis client when initialised (API process); None disables answer caching."""
+    try:
+        return get_redis()
+    except Exception:
+        return None
 
 
 class ChatService:
@@ -46,7 +57,7 @@ class ChatService:
         )
         self.llm = llm_provider or get_llm_provider(settings)
         self.cache = answer_cache or AnswerCache(
-            None, ttl_seconds=settings.ANSWER_CACHE_TTL_SECONDS
+            _redis_or_none(), ttl_seconds=settings.ANSWER_CACHE_TTL_SECONDS
         )
         self.qa_runner = QAGraphRunner(settings, self.retrieval, self.llm)
 
@@ -77,6 +88,7 @@ class ChatService:
             return
 
         commit_sha = repo.get("commit_sha", "main")
+        embedding_model = repo_embedding_model(repo, self.settings)
         repo_full_name = (
             repo.get("display_name") or repo.get("source", {}).get("name") or "repository"
         )
@@ -106,7 +118,7 @@ class ChatService:
             user_id=user_id,
             role="assistant",
             content="",
-            status="complete",
+            status="streaming",
         )
         asst_msg_id = str(asst_msg["_id"])
 
@@ -126,7 +138,7 @@ class ChatService:
         cache_key = build_answer_cache_key(
             repo_id=repo_id,
             commit_sha=commit_sha,
-            embedding_model=self.settings.EMBEDDING_MODEL,
+            embedding_model=embedding_model,
             strategy=strategy,
             prompt_version=PROMPT_VERSION,
             question=content,
@@ -164,7 +176,18 @@ class ChatService:
                 }
 
                 # Update assistant message
-                await self.msg_repo.update_status(asst_msg_id, "complete", cached_text)
+                await self.msg_repo.save_assistant_result(
+                    asst_msg_id,
+                    cached_text,
+                    route=cached_data.get("route"),
+                    sources=cached_data.get("sources", []),
+                    citations=(cached_data.get("citations") or {}).get("valid", []),
+                    confidence=cached_data.get("confidence"),
+                    usage=cached_data.get("usage"),
+                    latency_ms=cached_data.get("latency_ms", {}),
+                    trace=None,
+                    cached=True,
+                )
                 await self.conv_repo.increment_message_count(conversation_id, 1)
                 return
 
@@ -175,16 +198,13 @@ class ChatService:
             if str(pm["_id"]) not in (str(user_msg["_id"]), asst_msg_id) and pm.get("content"):
                 history.append({"role": pm["role"], "content": pm["content"]})
 
-        # 5. Execute QA Graph
+        # 5. Run the QA graph, forwarding live events (status, route, sources, token) as they
+        # happen; citations, confidence and done follow from the final state (§9.8).
         t_start = time.perf_counter()
-        yield {
-            "event": "status",
-            "data": json.dumps({"stage": "routing", "detail": "Classifying query intent"}),
-        }
-
         initial_state: QAState = {
             "repo_id": repo_id,
             "commit_sha": commit_sha,
+            "embedding_model": embedding_model,
             "user_id": user_id,
             "repo_full_name": repo_full_name,
             "languages": languages_str,
@@ -195,75 +215,63 @@ class ChatService:
             "timings": {},
         }
 
+        partial: list[str] = []
+        first_token_ms: float | None = None
         try:
-            # We run the nodes through the runner
-            final_state = await self.qa_runner.execute(initial_state)
-
-            # Route event
-            route_dict = final_state.get("route", {})
-            yield {"event": "route", "data": json.dumps(route_dict)}
-
-            # Sources event
+            final_state: QAState = initial_state
+            route_dict: dict[str, Any] = {}
             sources_list: list[dict[str, Any]] = []
-            for s_id, s_data in final_state.get("sources_map", {}).items():
-                sources_list.append(
-                    {
-                        "id": s_id,
-                        "path": s_data.get("path", ""),
-                        "start_line": s_data.get("start_line", 1),
-                        "end_line": s_data.get("end_line", 1),
-                        "symbol": s_data.get("symbol_name"),
-                        "language": s_data.get("language", ""),
-                        "chunk_type": s_data.get("chunk_type", "code"),
-                        "snippet": s_data.get("text", "")[:200],
-                        "scores": {
-                            "rrf": s_data.get("score", 0.0),
-                            "rerank": s_data.get("rerank_score"),
-                        },
-                    }
-                )
-            yield {"event": "sources", "data": json.dumps(sources_list)}
+            async for event, data in self.qa_runner.stream(initial_state):
+                if event == "final":
+                    final_state = data
+                    continue
+                if event == "token":
+                    if first_token_ms is None:
+                        first_token_ms = round((time.perf_counter() - t_start) * 1000, 2)
+                    partial.append(data.get("text", ""))
+                elif event == "route":
+                    route_dict = data
+                elif event == "sources":
+                    sources_list = data
+                yield {"event": event, "data": json.dumps(data)}
 
-            # Token streaming
-            yield {
-                "event": "status",
-                "data": json.dumps({"stage": "generating", "detail": "Synthesizing answer"}),
-            }
             full_text = final_state.get("cleaned_answer") or final_state.get("answer", "")
-            words = full_text.split(" ")
-            for i, w in enumerate(words):
-                t_token = w if i == len(words) - 1 else w + " "
-                yield {"event": "token", "data": json.dumps({"text": t_token})}
-                await asyncio.sleep(0.005)
 
-            # Citations event
+            valid_citations: list[dict[str, Any]] = final_state.get("citations", [])
             citations_data = {
-                "valid": final_state.get("citations", []),
+                "valid": valid_citations,
                 "removed": final_state.get("removed_citations", []),
             }
             yield {"event": "citations", "data": json.dumps(citations_data)}
 
-            # Confidence event
             conf_data = final_state.get("confidence", {})
             yield {"event": "confidence", "data": json.dumps(conf_data)}
 
-            # Done event
-            latency_ms = final_state.get("timings", {})
+            latency_ms = dict(final_state.get("timings", {}))
+            if first_token_ms is not None:
+                latency_ms["first_token"] = first_token_ms
             latency_ms["total"] = round((time.perf_counter() - t_start) * 1000, 2)
             usage_data = final_state.get("usage", {})
             yield {
                 "event": "done",
                 "data": json.dumps(
-                    {
-                        "usage": usage_data,
-                        "latency_ms": latency_ms,
-                        "cached": False,
-                    }
+                    {"usage": usage_data, "latency_ms": latency_ms, "cached": False}
                 ),
             }
 
-            # Update assistant message in DB
-            await self.msg_repo.update_status(asst_msg_id, "complete", full_text)
+            # Persist the complete answer, including evidence, for reloads and live metrics
+            await self.msg_repo.save_assistant_result(
+                asst_msg_id,
+                full_text,
+                route=route_dict,
+                sources=sources_list,
+                citations=valid_citations,
+                confidence=conf_data,
+                usage=usage_data,
+                latency_ms=latency_ms,
+                trace=final_state.get("trace"),
+                cached=False,
+            )
             await self.conv_repo.increment_message_count(conversation_id, 1)
 
             # Populate answer cache for first-turn questions
@@ -280,18 +288,20 @@ class ChatService:
                 await self.cache.set(cache_key, to_cache)
 
         except asyncio.CancelledError:
+            # Client pressed Stop or disconnected: keep what was generated so far (§9.8).
             logger.info("sse_client_disconnected", conversation_id=conversation_id)
-            await self.msg_repo.update_status(asst_msg_id, "stopped")
+            await asyncio.shield(
+                self.msg_repo.update_status(asst_msg_id, "stopped", content="".join(partial))
+            )
             raise
-        except Exception as e:
-            logger.exception("qa_workflow_failed", error=str(e))
-            yield {
-                "event": "error",
-                "data": json.dumps(
-                    {"code": "INTERNAL_ERROR", "message": f"Answer generation failed: {str(e)}"}
-                ),
-            }
-            await self.msg_repo.update_status(asst_msg_id, "error")
+        except Exception as exc:
+            logger.exception("qa_workflow_failed", conversation_id=conversation_id)
+            code, message = describe_llm_error(exc) or (
+                "GENERATION_FAILED",
+                "The answer could not be generated. Please try again.",
+            )
+            yield {"event": "error", "data": json.dumps({"code": code, "message": message})}
+            await self.msg_repo.update_status(asst_msg_id, "error", content="".join(partial))
 
     async def export_markdown(self, conversation_id: str, user_id: str) -> tuple[str, str]:
         """Exports full conversation as clean Markdown format with citations (§9.9)."""

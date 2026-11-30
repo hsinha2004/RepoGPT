@@ -11,9 +11,9 @@ import structlog
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
 
 from app.core.config import get_settings
-from app.core.deps import get_current_user
-from app.core.errors import ForbiddenError, NotFoundError, ValidationFailedError
-from app.core.security import decrypt_secret
+from app.core.deps import get_accessible_repo, get_current_user
+from app.core.errors import ConflictError, NotFoundError, ValidationFailedError
+from app.core.quotas import check_and_consume_quota
 from app.db.repositories.chunks import ChunkRepository
 from app.db.repositories.files import FileRepository
 from app.db.repositories.graph import GraphRepository
@@ -23,7 +23,7 @@ from app.db.repositories.overview import OverviewRepository
 from app.db.repositories.repos import RepositoryRepository
 from app.db.repositories.symbols import SymbolRepository
 from app.db.repositories.users import UserRepository
-from app.jobs.tasks import ingest_repository_task
+from app.jobs.dispatch import enqueue
 from app.schemas.graph import GraphResponse, RepoStatsResponse
 from app.schemas.overview import OverviewResponse
 from app.schemas.repos import (
@@ -46,7 +46,7 @@ from app.services.analysis.reading_order import ReadingOrderGenerator
 from app.services.analysis.tech_stack import TechStackDetector
 from app.services.graph.analyzer import GraphAnalyzer
 from app.services.graph.builder import GraphBuilder
-from app.services.indexing.sync import IncrementalSyncService, RepoDeletionService
+from app.services.indexing.sync import RepoDeletionService
 from app.services.ingestion.archive import is_valid_zip_magic
 from app.services.ingestion.github_fetcher import parse_github_url
 from app.services.llm.factory import get_llm_provider
@@ -119,6 +119,40 @@ def _format_repo_response(doc: dict[str, Any]) -> RepoResponse:
     )
 
 
+async def start_ingestion(
+    job_repo: JobRepository,
+    repo_repo: RepositoryRepository,
+    job_id: str,
+    repo_id: str,
+    archive_path: str | None,
+    user_id: str,
+) -> None:
+    """Queue ingestion on the ``ingest`` queue; a dead broker fails the job and the repo."""
+    from app.jobs.tasks import _async_ingest_runner, ingest_repository_task
+
+    async def run_inline() -> None:
+        try:
+            await _async_ingest_runner(job_id, repo_id, archive_path, user_id)
+        except Exception as exc:
+            logger.warning("inline_ingest_failed", repo_id=repo_id, error=str(exc))
+
+    async def mark_failed(message: str) -> None:
+        await job_repo.mark_failed(job_id, "WORKERS_UNAVAILABLE", message)
+        await repo_repo.update_status(repo_id, status="failed", status_message=message)
+
+    task_id = await enqueue(
+        ingest_repository_task,
+        inline=run_inline,
+        on_dispatch_failure=mark_failed,
+        job_id=job_id,
+        repo_id=repo_id,
+        archive_path=archive_path,
+        requester_id=user_id,
+    )
+    if task_id:
+        await job_repo.set_celery_task_id(job_id, task_id)
+
+
 @router.post(
     "",
     response_model=dict[str, Any],
@@ -131,11 +165,11 @@ async def create_from_github(
     repo_repo: RepositoryRepository = Depends(get_repo_repository),
     member_repo: RepoMemberRepository = Depends(get_member_repository),
     job_repo: JobRepository = Depends(get_job_repository),
-    user_repo: UserRepository = Depends(get_user_repository),
 ) -> dict[str, Any]:
     """Validates GitHub URL and initiates asynchronous repository ingestion job."""
     owner, repo_name, ref = parse_github_url(payload.url)
     effective_ref = payload.ref or ref
+    await check_and_consume_quota(str(user["_id"]), "ingestions")
 
     source = {
         "type": "github",
@@ -160,27 +194,11 @@ async def create_from_github(
     # Add user as owner in repo_members
     await member_repo.add_member(repo_id=repo_id, user_id=user_id, role="owner", added_by=user_id)
 
-    # Resolve PAT if user has one configured
-    user_full = await user_repo.get_by_id(user_id)
-    pat = None
-    if user_full and user_full.get("github_pat_encrypted"):
-        try:
-            pat = decrypt_secret(user_full["github_pat_encrypted"])
-        except Exception:
-            pass
-
     # Create job
     job_doc = await job_repo.create_job(job_type="ingest", repo_id=repo_id, user_id=user_id)
     job_id = str(job_doc["_id"])
 
-    # Dispatch Celery task
-    try:
-        task_res = ingest_repository_task.delay(
-            job_id=job_id, repo_id=repo_id, archive_path=None, github_pat=pat
-        )
-        await job_repo.mark_running(job_id, celery_task_id=task_res.id)
-    except Exception as e:
-        logger.warning("celery_dispatch_failed_running_inline_or_queued", error=str(e))
+    await start_ingestion(job_repo, repo_repo, job_id, repo_id, None, user_id)
 
     return {
         "repository": _format_repo_response(repo_doc),
@@ -204,6 +222,7 @@ async def upload_repository_archive(
 ) -> dict[str, Any]:
     """Uploads a ZIP archive, validates magic bytes, and begins background ingestion."""
     settings = get_settings()
+    await check_and_consume_quota(str(user["_id"]), "ingestions")
     filename = file.filename or "repository.zip"
     repo_name = display_name or filename.replace(".zip", "")
 
@@ -260,16 +279,7 @@ async def upload_repository_archive(
     job_doc = await job_repo.create_job(job_type="ingest", repo_id=repo_id, user_id=user_id)
     job_id = str(job_doc["_id"])
 
-    try:
-        task_res = ingest_repository_task.delay(
-            job_id=job_id,
-            repo_id=repo_id,
-            archive_path=temp_file_path,
-            github_pat=None,
-        )
-        await job_repo.mark_running(job_id, celery_task_id=task_res.id)
-    except Exception as e:
-        logger.warning("celery_dispatch_failed_running_inline_or_queued", error=str(e))
+    await start_ingestion(job_repo, repo_repo, job_id, repo_id, temp_file_path, user_id)
 
     return {
         "repository": _format_repo_response(repo_doc),
@@ -302,19 +312,9 @@ async def list_repositories(
 async def get_repository(
     repo_id: str,
     user: dict[str, Any] = Depends(get_current_user),
-    repo_repo: RepositoryRepository = Depends(get_repo_repository),
-    member_repo: RepoMemberRepository = Depends(get_member_repository),
 ) -> RepoResponse:
     """Fetches details for a specific repository."""
-    user_id = str(user["_id"])
-    repo_doc = await repo_repo.get_by_id(repo_id)
-    if not repo_doc:
-        raise NotFoundError(f"Repository {repo_id} not found.")
-
-    if repo_doc["owner_id"] != user_id:
-        membership = await member_repo.get_member(repo_id, user_id)
-        if not membership and user.get("role") != "admin":
-            raise ForbiddenError("Access forbidden to this repository.")
+    repo_doc = await get_accessible_repo(repo_id, user, "viewer")
 
     return _format_repo_response(repo_doc)
 
@@ -325,18 +325,9 @@ async def update_repository_settings(
     payload: RepoUpdateSettingsRequest,
     user: dict[str, Any] = Depends(get_current_user),
     repo_repo: RepositoryRepository = Depends(get_repo_repository),
-    member_repo: RepoMemberRepository = Depends(get_member_repository),
 ) -> RepoResponse:
     """Updates settings for a repository (requires owner or editor role)."""
-    user_id = str(user["_id"])
-    repo_doc = await repo_repo.get_by_id(repo_id)
-    if not repo_doc:
-        raise NotFoundError(f"Repository {repo_id} not found.")
-
-    if repo_doc["owner_id"] != user_id:
-        membership = await member_repo.get_member(repo_id, user_id)
-        if (not membership or membership.get("role") == "viewer") and user.get("role") != "admin":
-            raise ForbiddenError("Editor or owner permissions required to modify settings.")
+    repo_doc = await get_accessible_repo(repo_id, user, "editor")
 
     current_settings = repo_doc.get("settings", {})
     if payload.auto_review is not None:
@@ -361,13 +352,7 @@ async def delete_repository(
     member_repo: RepoMemberRepository = Depends(get_member_repository),
 ) -> None:
     """Permanently deletes repository, member records, Mongo docs, vector collections, BM25 indices, and snapshots."""
-    user_id = str(user["_id"])
-    repo_doc = await repo_repo.get_by_id(repo_id)
-    if not repo_doc:
-        raise NotFoundError(f"Repository {repo_id} not found.")
-
-    if repo_doc["owner_id"] != user_id and user.get("role") != "admin":
-        raise ForbiddenError("Only repository owner or admin can delete this repository.")
+    await get_accessible_repo(repo_id, user, "owner")
 
     deletion_service = RepoDeletionService(repo_repo=repo_repo)
     await deletion_service.delete_repository_data(repo_id)
@@ -385,20 +370,10 @@ async def list_repo_files(
     ),
     language: str | None = Query(None, description="Filter by language"),
     user: dict[str, Any] = Depends(get_current_user),
-    repo_repo: RepositoryRepository = Depends(get_repo_repository),
-    member_repo: RepoMemberRepository = Depends(get_member_repository),
     file_repo: FileRepository = Depends(get_file_repository),
 ) -> list[dict[str, Any]]:
     """Lists indexed files within the repository."""
-    user_id = str(user["_id"])
-    repo_doc = await repo_repo.get_by_id(repo_id)
-    if not repo_doc:
-        raise NotFoundError(f"Repository {repo_id} not found.")
-
-    if repo_doc["owner_id"] != user_id:
-        membership = await member_repo.get_member(repo_id, user_id)
-        if not membership and user.get("role") != "admin":
-            raise ForbiddenError("Access forbidden to this repository.")
+    await get_accessible_repo(repo_id, user, "viewer")
 
     files = await file_repo.list_files(repo_id=repo_id, kind=kind, language=language)
     for f in files:
@@ -416,21 +391,11 @@ async def get_file_detail(
     repo_id: str,
     file_path: str,
     user: dict[str, Any] = Depends(get_current_user),
-    repo_repo: RepositoryRepository = Depends(get_repo_repository),
-    member_repo: RepoMemberRepository = Depends(get_member_repository),
     file_repo: FileRepository = Depends(get_file_repository),
     symbol_repo: SymbolRepository = Depends(get_symbol_repository),
 ) -> FileDetailResponse:
     """Retrieves file details, redacted content, and AST symbol outline for Explorer (§8.4, §10)."""
-    user_id = str(user["_id"])
-    repo_doc = await repo_repo.get_by_id(repo_id)
-    if not repo_doc:
-        raise NotFoundError(f"Repository {repo_id} not found.")
-
-    if repo_doc["owner_id"] != user_id:
-        membership = await member_repo.get_member(repo_id, user_id)
-        if not membership and user.get("role") != "admin":
-            raise ForbiddenError("Access forbidden to this repository.")
+    repo_doc = await get_accessible_repo(repo_id, user, "viewer")
 
     file_doc = await file_repo.get_file(repo_id=repo_id, path=file_path)
     if not file_doc:
@@ -494,20 +459,10 @@ async def list_repo_symbols(
     q: str | None = Query(None, description="Search symbol by name"),
     limit: int = Query(100, ge=1, le=500),
     user: dict[str, Any] = Depends(get_current_user),
-    repo_repo: RepositoryRepository = Depends(get_repo_repository),
-    member_repo: RepoMemberRepository = Depends(get_member_repository),
     symbol_repo: SymbolRepository = Depends(get_symbol_repository),
 ) -> list[SymbolResponse]:
     """Lists symbols in a file or searches symbols across repository."""
-    user_id = str(user["_id"])
-    repo_doc = await repo_repo.get_by_id(repo_id)
-    if not repo_doc:
-        raise NotFoundError(f"Repository {repo_id} not found.")
-
-    if repo_doc["owner_id"] != user_id:
-        membership = await member_repo.get_member(repo_id, user_id)
-        if not membership and user.get("role") != "admin":
-            raise ForbiddenError("Access forbidden to this repository.")
+    await get_accessible_repo(repo_id, user, "viewer")
 
     if path:
         docs = await symbol_repo.list_for_file(repo_id, path)
@@ -542,20 +497,10 @@ async def list_repo_symbols(
 async def list_skipped_files(
     repo_id: str,
     user: dict[str, Any] = Depends(get_current_user),
-    repo_repo: RepositoryRepository = Depends(get_repo_repository),
-    member_repo: RepoMemberRepository = Depends(get_member_repository),
     file_repo: FileRepository = Depends(get_file_repository),
 ) -> list[SkippedFileResponse]:
     """Lists files skipped during repository ingestion with their reasons."""
-    user_id = str(user["_id"])
-    repo_doc = await repo_repo.get_by_id(repo_id)
-    if not repo_doc:
-        raise NotFoundError(f"Repository {repo_id} not found.")
-
-    if repo_doc["owner_id"] != user_id:
-        membership = await member_repo.get_member(repo_id, user_id)
-        if not membership and user.get("role") != "admin":
-            raise ForbiddenError("Access forbidden to this repository.")
+    await get_accessible_repo(repo_id, user, "viewer")
 
     skipped_docs = await file_repo.list_skipped(repo_id)
     return [
@@ -574,20 +519,11 @@ async def list_skipped_files(
 async def list_repo_members(
     repo_id: str,
     user: dict[str, Any] = Depends(get_current_user),
-    repo_repo: RepositoryRepository = Depends(get_repo_repository),
     member_repo: RepoMemberRepository = Depends(get_member_repository),
     user_repo: UserRepository = Depends(get_user_repository),
 ) -> list[RepoMemberResponse]:
     """Lists all members of the repository."""
-    user_id = str(user["_id"])
-    repo_doc = await repo_repo.get_by_id(repo_id)
-    if not repo_doc:
-        raise NotFoundError(f"Repository {repo_id} not found.")
-
-    if repo_doc["owner_id"] != user_id:
-        membership = await member_repo.get_member(repo_id, user_id)
-        if not membership and user.get("role") != "admin":
-            raise ForbiddenError("Access forbidden to this repository.")
+    await get_accessible_repo(repo_id, user, "viewer")
 
     members = await member_repo.list_members(repo_id)
     result = []
@@ -617,18 +553,12 @@ async def add_repo_member(
     repo_id: str,
     payload: RepoMemberAddRequest,
     user: dict[str, Any] = Depends(get_current_user),
-    repo_repo: RepositoryRepository = Depends(get_repo_repository),
     member_repo: RepoMemberRepository = Depends(get_member_repository),
     user_repo: UserRepository = Depends(get_user_repository),
 ) -> RepoMemberResponse:
     """Adds a member to the repository by email."""
     user_id = str(user["_id"])
-    repo_doc = await repo_repo.get_by_id(repo_id)
-    if not repo_doc:
-        raise NotFoundError(f"Repository {repo_id} not found.")
-
-    if repo_doc["owner_id"] != user_id and user.get("role") != "admin":
-        raise ForbiddenError("Only the repository owner can manage members.")
+    await get_accessible_repo(repo_id, user, "owner")
 
     target_user = await user_repo.get_by_email(payload.email)
     if not target_user:
@@ -661,17 +591,10 @@ async def remove_repo_member(
     repo_id: str,
     target_user_id: str,
     user: dict[str, Any] = Depends(get_current_user),
-    repo_repo: RepositoryRepository = Depends(get_repo_repository),
     member_repo: RepoMemberRepository = Depends(get_member_repository),
 ) -> None:
     """Removes a member from the repository."""
-    user_id = str(user["_id"])
-    repo_doc = await repo_repo.get_by_id(repo_id)
-    if not repo_doc:
-        raise NotFoundError(f"Repository {repo_id} not found.")
-
-    if repo_doc["owner_id"] != user_id and user.get("role") != "admin":
-        raise ForbiddenError("Only the repository owner can remove members.")
+    repo_doc = await get_accessible_repo(repo_id, user, "owner")
 
     if repo_doc["owner_id"] == target_user_id:
         raise ValidationFailedError("Cannot remove repository owner.")
@@ -683,6 +606,7 @@ async def remove_repo_member(
 @router.post(
     "/{repo_id}/sync",
     response_model=RepoSyncResponse,
+    status_code=status.HTTP_202_ACCEPTED,
     summary="Incrementally sync repository to latest commit (§8.10)",
 )
 async def sync_repository(
@@ -690,31 +614,54 @@ async def sync_repository(
     payload: RepoSyncRequest | None = None,
     user: dict[str, Any] = Depends(get_current_user),
     repo_repo: RepositoryRepository = Depends(get_repo_repository),
-    member_repo: RepoMemberRepository = Depends(get_member_repository),
+    job_repo: JobRepository = Depends(get_job_repository),
 ) -> RepoSyncResponse:
-    """Incrementally syncs repository changes against the latest commit or ref."""
+    """Queue an incremental sync against the latest commit of the stored ref (or ``ref``).
+
+    Poll ``GET /jobs/{job_id}`` (or stream ``/jobs/{job_id}/events``) for the outcome.
+    """
+    repo_doc = await get_accessible_repo(repo_id, user, "editor")
+    if (repo_doc.get("source") or {}).get("type") != "github":
+        raise ValidationFailedError(
+            "Only GitHub repositories can be synced. Upload a new ZIP to index a newer version.",
+            code="SYNC_UNSUPPORTED",
+        )
+    if repo_doc.get("status") != "ready":
+        raise ConflictError(
+            "This repository is still being ingested or synced. Try again when it is ready.",
+            code="REPO_BUSY",
+        )
+
     user_id = str(user["_id"])
-    repo_doc = await repo_repo.get_by_id(repo_id)
-    if not repo_doc:
-        raise NotFoundError(f"Repository {repo_id} not found.")
+    job_doc = await job_repo.create_job(job_type="sync", repo_id=repo_id, user_id=user_id)
+    job_id = str(job_doc["_id"])
+    await repo_repo.update_status(repo_id, status="syncing", status_message="Sync queued")
+    ref = payload.ref if payload else None
 
-    is_owner = repo_doc["owner_id"] == user_id
-    member = await member_repo.get_member(repo_id, user_id)
-    role = member.get("role") if member else None
-    if not is_owner and role not in ["editor", "owner"] and user.get("role") != "admin":
-        raise ForbiddenError("Insufficient permissions to trigger sync.")
+    from app.jobs.tasks import _async_sync_runner, sync_repository_task
 
-    sync_service = IncrementalSyncService(repo_repo=repo_repo)
-    new_ref = payload.ref if payload else None
-    res = await sync_service.sync_repository(repo_id, new_ref=new_ref)
+    async def run_inline() -> None:
+        try:
+            await _async_sync_runner(job_id, repo_id, ref, user_id)
+        except Exception as exc:
+            logger.warning("inline_sync_failed", repo_id=repo_id, error=str(exc))
+
+    async def mark_failed(message: str) -> None:
+        await job_repo.mark_failed(job_id, "WORKERS_UNAVAILABLE", message)
+        await repo_repo.update_status(repo_id, status="ready", status_message=message)
+
+    await enqueue(
+        sync_repository_task,
+        inline=run_inline,
+        on_dispatch_failure=mark_failed,
+        job_id=job_id,
+        repo_id=repo_id,
+        ref=ref,
+        requester_id=user_id,
+    )
+    job = await job_repo.get_by_id(job_id) or job_doc
     return RepoSyncResponse(
-        status=res.get("status", "synced"),
-        commit_sha=res.get("commit_sha", ""),
-        message=res.get("message", "Sync completed"),
-        added_files=res.get("added_files", 0),
-        changed_files=res.get("changed_files", 0),
-        removed_files=res.get("removed_files", 0),
-        total_files=res.get("total_files", 0),
+        job_id=job_id, status=job.get("status", "queued"), message=job.get("message", "")
     )
 
 
@@ -727,20 +674,10 @@ async def search_repository(
     repo_id: str,
     payload: SearchRequest,
     user: dict[str, Any] = Depends(get_current_user),
-    repo_repo: RepositoryRepository = Depends(get_repo_repository),
-    member_repo: RepoMemberRepository = Depends(get_member_repository),
     retrieval_service: RetrievalService = Depends(get_retrieval_service),
 ) -> SearchResponse:
     """Executes multi-index retrieval pipeline according to selected or routed strategy."""
-    user_id = str(user["_id"])
-    repo_doc = await repo_repo.get_by_id(repo_id)
-    if not repo_doc:
-        raise NotFoundError(f"Repository {repo_id} not found.")
-
-    is_owner = repo_doc["owner_id"] == user_id
-    member = await member_repo.get_member(repo_id, user_id)
-    if not is_owner and not member and user.get("role") != "admin":
-        raise ForbiddenError("Access forbidden to this repository.")
+    await get_accessible_repo(repo_id, user, "viewer")
 
     return await retrieval_service.search(repo_id=repo_id, request=payload)
 
@@ -812,22 +749,12 @@ async def _build_and_save_overview(
 async def get_repository_overview(
     repo_id: str,
     user: dict[str, Any] = Depends(get_current_user),
-    repo_repo: RepositoryRepository = Depends(get_repo_repository),
-    member_repo: RepoMemberRepository = Depends(get_member_repository),
     file_repo: FileRepository = Depends(get_file_repository),
     symbol_repo: SymbolRepository = Depends(get_symbol_repository),
     graph_repo: GraphRepository = Depends(get_graph_repository),
     overview_repo: OverviewRepository = Depends(get_overview_repository),
 ) -> OverviewResponse:
-    user_id = str(user["_id"])
-    repo_doc = await repo_repo.get_by_id(repo_id)
-    if not repo_doc:
-        raise NotFoundError(f"Repository {repo_id} not found.")
-
-    is_owner = repo_doc["owner_id"] == user_id
-    member = await member_repo.get_member(repo_id, user_id)
-    if not is_owner and not member and user.get("role") != "admin":
-        raise ForbiddenError("Access forbidden to this repository.")
+    repo_doc = await get_accessible_repo(repo_id, user, "viewer")
 
     existing = await overview_repo.get_by_repo(repo_id)
     if existing:
@@ -873,23 +800,12 @@ async def get_repository_overview(
 async def regenerate_repository_overview(
     repo_id: str,
     user: dict[str, Any] = Depends(get_current_user),
-    repo_repo: RepositoryRepository = Depends(get_repo_repository),
-    member_repo: RepoMemberRepository = Depends(get_member_repository),
     file_repo: FileRepository = Depends(get_file_repository),
     symbol_repo: SymbolRepository = Depends(get_symbol_repository),
     graph_repo: GraphRepository = Depends(get_graph_repository),
     overview_repo: OverviewRepository = Depends(get_overview_repository),
 ) -> OverviewResponse:
-    user_id = str(user["_id"])
-    repo_doc = await repo_repo.get_by_id(repo_id)
-    if not repo_doc:
-        raise NotFoundError(f"Repository {repo_id} not found.")
-
-    is_owner = repo_doc["owner_id"] == user_id
-    member = await member_repo.get_member(repo_id, user_id)
-    role = member.get("role") if member else None
-    if not is_owner and role not in ["editor", "owner"] and user.get("role") != "admin":
-        raise ForbiddenError("Insufficient permissions to regenerate overview.")
+    repo_doc = await get_accessible_repo(repo_id, user, "editor")
 
     created = await _build_and_save_overview(
         repo_id=repo_id,
@@ -926,21 +842,11 @@ async def get_repository_graph(
     include_external: bool = Query(False),
     include_calls: bool = Query(True),
     user: dict[str, Any] = Depends(get_current_user),
-    repo_repo: RepositoryRepository = Depends(get_repo_repository),
-    member_repo: RepoMemberRepository = Depends(get_member_repository),
     file_repo: FileRepository = Depends(get_file_repository),
     symbol_repo: SymbolRepository = Depends(get_symbol_repository),
     graph_repo: GraphRepository = Depends(get_graph_repository),
 ) -> GraphResponse:
-    user_id = str(user["_id"])
-    repo_doc = await repo_repo.get_by_id(repo_id)
-    if not repo_doc:
-        raise NotFoundError(f"Repository {repo_id} not found.")
-
-    is_owner = repo_doc["owner_id"] == user_id
-    member = await member_repo.get_member(repo_id, user_id)
-    if not is_owner and not member and user.get("role") != "admin":
-        raise ForbiddenError("Access forbidden to this repository.")
+    await get_accessible_repo(repo_id, user, "viewer")
 
     files = await file_repo.list_files(repo_id, limit=5000)
     all_paths = [f["path"] for f in files]
@@ -975,21 +881,11 @@ async def get_repository_graph(
 async def get_repository_stats(
     repo_id: str,
     user: dict[str, Any] = Depends(get_current_user),
-    repo_repo: RepositoryRepository = Depends(get_repo_repository),
-    member_repo: RepoMemberRepository = Depends(get_member_repository),
     file_repo: FileRepository = Depends(get_file_repository),
     symbol_repo: SymbolRepository = Depends(get_symbol_repository),
     chunk_repo: ChunkRepository = Depends(get_chunk_repository),
 ) -> RepoStatsResponse:
-    user_id = str(user["_id"])
-    repo_doc = await repo_repo.get_by_id(repo_id)
-    if not repo_doc:
-        raise NotFoundError(f"Repository {repo_id} not found.")
-
-    is_owner = repo_doc["owner_id"] == user_id
-    member = await member_repo.get_member(repo_id, user_id)
-    if not is_owner and not member and user.get("role") != "admin":
-        raise ForbiddenError("Access forbidden to this repository.")
+    repo_doc = await get_accessible_repo(repo_id, user, "viewer")
 
     files = await file_repo.list_files(repo_id, limit=5000)
     total_loc = sum(f.get("loc", 0) for f in files)

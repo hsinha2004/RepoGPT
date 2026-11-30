@@ -1,4 +1,4 @@
-import { getAccessToken } from "./client";
+import { getAccessToken, performRefreshToken } from "./client";
 
 export interface SSEEvent<T = unknown> {
   event: string;
@@ -34,24 +34,28 @@ export async function streamSSE({
     ...headers,
   };
 
-  const token = getAccessToken();
-  if (token) {
-    reqHeaders["Authorization"] = `Bearer ${token}`;
-  }
-
   let reqBody: string | undefined = undefined;
   if (body !== undefined) {
     reqHeaders["Content-Type"] = "application/json";
     reqBody = typeof body === "string" ? body : JSON.stringify(body);
   }
 
-  try {
-    const res = await fetch(url, {
+  const send = (token: string | null) =>
+    fetch(url, {
       method,
-      headers: reqHeaders,
+      headers: token ? { ...reqHeaders, Authorization: `Bearer ${token}` } : reqHeaders,
       body: reqBody,
       signal,
+      credentials: "include",
     });
+
+  try {
+    let res = await send(getAccessToken() || (await performRefreshToken()));
+    if (res.status === 401) {
+      // Access tokens expire after 15 minutes: refresh once and retry the stream.
+      const refreshed = await performRefreshToken();
+      if (refreshed) res = await send(refreshed);
+    }
 
     if (!res.ok) {
       const errText = await res.text();

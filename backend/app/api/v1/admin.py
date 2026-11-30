@@ -9,15 +9,20 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, Field
 
+from app.core.config import get_settings
 from app.core.deps import require_role
-from app.core.errors import NotFoundError
-from app.core.security import hash_password
+from app.core.errors import ConflictError, NotFoundError, ValidationFailedError
+from app.core.security import hash_password, validate_password_strength
+from app.db.mongo import ping_mongo
+from app.db.redis import ping_redis
 from app.db.repositories.audit import AuditLogRepository
 from app.db.repositories.chunks import ChunkRepository
 from app.db.repositories.files import FileRepository
 from app.db.repositories.jobs import JobRepository
 from app.db.repositories.repos import RepositoryRepository
+from app.db.repositories.sessions import SessionRepository
 from app.db.repositories.users import UserRepository
+from app.jobs.dispatch import enqueue
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -28,7 +33,7 @@ class AdminUserUpdate(BaseModel):
 
 
 class AdminResetPassword(BaseModel):
-    new_password: str = Field(min_length=8, max_length=128)
+    new_password: str = Field(min_length=10, max_length=128)
 
 
 def get_user_repo() -> UserRepository:
@@ -123,11 +128,16 @@ async def reset_user_password(
     user_repo: UserRepository = Depends(get_user_repo),
     audit_repo: AuditLogRepository = Depends(get_audit_repo),
 ) -> None:
-    """Administrator resets a user's password (§12)."""
+    """Administrator resets a user's password (§12) and signs the user out everywhere."""
+    target = await user_repo.get_by_id(user_id)
+    if not target:
+        raise NotFoundError("User not found")
+    validate_password_strength(payload.new_password, str(target.get("email", "")))
     new_hash = hash_password(payload.new_password)
     success = await user_repo.admin_reset_password(user_id, new_hash)
     if not success:
         raise NotFoundError("User not found")
+    await SessionRepository().revoke_all_for_user(user_id)
 
     await audit_repo.record_event(
         actor_id=str(admin["_id"]),
@@ -167,10 +177,64 @@ async def retry_job(
     job_repo: JobRepository = Depends(get_job_repo),
     audit_repo: AuditLogRepository = Depends(get_audit_repo),
 ) -> dict[str, Any]:
-    """Retries a failed background job (§12)."""
+    """Re-queue a failed or cancelled ingestion or sync job (§12)."""
+    job = await job_repo.get_by_id(job_id)
+    if not job:
+        raise NotFoundError("Job not found")
+    if job.get("status") not in {"failed", "cancelled"}:
+        raise ConflictError(
+            "Only failed or cancelled jobs can be retried.", code="JOB_NOT_RETRYABLE"
+        )
+
+    repo_repo = RepositoryRepository()
+    repo_id = str(job["repo_id"])
+    repo = await repo_repo.get_by_id(repo_id)
+    if not repo:
+        raise NotFoundError("The job's repository no longer exists.")
+    job_type = job.get("type", "ingest")
+    if job_type == "ingest" and (repo.get("source") or {}).get("type") != "github":
+        # The uploaded archive is deleted after extraction, so there is nothing to re-run.
+        raise ValidationFailedError(
+            "Uploaded repositories cannot be retried. Ask the owner to upload the ZIP again.",
+            code="JOB_NOT_RETRYABLE",
+        )
+
     retried = await job_repo.retry_job(job_id)
     if not retried:
         raise NotFoundError("Job not found")
+    requester = str(job.get("user_id") or repo.get("owner_id"))
+    if job_type == "sync":
+        from app.jobs.tasks import _async_sync_runner, sync_repository_task
+
+        await repo_repo.update_status(repo_id, status="syncing", status_message="Sync re-queued")
+
+        async def run_sync_inline() -> None:
+            try:
+                await _async_sync_runner(job_id, repo_id, None, requester)
+            except Exception:
+                pass
+
+        async def fail_sync(message: str) -> None:
+            await job_repo.mark_failed(job_id, "WORKERS_UNAVAILABLE", message)
+            await repo_repo.update_status(repo_id, status="ready", status_message=message)
+
+        await enqueue(
+            sync_repository_task,
+            inline=run_sync_inline,
+            on_dispatch_failure=fail_sync,
+            job_id=job_id,
+            repo_id=repo_id,
+            ref=None,
+            requester_id=requester,
+        )
+    else:
+        from app.api.v1.repos import start_ingestion
+
+        await repo_repo.update_status(
+            repo_id, status="queued", status_message="Ingestion re-queued"
+        )
+        await start_ingestion(job_repo, repo_repo, job_id, repo_id, None, requester)
+    retried = await job_repo.get_by_id(job_id) or retried
 
     await audit_repo.record_event(
         actor_id=str(admin["_id"]),
@@ -200,7 +264,7 @@ async def get_system_stats(
     try:
         users_count = await user_repo._col().count_documents({})
     except Exception:
-        users_count = 1
+        users_count = 0
 
     try:
         repos_count = await repo_repo._col.count_documents({})
@@ -212,13 +276,24 @@ async def get_system_stats(
     except Exception:
         jobs_count = 0
 
+    settings = get_settings()
+    mongo_ok = await ping_mongo()
+    redis_ok = await ping_redis()
+    llm_ready = (
+        settings.LLM_PROVIDER == "fake"
+        or bool(settings.LLM_API_KEY)
+        or (settings.LLM_PROVIDER == "ollama")
+    )
     return {
         "total_users": users_count,
         "total_repositories": repos_count,
         "total_jobs": jobs_count,
-        "system_status": "healthy",
-        "llm_provider": "configured",
-        "vector_store": "ready",
+        "system_status": "healthy" if (mongo_ok and redis_ok) else "degraded",
+        "mongodb": "ok" if mongo_ok else "down",
+        "redis": "ok" if redis_ok else "down",
+        "llm_provider": settings.LLM_PROVIDER
+        + ("" if llm_ready else " (no API key: offline mode)"),
+        "vector_store": settings.VECTOR_STORE,
     }
 
 

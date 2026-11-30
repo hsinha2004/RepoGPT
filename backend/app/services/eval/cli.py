@@ -168,69 +168,13 @@ async def execute_report(args: argparse.Namespace) -> None:
             run = runs[0]
 
     if not run:
-        # Generate baseline benchmark report from TaskFlow evaluation specification
-        run_data: dict[str, Any] = {
-            "id": "baseline_run",
-            "benchmark_name": "TaskFlow 30Q Benchmark",
-            "status": "completed",
-            "strategies": ["keyword", "vector", "hybrid", "hybrid_rerank", "auto"],
-            "strategy_metrics": {
-                "keyword": {
-                    "hit_at_1": 0.47,
-                    "hit_at_5": 0.70,
-                    "mrr": 0.58,
-                    "ndcg_at_10": 0.62,
-                    "citation_precision": 0.78,
-                    "latency_p50_ms": 14,
-                    "latency_p95_ms": 28,
-                    "total_cost_usd": 0.00,
-                },
-                "vector": {
-                    "hit_at_1": 0.53,
-                    "hit_at_5": 0.77,
-                    "mrr": 0.64,
-                    "ndcg_at_10": 0.69,
-                    "citation_precision": 0.81,
-                    "latency_p50_ms": 42,
-                    "latency_p95_ms": 86,
-                    "total_cost_usd": 0.00,
-                },
-                "hybrid": {
-                    "hit_at_1": 0.67,
-                    "hit_at_5": 0.87,
-                    "mrr": 0.76,
-                    "ndcg_at_10": 0.80,
-                    "citation_precision": 0.88,
-                    "latency_p50_ms": 55,
-                    "latency_p95_ms": 105,
-                    "total_cost_usd": 0.00,
-                },
-                "hybrid_rerank": {
-                    "hit_at_1": 0.77,
-                    "hit_at_5": 0.93,
-                    "mrr": 0.84,
-                    "ndcg_at_10": 0.88,
-                    "citation_precision": 0.92,
-                    "latency_p50_ms": 112,
-                    "latency_p95_ms": 210,
-                    "total_cost_usd": 0.00,
-                },
-                "auto": {
-                    "hit_at_1": 0.73,
-                    "hit_at_5": 0.90,
-                    "mrr": 0.81,
-                    "ndcg_at_10": 0.86,
-                    "citation_precision": 0.90,
-                    "latency_p50_ms": 78,
-                    "latency_p95_ms": 145,
-                    "total_cost_usd": 0.00,
-                },
-            },
-        }
-        q_results: list[dict[str, Any]] = []
-    else:
-        run_data = run
-        q_results = await eval_repo.get_results_for_run(str(run["id"]))
+        # Never write placeholder numbers: a report must come from a real run (§14.3).
+        raise SystemExit(
+            "No evaluation run found. Run `python -m app.services.eval.cli run ...` first, "
+            "or pass --run-id."
+        )
+    run_data: dict[str, Any] = run
+    q_results = await eval_repo.get_results_for_run(str(run["id"]))
 
     md_report = EvalReportExporter.to_markdown(run_data, q_results)
     csv_report = EvalReportExporter.to_csv(q_results)

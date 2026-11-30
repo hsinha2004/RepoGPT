@@ -114,6 +114,45 @@ class MessageRepository:
         res = await self._col.update_one(q, {"$set": upd})
         return res.modified_count > 0
 
+    async def save_assistant_result(
+        self,
+        message_id: str,
+        content: str,
+        *,
+        route: dict[str, Any] | None,
+        sources: list[dict[str, Any]],
+        citations: list[dict[str, Any]],
+        confidence: dict[str, Any] | None,
+        usage: dict[str, Any] | None,
+        latency_ms: dict[str, float],
+        trace: dict[str, Any] | None,
+        cached: bool,
+    ) -> bool:
+        """Persist the full answer payload so a reloaded conversation keeps its evidence."""
+        q: dict[str, Any]
+        try:
+            q = {"_id": ObjectId(message_id)}
+        except Exception:
+            q = {"_id": message_id}
+        res = await self._col.update_one(
+            q,
+            {
+                "$set": {
+                    "status": "complete",
+                    "content": content,
+                    "route": route,
+                    "sources": sources,
+                    "citations": citations,
+                    "confidence": confidence,
+                    "usage": usage,
+                    "latency_ms": latency_ms,
+                    "trace": trace or {},
+                    "cached": cached,
+                }
+            },
+        )
+        return res.modified_count > 0
+
     async def delete_by_conversation(self, conversation_id: str) -> int:
         res = await self._col.delete_many({"conversation_id": conversation_id})
         return res.deleted_count

@@ -96,7 +96,7 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
               onClick={() =>
                 onAskAboutSelection(highlightRange.start, highlightRange.end)
               }
-              className="flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs transition-colors font-sans cursor-pointer shadow-xs"
+              className="flex items-center gap-1 px-2.5 py-1 bg-emerald-700 hover:bg-emerald-800 text-white rounded text-xs transition-colors font-sans cursor-pointer shadow-xs"
             >
               <MessageSquareCode className="size-3.5" />
               <span>Ask about selection</span>
@@ -120,7 +120,7 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
             className="flex items-center gap-1 px-2 py-1 bg-white border border-zinc-200 hover:bg-zinc-100 text-zinc-700 rounded text-xs transition-colors font-sans cursor-pointer shadow-xs"
           >
             {copied ? (
-              <Check className="size-3.5 text-emerald-600" />
+              <Check className="size-3.5 text-emerald-700" />
             ) : (
               <Copy className="size-3.5" />
             )}
@@ -158,7 +158,7 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
                     className={`py-0.5 px-3 select-none text-right cursor-pointer w-12 border-r border-zinc-200 text-[11px] font-mono tabular-nums ${
                       isHighlighted
                         ? "text-emerald-700 font-semibold bg-emerald-100/60"
-                        : "text-zinc-400 group-hover:text-zinc-700"
+                        : "text-zinc-500 group-hover:text-zinc-700"
                     }`}
                   >
                     {lineNum}

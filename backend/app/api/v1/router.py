@@ -2,7 +2,7 @@
 API v1 root router aggregator.
 """
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 from app.api.v1 import (
     admin,
@@ -17,18 +17,16 @@ from app.api.v1 import (
     users,
     webhooks,
 )
+from app.core.config import get_settings
+from app.core.rate_limit import rate_limit
 
 api_v1_router = APIRouter(prefix="/api/v1")
 
+# Per-IP limit for every user-facing route (health probes and GitHub webhooks are exempt).
+ip_limit = [Depends(rate_limit(lambda _: get_settings().RATE_LIMIT_PER_MINUTE, scope="ip"))]
+
 # Mount routes
 api_v1_router.include_router(health.router)
-api_v1_router.include_router(auth.router)
-api_v1_router.include_router(users.router)
-api_v1_router.include_router(repos.router)
-api_v1_router.include_router(jobs.router)
-api_v1_router.include_router(conversations.router)
-api_v1_router.include_router(messages.router)
-api_v1_router.include_router(eval.router)
-api_v1_router.include_router(admin.router)
-api_v1_router.include_router(reviews.router)
 api_v1_router.include_router(webhooks.router)
+for module in (auth, users, repos, jobs, conversations, messages, eval, admin, reviews):
+    api_v1_router.include_router(module.router, dependencies=ip_limit)

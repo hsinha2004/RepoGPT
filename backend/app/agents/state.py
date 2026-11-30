@@ -8,6 +8,7 @@ class QAState(TypedDict, total=False):
 
     repo_id: str
     commit_sha: str
+    embedding_model: str
     user_id: str
     repo_full_name: str
     languages: str
@@ -15,6 +16,7 @@ class QAState(TypedDict, total=False):
     standalone_question: str
     history: list[dict[str, str]]
     strategy_override: str | None
+    stream_tokens: bool
 
     # Routing
     route: dict[str, Any]

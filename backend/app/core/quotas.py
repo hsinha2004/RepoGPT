@@ -20,6 +20,34 @@ def get_seconds_until_midnight_utc() -> int:
     return int((tomorrow - now).total_seconds())
 
 
+QUOTA_KINDS = ("questions", "ingestions", "reviews", "tokens")
+
+
+def quota_limit(kind: str) -> int:
+    settings = get_settings()
+    return {
+        "questions": settings.DEFAULT_QUOTA_QUESTIONS_PER_DAY,
+        "ingestions": settings.DEFAULT_QUOTA_INGESTIONS_PER_DAY,
+        "reviews": settings.DEFAULT_QUOTA_REVIEWS_PER_DAY,
+        "tokens": settings.DEFAULT_QUOTA_TOKENS_PER_DAY,
+    }.get(kind, 1000)
+
+
+async def get_quota_usage(user_id: str) -> dict[str, int]:
+    """Today's consumed amount per quota kind (0 when Redis is unavailable)."""
+    usage = dict.fromkeys(QUOTA_KINDS, 0)
+    try:
+        redis = get_redis()
+        date_str = datetime.now(UTC).strftime("%Y%m%d")
+        values = await redis.mget([f"quota:{user_id}:{k}:{date_str}" for k in QUOTA_KINDS])
+    except Exception as e:
+        logger.warning("quota_usage_unavailable", error=str(e))
+        return usage
+    for kind, value in zip(QUOTA_KINDS, values, strict=True):
+        usage[kind] = int(value or 0)
+    return usage
+
+
 async def check_and_consume_quota(
     user_id: str,
     kind: str,
@@ -30,15 +58,8 @@ async def check_and_consume_quota(
     Check and increment user daily quota in Redis.
     Key format: quota:{user_id}:{kind}:{YYYYMMDD}
     """
-    settings = get_settings()
     if limit is None:
-        defaults: dict[str, int] = {
-            "questions": settings.DEFAULT_QUOTA_QUESTIONS_PER_DAY,
-            "ingestions": settings.DEFAULT_QUOTA_INGESTIONS_PER_DAY,
-            "reviews": settings.DEFAULT_QUOTA_REVIEWS_PER_DAY,
-            "tokens": settings.DEFAULT_QUOTA_TOKENS_PER_DAY,
-        }
-        limit = defaults.get(kind, 1000)
+        limit = quota_limit(kind)
 
     try:
         redis = get_redis()

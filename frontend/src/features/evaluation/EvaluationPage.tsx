@@ -13,7 +13,7 @@ import { RunsTab } from "./RunsTab";
 import { RunDetailView } from "./RunDetailView";
 import { LiveMetricsTab } from "./LiveMetricsTab";
 import { CodeReviewTab } from "./CodeReviewTab";
-import { getAccessToken } from "../../api/client";
+import { getAccessToken, authFetch } from "../../api/client";
 
 export const EvaluationPage: React.FC = () => {
   const { runId } = useParams<{ runId?: string }>();
@@ -38,8 +38,8 @@ export const EvaluationPage: React.FC = () => {
       };
 
       const [benchmarksRes, runsRes] = await Promise.all([
-        fetch("/api/v1/eval/benchmarks", { headers }),
-        fetch("/api/v1/eval/runs", { headers }),
+        authFetch("/api/v1/eval/benchmarks", { headers }),
+        authFetch("/api/v1/eval/runs", { headers }),
       ]);
 
       if (benchmarksRes.ok) {
@@ -74,7 +74,7 @@ export const EvaluationPage: React.FC = () => {
   const handleRerun = async (benchmarkId: string, strategies: string[]) => {
     try {
       const token = getAccessToken();
-      const res = await fetch("/api/v1/eval/runs", {
+      const res = await authFetch("/api/v1/eval/runs", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -115,13 +115,10 @@ export const EvaluationPage: React.FC = () => {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-zinc-900 text-balance flex items-center gap-2.5">
-            <BarChart3 className="size-6 text-emerald-600" />
-            Evaluation Dashboard
-          </h1>
-          <p className="text-sm text-zinc-500 mt-1 text-pretty">
-            Empirical benchmark evaluation (§14): multi-strategy comparison, confidence reliability
-            diagrams, and live chat telemetry.
+          <h1 className="text-2xl font-bold tracking-tight text-zinc-950 text-balance">Evaluation</h1>
+          <p className="text-sm text-zinc-600 mt-1 max-w-2xl text-pretty">
+            Measure retrieval and answer quality against questions with known answers, compare
+            strategies, and watch live chat signals.
           </p>
         </div>
 
@@ -130,7 +127,7 @@ export const EvaluationPage: React.FC = () => {
           className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-zinc-50 border border-zinc-200 rounded-lg text-xs font-medium text-zinc-700 transition-colors cursor-pointer shadow-xs"
         >
           <RefreshCw className={`size-3.5 ${isLoading ? "animate-spin" : ""}`} />
-          Refresh Data
+          Refresh data
         </button>
       </div>
 
@@ -140,12 +137,12 @@ export const EvaluationPage: React.FC = () => {
           onClick={() => setActiveTab("runs")}
           className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px cursor-pointer ${
             activeTab === "runs"
-              ? "border-emerald-600 text-emerald-600"
+              ? "border-emerald-600 text-emerald-700"
               : "border-transparent text-zinc-500 hover:text-zinc-900"
           }`}
         >
           <BarChart3 className="size-4" />
-          Evaluation Runs
+          Evaluation runs
           {runs.length > 0 && (
             <span className="px-1.5 py-0.2 rounded-full text-[11px] bg-zinc-100 text-zinc-600 tabular-nums">
               {runs.length}
@@ -157,12 +154,12 @@ export const EvaluationPage: React.FC = () => {
           onClick={() => setActiveTab("benchmarks")}
           className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px cursor-pointer ${
             activeTab === "benchmarks"
-              ? "border-emerald-600 text-emerald-600"
+              ? "border-emerald-600 text-emerald-700"
               : "border-transparent text-zinc-500 hover:text-zinc-900"
           }`}
         >
           <BookOpen className="size-4" />
-          Benchmark Suites
+          Benchmark suites
           {benchmarks.length > 0 && (
             <span className="px-1.5 py-0.2 rounded-full text-[11px] bg-zinc-100 text-zinc-600 tabular-nums">
               {benchmarks.length}
@@ -174,27 +171,24 @@ export const EvaluationPage: React.FC = () => {
           onClick={() => setActiveTab("live")}
           className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px cursor-pointer ${
             activeTab === "live"
-              ? "border-emerald-600 text-emerald-600"
+              ? "border-emerald-600 text-emerald-700"
               : "border-transparent text-zinc-500 hover:text-zinc-900"
           }`}
         >
           <Activity className="size-4" />
-          Live Chat Metrics
+          Live chat metrics
         </button>
 
         <button
           onClick={() => setActiveTab("review")}
           className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px cursor-pointer ${
             activeTab === "review"
-              ? "border-emerald-600 text-emerald-600"
+              ? "border-emerald-600 text-emerald-700"
               : "border-transparent text-zinc-500 hover:text-zinc-900"
           }`}
         >
           <GitPullRequest className="size-4" />
-          Code Review
-          <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
-            Phase 2
-          </span>
+          Code review
         </button>
       </div>
 

@@ -3,6 +3,7 @@ Pydantic v2 schemas for repository management and members (§6.2 & §12).
 """
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -70,7 +71,8 @@ class RepoUpdateSettingsRequest(BaseModel):
 
 class RepoMemberAddRequest(BaseModel):
     email: str
-    role: str = Field(default="viewer", description="'viewer' | 'editor' | 'owner'")
+    # Ownership cannot be granted through membership; only viewer and editor roles.
+    role: Literal["viewer", "editor"] = "viewer"
 
 
 class RepoMemberResponse(BaseModel):
@@ -118,10 +120,6 @@ class RepoSyncRequest(BaseModel):
 
 
 class RepoSyncResponse(BaseModel):
+    job_id: str
     status: str
-    commit_sha: str
-    message: str
-    added_files: int = 0
-    changed_files: int = 0
-    removed_files: int = 0
-    total_files: int = 0
+    message: str = ""

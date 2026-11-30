@@ -2,8 +2,8 @@
 Safe archive extraction for TAR and ZIP archives (§8.1 & §11).
 Defends against:
 - Directory traversal (.. path segments, absolute paths, drive letters)
-- Symlink and hardlink attacks
-- Device, socket, and FIFO files
+- Symlink and hardlink attacks (links are skipped, never extracted or followed)
+- Device, socket, and FIFO files (skipped)
 - Zip-bomb attacks (compression ratio > 100:1, entry cap, total uncompressed size cap)
 """
 
@@ -76,6 +76,8 @@ class SafeArchiveExtractor:
         self.max_entries = self.settings.MAX_ARCHIVE_ENTRIES
         self.max_uncompressed_bytes = self.settings.MAX_UNCOMPRESSED_SIZE_MB * 1024 * 1024
         self.max_compression_ratio = 100.0
+        # Entries skipped during the last extraction (links, devices); reported as warnings.
+        self.skipped_entries: list[str] = []
 
     def extract_tar(
         self,
@@ -91,6 +93,7 @@ class SafeArchiveExtractor:
         temp_dir = tempfile.mkdtemp(prefix="repogpt_tar_")
         total_extracted_bytes = 0
         file_count = 0
+        self.skipped_entries = []
 
         try:
             with tarfile.open(tar_path, "r:*") as tar:
@@ -111,17 +114,15 @@ class SafeArchiveExtractor:
                         root_prefix = first_part
 
                 for member in members:
-                    # Security checks
-                    if member.issym() or member.islnk():
-                        raise ValidationFailedError(
-                            f"Malicious archive entry: symlink or hardlink '{member.name}' is prohibited."
-                        )
-                    if member.isdev() or member.isfifo():
-                        raise ValidationFailedError(
-                            f"Malicious archive entry: device or FIFO file '{member.name}' is prohibited."
-                        )
-
+                    # Path checks first: a traversal attempt rejects the whole archive.
                     validated_path = _validate_path_security(member.name)
+
+                    # Links and special files are never extracted. Real repositories often
+                    # contain symlinks, so they are skipped rather than failing ingestion.
+                    if member.issym() or member.islnk() or member.isdev() or member.isfifo():
+                        self.skipped_entries.append(member.name)
+                        continue
+
                     parts = list(validated_path.parts)
                     if root_prefix and len(parts) > 1 and parts[0] == root_prefix:
                         parts = parts[1:]
@@ -177,6 +178,7 @@ class SafeArchiveExtractor:
         temp_dir = tempfile.mkdtemp(prefix="repogpt_zip_")
         total_extracted_bytes = 0
         file_count = 0
+        self.skipped_entries = []
 
         try:
             with zipfile.ZipFile(zip_path, "r") as zf:
@@ -198,14 +200,13 @@ class SafeArchiveExtractor:
 
                 for info in infolist:
                     filename = info.filename
-                    # Check for symlink in external_attr (Unix mode 0o120000)
+                    validated_path = _validate_path_security(filename)
+
+                    # Symlinks (Unix mode 0o120000 in external_attr) are skipped, never written.
                     unix_mode = (info.external_attr >> 16) & 0o177777
                     if (unix_mode & 0o170000) == 0o120000:
-                        raise ValidationFailedError(
-                            f"Malicious archive entry: symlink '{filename}' is prohibited."
-                        )
-
-                    validated_path = _validate_path_security(filename)
+                        self.skipped_entries.append(filename)
+                        continue
 
                     # Zip-bomb defense: check compression ratio
                     if info.compress_size > 0:

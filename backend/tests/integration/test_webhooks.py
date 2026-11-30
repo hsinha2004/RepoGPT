@@ -73,7 +73,7 @@ async def test_github_webhook_hmac_and_deduplication(monkeypatch: pytest.MonkeyP
         assert res.status_code == 401
         assert "Invalid" in res.json()["detail"]
 
-        # 3. Valid signature -> 200 enqueued
+        # 3. Valid signature, but no indexed repository has auto-review on -> nothing started
         res = await client.post(
             "/api/v1/webhooks/github",
             content=body_bytes,
@@ -86,7 +86,8 @@ async def test_github_webhook_hmac_and_deduplication(monkeypatch: pytest.MonkeyP
         )
         assert res.status_code == 200
         data = res.json()
-        assert data["status"] == "enqueued"
+        assert data["status"] == "no_auto_review_repository"
+        assert data["reviews_started"] == 0
         assert data["action"] == "opened"
         assert data["pr_url"] == "https://github.com/octocat/Hello-World/pull/42"
 
@@ -121,3 +122,47 @@ async def test_github_webhook_hmac_and_deduplication(monkeypatch: pytest.MonkeyP
         )
         assert res_ping.status_code == 200
         assert res_ping.json()["status"] == "ignored_event"
+
+
+@pytest.mark.asyncio
+async def test_github_webhook_starts_auto_review(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = Settings(DATA_DIR=".", GITHUB_WEBHOOK_SECRET=WEBHOOK_SECRET)
+    monkeypatch.setattr("app.api.v1.webhooks.get_settings", lambda: settings)
+
+    repo = {"_id": "repo-1", "owner_id": "user-1"}
+    seen_names: list[str] = []
+    started: list[tuple[dict, str]] = []
+
+    async def fake_find(full_name: str) -> list[dict]:
+        seen_names.append(full_name)
+        return [repo]
+
+    async def fake_run(r: dict, pr_url: str) -> None:
+        started.append((r, pr_url))
+
+    monkeypatch.setattr("app.api.v1.webhooks.find_auto_review_repos", fake_find)
+    monkeypatch.setattr("app.api.v1.webhooks.run_auto_review", fake_run)
+
+    payload = {
+        "action": "synchronize",
+        "repository": {"full_name": "octocat/Hello-World"},
+        "pull_request": {"html_url": "https://github.com/octocat/Hello-World/pull/7"},
+    }
+    body = json.dumps(payload).encode("utf-8")
+    app = create_app()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        res = await client.post(
+            "/api/v1/webhooks/github",
+            content=body,
+            headers={
+                "Content-Type": "application/json",
+                "X-Hub-Signature-256": _calc_signature(WEBHOOK_SECRET, body),
+                "X-GitHub-Event": "pull_request",
+                "X-GitHub-Delivery": "delivery-auto-1",
+            },
+        )
+    assert res.status_code == 200
+    assert res.json()["status"] == "enqueued"
+    assert res.json()["reviews_started"] == 1
+    assert seen_names == ["octocat/Hello-World"]
+    assert started == [(repo, "https://github.com/octocat/Hello-World/pull/7")]

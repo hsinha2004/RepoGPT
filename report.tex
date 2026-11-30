@@ -1,0 +1,2100 @@
+\documentclass[11pt,a4paper,oneside]{report}
+
+% Page Geometry & Margins
+\usepackage[a4paper,top=2.5cm,bottom=2.5cm,left=2.5cm,right=2.5cm,headheight=16pt]{geometry}
+
+% Typography & Math
+\usepackage{mathptmx}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{setspace}
+\onehalfspacing
+
+% Colors & Graphics
+\usepackage[table,xcdraw]{xcolor}
+\definecolor{upesnavy}{RGB}{26, 54, 93}
+\definecolor{headerblue}{RGB}{30, 58, 138}
+\definecolor{boxbg}{RGB}{245, 248, 252}
+\definecolor{lightgray}{RGB}{245, 247, 250}
+\definecolor{accentgreen}{RGB}{16, 149, 107}
+\definecolor{accentred}{RGB}{220, 38, 38}
+\definecolor{accentamber}{RGB}{217, 119, 6}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{subcaption}
+
+% Tables & Booktabs
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{multirow}
+\usepackage{array}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{R}[1]{>{\raggedleft\arraybackslash}p{#1}}
+
+% Box Framing (for Problem Statements and Algorithms)
+\usepackage[most]{tcolorbox}
+\newtcolorbox{problembox}[1][]{
+  enhanced,
+  colback=boxbg,
+  colframe=upesnavy,
+  fonttitle=\bfseries\color{white},
+  coltitle=white,
+  title=Problem Statement,
+  sharp corners=false,
+  rounded corners=2pt,
+  boxrule=0.8pt,
+  titlerule=0.5pt,
+  colbacktitle=upesnavy,
+  top=6pt,bottom=6pt,left=8pt,right=8pt,
+  #1
+}
+
+\newtcolorbox{algorithmbox}[2][]{
+  enhanced,
+  colback=boxbg,
+  colframe=upesnavy,
+  fonttitle=\bfseries\color{white},
+  coltitle=white,
+  title={#2},
+  sharp corners=false,
+  rounded corners=2pt,
+  boxrule=0.8pt,
+  titlerule=0.5pt,
+  colbacktitle=upesnavy,
+  top=6pt,bottom=6pt,left=8pt,right=8pt,
+  #1
+}
+
+% TikZ Diagrams
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric,arrows.meta,positioning,fit,calc,backgrounds,matrix,shadows,decorations.pathreplacing}
+
+% Headers & Footers
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textit{Project Report}}
+\fancyhead[R]{\textit{RepoGPT}}
+\fancyfoot[C]{Page \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% Section & Chapter Formatting
+\usepackage{titlesec}
+\titleformat{\chapter}[display]
+  {\normalfont\bfseries}
+  {\large CHAPTER \thechapter}
+  {4pt}
+  {\LARGE\uppercase}[\vspace{2pt}\hrule height 1pt\vspace{10pt}]
+\titlespacing*{\chapter}{0pt}{-20pt}{18pt}
+
+\titleformat{\section}
+  {\normalfont\large\bfseries}{\thesection}{1em}{}
+\titlespacing*{\section}{0pt}{12pt}{6pt}
+
+\titleformat{\subsection}
+  {\normalfont\normalsize\bfseries}{\thesubsection}{1em}{}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+
+% Hyperref
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue]{hyperref}
+
+% Wireframe fallback for screenshots
+\newcommand{\screenpreview}[2]{%
+  \begin{tikzpicture}
+    \node[draw=gray!50, fill=gray!5, rounded corners=3pt, line width=0.8pt, minimum width=0.96\linewidth, minimum height=3.6cm, inner sep=6pt] (box) {
+      \begin{minipage}{0.92\linewidth}
+        \centering
+        \textbf{\footnotesize #1}\\[4pt]
+        {\scriptsize\color{darkgray} #2}
+      \end{minipage}
+    };
+  \end{tikzpicture}%
+}
+
+\begin{document}
+
+% ---------------------------------------------------------
+% COVER PAGE
+% ---------------------------------------------------------
+\begin{titlepage}
+\begin{center}
+\vspace*{0.5cm}
+{\Huge \textbf{Project Report}}\\[0.6cm]
+{\Large \textbf{on}}\\[0.6cm]
+{\Huge \textbf{RepoGPT}}\\[0.4cm]
+{\Large An Agentic AI System for Codebase Understanding,\\Developer Onboarding, and Context-Aware Code Review}\\[1.2cm]
+
+{\normalsize Submitted in partial fulfilment of the requirements for the award of the degree of}\\[0.3cm]
+{\Large \textbf{Bachelor of Technology}}\\[0.2cm]
+{\normalsize \textbf{in}}\\[0.2cm]
+{\Large \textbf{Computer Science and Engineering}}\\[0.2cm]
+{\normalsize \textbf{with specialization in Data Science}}\\[1.0cm]
+
+{\large \textbf{Submitted by}}\\[0.4cm]
+\begin{tabular}{|C{3.2cm}|C{2.6cm}|C{3.6cm}|C{1.8cm}|}
+\hline
+\textbf{Specialization} & \textbf{SAP ID} & \textbf{Name} & \textbf{Batch} \\ \hline
+Data Science & 500120229 & Harsh Sinha & 02 \\ \hline
+Data Science & 500122770 & Anshuman Patel & 01 \\ \hline
+\end{tabular}\\[1.0cm]
+
+{\normalsize Under the guidance of}\\[0.2cm]
+{\Large \textbf{Dr. Archana Kumari}}\\[0.1cm]
+{\normalsize Project Mentor}\\[1.0cm]
+
+% UPES Seal / Emblem Representation
+\begin{tikzpicture}
+  \node[draw=upesnavy, fill=upesnavy!5, rounded corners=4pt, line width=1pt, inner sep=6pt] {
+    \begin{tabular}{c}
+      \Large \textbf{\color{upesnavy} UPES} \\
+      \scriptsize \textit{UNIVERSITY OF THE FUTURE}
+    \end{tabular}
+  };
+\end{tikzpicture}\\[0.8cm]
+
+{\large School of Computer Science}\\[0.2cm]
+{\Large \textbf{UNIVERSITY OF PETROLEUM \& ENERGY STUDIES,}}\\[0.2cm]
+{\large DEHRADUN -- 248007, Uttarakhand}\\[0.8cm]
+
+{\large \textbf{October 2026 \quad \textbar \quad Version 2.0}}
+\end{center}
+\end{titlepage}
+
+% ---------------------------------------------------------
+% CANDIDATES' DECLARATION (Page ii)
+% ---------------------------------------------------------
+\newpage
+\pagenumbering{roman}
+\setcounter{page}{2}
+
+\noindent{\Large \textbf{CANDIDATES' DECLARATION}}\\[-2pt]
+\noindent\rule{\textwidth}{1pt}\\[12pt]
+
+\noindent We hereby declare that the project work presented in this report, entitled ``\textbf{RepoGPT: An Agentic AI System for Codebase Understanding, Developer Onboarding, and Context-Aware Code Review}'', submitted in partial fulfilment of the requirements for the award of the degree of \textbf{Bachelor of Technology in Computer Science and Engineering with specialization in Data Science}, at the School of Computer Science, University of Petroleum and Energy Studies, Dehradun, is an authentic record of our own work, carried out from August 2026 to October 2026 under the guidance of \textbf{Dr. Archana Kumari}.
+
+\vspace{0.4cm}
+\noindent The work in this report has not been submitted by us for the award of any other degree or diploma. Wherever we have used the ideas, words or data of other people, we have named the source in the references.
+
+\vspace{2.5cm}
+\noindent\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}cc}
+\rule{6cm}{0.4pt} & \rule{6cm}{0.4pt} \\
+\textbf{Harsh Sinha} & \textbf{Anshuman Patel} \\
+SAP ID: 500120229 & SAP ID: 500122770 \\
+\end{tabular*}
+
+\vspace{2.0cm}
+\noindent\textbf{Date:} 12 October 2026 (Monday)\\
+\textbf{Place:} Dehradun
+
+% ---------------------------------------------------------
+% CERTIFICATE (Page iii)
+% ---------------------------------------------------------
+\newpage
+\noindent{\Large \textbf{CERTIFICATE}}\\[-2pt]
+\noindent\rule{\textwidth}{1pt}\\[12pt]
+
+\noindent This is to certify that the project report entitled ``\textbf{RepoGPT: An Agentic AI System for Codebase Understanding, Developer Onboarding, and Context-Aware Code Review}'', submitted by \textbf{Harsh Sinha} (SAP ID 500120229) and \textbf{Anshuman Patel} (SAP ID 500122770) in partial fulfilment of the requirements for the award of the degree of \textbf{Bachelor of Technology in Computer Science and Engineering with specialization in Data Science}, is a record of the work carried out by them under my supervision.
+
+\vspace{0.4cm}
+\noindent To the best of my knowledge, the work in this report has not been submitted elsewhere for the award of any other degree or diploma.
+
+\vspace{3.5cm}
+\noindent\rule{7cm}{0.4pt}\\
+\textbf{Dr. Archana Kumari}\\
+Project Mentor\\
+School of Computer Science, UPES, Dehradun\\[1.0cm]
+\textbf{Date:} \rule{4cm}{0.4pt}
+
+% ---------------------------------------------------------
+% ACKNOWLEDGEMENT (Page iv)
+% ---------------------------------------------------------
+\newpage
+\noindent{\Large \textbf{ACKNOWLEDGEMENT}}\\[-2pt]
+\noindent\rule{\textwidth}{1pt}\\[12pt]
+
+\noindent We are deeply grateful to our project mentor, \textbf{Dr. Archana Kumari}, for guiding us from the first proposal to this final report. Every review pushed us to ask a harder question: not only ``does the model produce an answer?'', but also ``can an engineer verify every line referenced, and would they trust this code review in production?''. That one foundational requirement shaped our entire architecture.
+
+\vspace{0.4cm}
+\noindent We thank the School of Computer Science, University of Petroleum and Energy Studies, Dehradun, for giving us the chance to work on an end-to-end, real-world systems and machine learning problem, and for the laboratories, computing environments, and guidance throughout our final year.
+
+\vspace{0.4cm}
+\noindent We are grateful to the open-source software community. RepoGPT stands on Python, FastAPI, LangGraph, Tree-sitter, ChromaDB, FastEmbed, bm25s, React 19, TypeScript, Tailwind CSS, Vite, NetworkX, and numerous other open tools. We also thank the authors of the foundational research papers and specifications we have cited; their work on dense embeddings, rank fusion, and code representation saved us from many false starts.
+
+\vspace{0.4cm}
+\noindent Finally, we thank our families and friends for their patience, encouragement, and support during the long evenings and weekends devoted to this engineering capstone.
+
+\vspace{1.5cm}
+\begin{flushright}
+\textbf{Harsh Sinha \quad \textbar \quad Anshuman Patel}
+\end{flushright}
+
+% ---------------------------------------------------------
+% ABSTRACT (Page v)
+% ---------------------------------------------------------
+\newpage
+\noindent{\Large \textbf{ABSTRACT}}\\[-2pt]
+\noindent\rule{\textwidth}{1pt}\\[12pt]
+
+\noindent In contemporary software engineering organizations and open-source communities, developers spend around 58\% of their time on program comprehension rather than writing new business logic. General-purpose Large Language Models (LLMs) suffer from severe hallucinations when queried on private codebases, producing non-existent function signatures without line-level citations. Furthermore, conventional CI/CD linters detect only local syntax issues and cannot reason about cross-file behavioral regressions or semantic security vulnerabilities in pull requests. RepoGPT is an agentic, production-grade AI platform engineered to resolve this friction.
+
+\vspace{0.3cm}
+\noindent RepoGPT operates via a deterministic, multi-stage architecture. Ingestion processes GitHub repositories or ZIP archives without executing user code, parsing Concrete Syntax Trees (CST) using Tree-sitter across five languages (Python, TypeScript, JavaScript, Java, and Go). High-entropy secrets and authentication tokens are scrubbed prior to multi-tier indexing (384-d FastEmbed vector embeddings, BM25s sparse lexical indices, and NetworkX call graphs). Question answering is orchestrated by a stateful LangGraph state machine combining Reciprocal Rank Fusion (RRF with $k=60$), cross-encoder reranking, and dynamic context sufficiency scoring with HyDE query expansion. Crucially, all answers strictly enforce verified inline $[S\#]$ citations linked to exact line spans and emit a four-factor calibrated confidence metric. In Phase 2, RepoGPT analyzes git pull requests, extracting touched hunks, traversing the caller blast radius, and delivering context-aware security and architectural defect findings for human-in-the-loop triage before posting comments to GitHub.
+
+\vspace{0.3cm}
+\noindent An evaluation harness computes Hit@k, MRR, nDCG@k, citation precision and recall, and Expected Calibration Error across five retrieval strategies on a 30-question TaskFlow benchmark; the measured comparison is pending a full run (Chapter 6). On six seeded pull-request defects, the rule-based offline reviewer finds all six within three lines, which validates the review pipeline but not general review quality. All 230 backend tests and 24 frontend tests pass, with about 72\% backend statement-and-branch coverage. Part II of this document contains the complete IEEE-compliant Software Requirements Specification (SRS).
+
+\vspace{0.5cm}
+\noindent\textbf{Keywords:} codebase intelligence, agentic RAG, concrete syntax trees, reciprocal rank fusion, autonomous code review, confidence calibration, developer onboarding.
+
+% ---------------------------------------------------------
+% VERSION HISTORY (Page vi)
+% ---------------------------------------------------------
+\newpage
+\noindent{\Large \textbf{VERSION HISTORY}}\\[-2pt]
+\noindent\rule{\textwidth}{1pt}\\[12pt]
+
+\noindent This report went through three formal versions. Each version was reviewed and validated against our implementation milestones with our mentor, Dr. Archana Kumari. Version 2.0 represents the final, verified document.
+
+\vspace{0.4cm}
+\begin{table}[H]
+\centering
+\begin{tabularx}{\textwidth}{|C{1.5cm}|C{2.4cm}|X|X|C{2.0cm}|}
+\hline
+\rowcolor{lightgray}
+\textbf{Version} & \textbf{Date} & \textbf{What changed} & \textbf{Reason for change} & \textbf{Mentor sign} \\ \hline
+1.0 & Wed, 7 Oct 2026 & First complete draft of Chapters 1 to 3: problem definition, literature review, and requirement analysis with feasibility. & Initial draft shared to agree on academic scope and architectural boundaries. & \\ \hline
+1.1 & Fri, 9 Oct 2026 & Added Chapters 4 to 6: system design, implementation with architecture diagrams, and benchmark test results. & Incorporated Phase 1 AST parsing, RRF retrieval evaluation, and Docker topology. & \\ \hline
+2.0 & Mon, 12 Oct 2026 & Final version. Added Chapter 7, abstract, references, and complete SRS as Part II. Added Phase 2 PR review evaluation and live system latency metrics. & Final submission for major project capstone evaluation. & \\ \hline
+\end{tabularx}
+\end{table}
+
+\vspace{0.5cm}
+\noindent\textbf{How to read this report}
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Part I (Chapters 1 to 7)} is the project report. It documents the engineering journey: the industry problem, foundational literature, system architecture, implementation details, testing results, and conclusions.
+  \item \textbf{Part II} is the formal Software Requirements Specification (SRS). It details the complete functional requirements (FR-01 to FR-12), non-functional constraints, mathematical formulations, and UML/DFD analysis models.
+  \item Code artifacts and line spans are cited in $[S\#]$ format, directly matching the verifiable citation engine implemented in RepoGPT.
+  \item Numbers in square brackets, for example [6], refer to the scholarly references listed at the end of Part I. Abbreviations such as AST, RRF, or nDCG are defined in SRS Appendix A.
+\end{itemize}
+
+% ---------------------------------------------------------
+% TABLE OF CONTENTS (Pages vii - ix)
+% ---------------------------------------------------------
+\newpage
+\tableofcontents
+
+\newpage
+\listoffigures
+
+\newpage
+\listoftables
+
+% =========================================================
+% PART I: PROJECT REPORT
+% =========================================================
+\newpage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+% ---------------------------------------------------------
+% CHAPTER 1: INTRODUCTION
+% ---------------------------------------------------------
+\chapter{Introduction}
+
+\section{Background and Problem}
+In modern software engineering, software systems are large, distributed, and evolve at a rapid pace. A large field study of professional developers found that about 58\% of their time goes to program comprehension rather than authoring new features [30]. When engineers join a new engineering team or when developers contribute to complex open-source ecosystems, this onboarding cognitive friction translates into weeks of lost productivity and delayed release cycles.
+
+\vspace{0.2cm}
+General-purpose Large Language Models (LLMs) have demonstrated impressive coding aptitude. However, when applied naively to private, proprietary codebases, they present fatal limitations. First, off-the-shelf models exhibit hallucinations: they invent plausible-sounding function signatures, non-existent configuration keys, and obsolete imports because they lack real-time access to the active codebase [4]. Second, complex repositories span hundreds of thousands of lines of code, exceeding the effective attention limits of large context windows. Third, conversational assistants provide prose explanations without line-level provenance, making it difficult for engineers to verify assertions. Fourth, in continuous integration (CI) workflows, conventional static linters detect superficial syntax or style rules but fail to reason about multi-file behavioral changes, caller blast radius, or semantic regression vulnerabilities in pull requests.
+
+\begin{problembox}
+Software engineers spend more than half of their working time understanding code they did not write [30]. Standard conversational AI tools suffer from hallucinated API contracts, context window saturation, and a lack of verifiable line-level citations linking explanations to source code. Furthermore, conventional code review tools remain context-blind, failing to analyze cross-file blast radiuses and subtle logic regressions introduced in pull requests.
+\end{problembox}
+
+\section{Objectives}
+RepoGPT was engineered with nine concrete, measurable objectives:
+\begin{enumerate}[leftmargin=2em]
+  \item \textbf{Deterministic Multi-Language Parsing:} Ingest public/private GitHub repositories and ZIP archives, extracting Concrete Syntax Trees (CST) across five core programming languages without compiling or executing user code.
+  \item \textbf{Multi-Tier Indexing:} Generate dense 384-d vector embeddings, sparse code-aware BM25 lexical indices, and NetworkX dependency graphs per repository snapshot.
+  \item \textbf{Agentic Query Routing:} Adaptively route natural-language developer queries between keyword, dense vector, and hybrid strategies based on query intent.
+  \item \textbf{Context Sufficiency \& Re-querying:} Formally score retrieved context relevance ($\ge 0.30$) and trigger Hypothetical Document Embeddings (HyDE) query expansion upon retrieval deficit.
+  \item \textbf{Strict Inline Citations:} Enforce verifiable $[S\#]$ citations in generated answers, mapping each claim to exact file paths and line ranges and removing citations that point to no retrieved source.
+  \item \textbf{Four-Factor Confidence Calibration:} Compute an explainable composite confidence score based on retrieval relevance, citation validity, question coverage, and factual grounding.
+  \item \textbf{Structural Architecture Visualization:} Construct interactive dependency graphs rendering caller chains, PageRank centrality, degree distributions, and circular import cycles.
+  \item \textbf{Context-Aware PR Review:} Parse git diff hunks, map them to changed symbols, retrieve code from dependent files (1-hop), run sandboxed static analysis, and categorize defects by severity.
+  \item \textbf{Human-in-the-Loop Triage \& Publishing:} Provide granular triage controls (Accept, Reject, Edit) and publish approved review comments directly to GitHub PR threads.
+\end{enumerate}
+
+\section{Scope}
+\noindent\textbf{In scope.} Git repositories and source archives in Python, TypeScript, JavaScript, Java, and Go; AST extraction of classes, functions, and import statements; entropy-based secret redaction; hybrid RRF retrieval ($k=60$) with cross-encoder reranking; LangGraph stateful multi-step reasoning; automated onboarding overview synthesis; interactive dependency graph visualization; pull request diff parsing and human-in-the-loop triage; and deployment as a containerized multi-tier stack with Caddy auto-TLS.
+
+\vspace{0.2cm}
+\noindent\textbf{Out of scope.} RepoGPT is not an automated code execution sandbox or compiler. It strictly does not build, run tests, or execute user repository code. In Phase 2 PR reviews, RepoGPT never merges pull requests, creates branches, or commits code changes autonomously; all actions require human approval.
+
+\section{Our Contribution}
+While vector databases and RAG concepts exist individually, RepoGPT introduces an integrated, verifiable engineering architecture tailored specifically for code intelligence:
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Deterministic AST Chunking with Header Enriched Context:} Unlike naive text splitters that break syntax boundaries, RepoGPT slices code at symbol boundaries (classes, functions), prepending module paths and signature cards to maintain semantic clarity.
+  \item \textbf{Hybrid Reciprocal Rank Fusion ($k=60$) with Neural Reranking:} Combining sparse lexical tokens (BM25s with code-token splitting) and dense 384-d semantic representations (FastEmbed bge-small), refined by a cross-encoder reranker.
+  \item \textbf{LangGraph Cyclic Agent with Context Sufficiency Check:} A 10-node state machine that evaluates retrieved context sufficiency and automatically executes HyDE query reformulation when context is inadequate.
+  \item \textbf{Verifiable Inline Citation \& Confidence Calibration Pipeline:} A post-processor that keeps only $[S\#]$ references pointing to a retrieved source, runs an LLM grounding check, and calculates a calibrated scalar confidence score ($0.35R + 0.20C + 0.15K + 0.30G$).
+  \item \textbf{Blast-Radius PR Review with Human Sign-off:} An automated PR review pipeline that maps touched lines to AST symbols, retrieves code from files that depend on the changed file, runs Ruff, and presents structured findings for human review prior to GitHub publishing.
+  \item \textbf{Zero-Key Offline Execution Mode:} Fully functional local execution using CPU-based FastEmbed ONNX models and deterministic mock providers, requiring zero paid external API keys.
+\end{itemize}
+
+\section{Organisation of the Report}
+The remainder of this report is organized as follows: Chapter 2 reviews foundational academic literature and existing tools; Chapter 3 discusses requirement analysis and feasibility; Chapter 4 presents the high-level system architecture and security design; Chapter 5 details technical implementation and user interfaces; Chapter 6 reports empirical benchmark evaluation results and system latency; and Chapter 7 concludes the report and discusses future directions. Part II contains the complete Software Requirements Specification (SRS).
+
+% ---------------------------------------------------------
+% CHAPTER 2: BACKGROUND STUDY
+% ---------------------------------------------------------
+\chapter{Background Study}
+
+\section{Developer Cognitive Load and Code Understanding}
+Davenport and Harris argue that analytical systems create value only when people act on their outputs [16]. For mission-critical engineering workflows, Rudin argued that when interpretable, explainable models perform on par with black-box architectures, interpretable systems must always be preferred [17]. Ribeiro et al. showed that explaining the evidence behind individual predictions helps people decide whether to trust a model [18]. In software development, an engineer deciding whether to merge a pull request or refactor an authentication module requires verifiable line-level citations, not ungrounded conversational prose.
+
+\section{Methods We Build On}
+Table 2.1 summarizes the foundational concepts from the academic literature and how RepoGPT incorporates each into its architecture.
+
+\begin{table}[H]
+\centering
+\caption{Ideas from the literature and how RepoGPT uses them}
+\begin{tabularx}{\textwidth}{|L{3.0cm}|X|X|}
+\hline
+\rowcolor{lightgray}
+\textbf{Research Area} & \textbf{Foundational Literature} & \textbf{Implementation in RepoGPT} \\ \hline
+Retrieval-Augmented Generation & Lewis et al. (NeurIPS 2020) [1]; Gao et al. (Survey 2023) [4] & Grounding LLM code synthesis on dynamic repository chunks instead of static parametric weights. \\ \hline
+Bi-Modal Code Representations & Feng et al. (CodeBERT 2020) [2]; Guo et al. (GraphCodeBERT 2021) [3] & Using 384-d code-aware embeddings (bge-small-en-v1.5) to align natural-language queries with AST tokens. \\ \hline
+Sparse Lexical Retrieval & Robertson and Zaragoza (BM25 2009) [5] & Exact matching of identifiers, error codes, and camelCase tokens via \texttt{bm25s} with path boosting. \\ \hline
+Rank Aggregation & Cormack et al. (RRF 2009) [6] & Reciprocal Rank Fusion ($k=60$) combining BM25 lexical scores and dense cosine similarities. \\ \hline
+Zero-Shot Query Expansion & Gao et al. (HyDE 2023) [7] & Hypothetical code document generation for query reformulation when sufficiency falls below 0.30. \\ \hline
+Cross-Encoder Reranking & Nogueira and Cho (BERT Rerank 2019) [8] & Deep contextual cross-attention model scoring top 30 candidates down to top 8 context chunks. \\ \hline
+Concrete Syntax Trees & Tree-sitter Authors (2024) [9] & Incremental concrete parsing across 5 languages extracting function and class hierarchies. \\ \hline
+Cyclic State Machines & LangGraph Authors (LangChain 2024) [10] & Stateful cyclic graph orchestration for iterative retrieval, evaluation, and citation verification. \\ \hline
+\end{tabularx}
+\end{table}
+
+\section{Existing Tools and the Gap}
+Table 2.2 compares RepoGPT against existing code intelligence and review solutions available to software teams.
+
+\begin{table}[H]
+\centering
+\caption{RepoGPT compared with existing tools}
+\begin{tabularx}{\textwidth}{|X|C{2.6cm}|C{2.6cm}|C{2.6cm}|C{2.6cm}|}
+\hline
+\rowcolor{lightgray}
+\textbf{Capability} & \textbf{General LLMs (ChatGPT/Claude)} & \textbf{IDE Copilots (Inline Auto)} & \textbf{Static Linters (SonarQube)} & \textbf{RepoGPT} \\ \hline
+Ingests full private git repositories & No (manual paste) & Active buffer only & Yes & Yes (URL or ZIP) \\ \hline
+Concrete Syntax Tree (AST) chunking & No & No & AST parsing & Yes (5 languages) \\ \hline
+Deterministic hybrid retrieval (RRF) & No & No & No & Yes ($k=60$ + Rerank) \\ \hline
+Line-level verifiable citations & No & No & Line warnings & Yes ($[S\#]$ verified) \\ \hline
+Calibrated confidence scoring & No & No & No & Yes (4-factor metric) \\ \hline
+Interactive dependency call graph & No & No & Static reports & Yes (ELK layout) \\ \hline
+Caller blast-radius PR review & No & No & Local hunk only & Yes (AST callers) \\ \hline
+Human-in-the-loop GitHub publish & No & No & CI check pass/fail & Yes (Triage + REST) \\ \hline
+Zero-key offline execution & No & No & Yes & Yes (FastEmbed/Fake) \\ \hline
+\end{tabularx}
+\end{table}
+
+\noindent General LLMs hold extensive general programming knowledge but hallucinate on private architectures. IDE copilots excel at line completion but lack full repository context. Static linters catch syntactic violations but cannot reason about cross-file architectural regressions. RepoGPT bridges this gap by unifying deterministic multi-index retrieval, verified line-level citations, and context-aware blast-radius PR reviews into an open, auditable platform.
+
+% ---------------------------------------------------------
+% CHAPTER 3: REQUIREMENT ANALYSIS AND FEASIBILITY
+% ---------------------------------------------------------
+\chapter{Requirement Analysis and Feasibility}
+
+\section{How We Gathered the Requirements}
+We followed a systematic four-stage requirements engineering methodology:
+\begin{enumerate}[leftmargin=2em]
+  \item \textbf{Developer Onboarding Field Study:} We analyzed onboarding bottlenecks experienced by junior engineers and open-source contributors, identifying that navigating unfamiliar architectural call chains and locating key entry points consume the majority of onboarding time.
+  \item \textbf{Code Review Defect Pattern Analysis:} We examined common pull request regression patterns, noting that subtle bugs often originate from changed function signatures breaking callers in distant, uninspected files.
+  \item \textbf{User Story Synthesis:} Requirements were formalized as user stories (e.g., ``As a junior engineer, I want conversational answers with verifiable file and line citations, so that I can independently verify the explanation against source code'').
+  \item \textbf{Standards-Compliant Specification:} Stories were decomposed into functional requirements (FR-01 to FR-12) with explicit priority rankings (High, Medium, Low) conforming to IEEE Std 830-1998 [19] and ISO/IEC/IEEE 29148:2018 [20].
+\end{enumerate}
+
+\section{Requirements at a Glance}
+The system defines 12 core functional requirements: multi-language AST parsing (FR-01), entropy-based secret scanning (FR-02), multi-index representation (FR-03), hybrid RRF retrieval (FR-04), cross-encoder reranking (FR-05), LangGraph agentic QA (FR-06), verifiable citation extraction (FR-07), four-factor confidence calibration (FR-08), ELK dependency graph visualizer (FR-09), automated onboarding overview (FR-10), context-aware PR review (FR-11), and human-in-the-loop PR publishing (FR-12). Non-functional requirements set targets such as sub-120~ms retrieval latency, zero code execution security, multi-tenant database isolation, and WCAG 2.1 AA accessibility.
+
+\section{Feasibility Study}
+A formal feasibility assessment [23] was conducted prior to implementation, as summarized in Table 3.1.
+
+\begin{table}[H]
+\centering
+\caption{Feasibility of the RepoGPT project}
+\begin{tabularx}{\textwidth}{|L{2.6cm}|X|C{2.4cm}|}
+\hline
+\rowcolor{lightgray}
+\textbf{Dimension} & \textbf{Evaluation and Findings} & \textbf{Verdict} \\ \hline
+Technical & All core modules utilize mature, production-grade open-source technologies (FastAPI, Tree-sitter, LangGraph, ChromaDB, bm25s, React 19, NetworkX). ONNX-based FastEmbed eliminates CUDA/GPU requirements. & Highly Feasible \\ \hline
+Economic & Built entirely on open-source frameworks. CPU-only embeddings and local LLM options (Ollama, deterministic fake provider) allow full execution with zero API subscription costs. & Highly Feasible (Zero Cost) \\ \hline
+Operational & Integrates naturally into existing developer workflows via standard GitHub repository URLs, ZIP archives, diff uploads, and webhooks without modifying local developer environments. & Highly Feasible \\ \hline
+Legal \& Security & Ingested code is treated strictly as passive text with zero code execution. Sensitive API tokens and credentials are encrypted at rest using Fernet (AES-128-CBC with HMAC-SHA256), in line with the DPDP Act 2023 [22]. & Feasible with controls \\ \hline
+Schedule & Planned and delivered across 16 weeks (3 August to 20 November 2026) adhering to a 13-milestone critical path (SRS Table 2.11). & Feasible on schedule \\ \hline
+\end{tabularx}
+\end{table}
+
+\section{Software Process Model}
+RepoGPT was developed using an iterative and incremental process model [24, 25]. Development was structured into 13 vertical milestones (M0 through M12), each progressing through the four-stage cycle depicted in Figure 3.1. Each increment delivered a functional slice (API, data model, tests, and user interface) guarded by strict quality gates before advancing to subsequent milestones.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=1.8cm, auto]
+  \tikzstyle{block} = [rectangle, draw=upesnavy, fill=blue!5, text width=3.4cm, text centered, rounded corners=3pt, minimum height=1.2cm, font=\small, line width=0.8pt]
+  \tikzstyle{line} = [draw=upesnavy, -{Latex[length=2.5mm]}, line width=1pt]
+
+  \node [block] (plan) {\textbf{1. Plan Milestone}\\{Specify requirements \& update PROGRESS.md}};
+  \node [block, right=2.0cm of plan] (build) {\textbf{2. Build Slice}\\{Services, AST parsers, API \& React UI}};
+  \node [block, below=1.4cm of build] (test) {\textbf{3. Automated Test}\\{Unit, integration, mypy, lint \& Vitest}};
+  \node [block, below=1.4cm of plan] (review) {\textbf{4. Review \& Record}\\{Verify exit criteria \& record ADR in DECISIONS.md}};
+
+  \path [line] (plan) -- (build);
+  \path [line] (build) -- (test);
+  \path [line] (test) -- (review);
+  \path [line] (review) -- (plan);
+\end{tikzpicture}
+\caption{The iterative and incremental cycle used for every milestone}
+\label{fig:process_cycle}
+\end{figure}
+
+% ---------------------------------------------------------
+% CHAPTER 4: SYSTEM DESIGN
+% ---------------------------------------------------------
+\chapter{System Design}
+
+\section{Design Goals}
+Five architectural principles governed the design of RepoGPT:
+\begin{enumerate}[leftmargin=2em]
+  \item \textbf{Verifiable Grounding:} Every factual statement must cite exact repository files and line numbers $[S\#]$; no assertion is accepted without provenance.
+  \item \textbf{Zero Code Execution:} Ingested repositories are treated strictly as inert text. The system never executes, builds, or imports user code.
+  \item \textbf{Strict Multi-Tenancy:} All database records and vector embeddings are partitioned by repository ID (\texttt{repo\_id}); one shared access check guards every repository-scoped endpoint.
+  \item \textbf{Provider Adaptability:} Pluggable abstractions decouple the core engine from external LLM vendors, vector databases, and embedding models.
+  \item \textbf{Explainable Confidence:} Confidence is computed as a transparent, four-factor mathematical score rather than an opaque model output.
+\end{enumerate}
+
+\section{Architecture at a Glance}
+Figure 4.1 illustrates the high-level system architecture of RepoGPT, showing the flow of information from external source inputs to presentation layers.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=1.2cm, auto]
+  \tikzstyle{sourcebox} = [rectangle, draw=gray!80, fill=white, rounded corners=2pt, text width=2.8cm, text centered, minimum height=0.9cm, font=\scriptsize, line width=0.6pt]
+  \tikzstyle{corebox} = [rectangle, draw=upesnavy, fill=blue!4, rounded corners=2pt, text width=3.8cm, text centered, minimum height=0.9cm, font=\scriptsize, line width=0.8pt]
+  \tikzstyle{uibox} = [rectangle, draw=accentgreen!80!black, fill=green!4, rounded corners=2pt, text width=2.8cm, text centered, minimum height=0.9cm, font=\scriptsize, line width=0.6pt]
+  \tikzstyle{arrow} = [draw=upesnavy, -{Latex[length=2mm]}, line width=0.8pt]
+
+  % Sources (Left)
+  \node [sourcebox] (gh) {\textbf{GitHub REST}\\{Tarballs, PRs, Webhooks}};
+  \node [sourcebox, below=0.4cm of gh] (zip) {\textbf{ZIP Archive}\\{Local source upload}};
+  \node [sourcebox, below=0.4cm of zip] (pr) {\textbf{Unified Diff}\\{PR patch files}};
+  \node [sourcebox, below=0.4cm of pr] (user) {\textbf{Developer Query}\\{Natural-language questions}};
+
+  % Core Pipeline (Center)
+  \node [corebox, right=1.6cm of gh] (c1) {\textbf{1. Ingest \& Sanitize}\\{Filter, ignore, redact secrets}};
+  \node [corebox, below=0.4cm of c1] (c2) {\textbf{2. Parse \& Index}\\{Tree-sitter CST, FastEmbed, BM25s}};
+  \node [corebox, below=0.4cm of c2] (c3) {\textbf{3. Agentic RAG Engine}\\{LangGraph, RRF ($k=60$), Cross-Encoder}};
+  \node [corebox, below=0.4cm of c3] (c4) {\textbf{4. Blast-Radius Review}\\{Touched symbols, callers, linters}};
+
+  % UI Outputs (Right)
+  \node [uibox, right=1.6cm of c1] (ui_chat) {\textbf{Ask RepoGPT}\\{Grounded chat, verified $[S\#]$}};
+  \node [uibox, below=0.4cm of ui_chat] (ui_graph) {\textbf{Dependency Graph}\\{ELK layout, PageRank, cycles}};
+  \node [uibox, below=0.4cm of ui_graph] (ui_exp) {\textbf{Code Explorer}\\{Symbol outline, line permalinks}};
+  \node [uibox, below=0.4cm of ui_exp] (ui_rev) {\textbf{PR Review Dashboard}\\{Human triage, publish to GitHub}};
+
+  % Connections
+  \path [arrow] (gh) -- (c1);
+  \path [arrow] (zip) -- (c1);
+  \path [arrow] (pr) -- (c4);
+  \path [arrow] (user) -- (c3);
+
+  \path [arrow] (c1) -- (c2);
+  \path [arrow] (c2) -- (c3);
+  \path [arrow] (c2) -- (c4);
+
+  \path [arrow] (c3) -- (ui_chat);
+  \path [arrow] (c2) -- (ui_graph);
+  \path [arrow] (c2) -- (ui_exp);
+  \path [arrow] (c4) -- (ui_rev);
+\end{tikzpicture}
+\caption{RepoGPT at a glance: data acquisition, processing core, and interface surfaces}
+\label{fig:arch_glance}
+\end{figure}
+
+\section{Modules}
+The functional modules of RepoGPT correspond directly to the developer decision and intelligence lifecycle: Understand, Explore, Query, Review, and Benchmark (Figure 4.2).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.6cm, auto]
+  \tikzstyle{header} = [rectangle, draw=upesnavy, fill=upesnavy, text=white, text width=2.4cm, text centered, minimum height=0.6cm, font=\scriptsize\bfseries]
+  \tikzstyle{mod} = [rectangle, draw=gray!60, fill=gray!5, text width=2.4cm, text centered, minimum height=0.65cm, font=\tiny]
+
+  % Columns
+  \node [header] (h1) {Understand};
+  \node [header, right=0.3cm of h1] (h2) {Explore};
+  \node [header, right=0.3cm of h2] (h3) {Query (RAG)};
+  \node [header, right=0.3cm of h3] (h4) {Review (PR)};
+  \node [header, right=0.3cm of h4] (h5) {Benchmark};
+
+  % Column 1
+  \node [mod, below=0.3cm of h1] (m11) {Archive Ingestion};
+  \node [mod, below=0.2cm of m11] (m12) {Tree-sitter AST};
+  \node [mod, below=0.2cm of m12] (m13) {Secret Redaction};
+  \node [mod, below=0.2cm of m13] (m14) {Overview Generator};
+
+  % Column 2
+  \node [mod, below=0.3cm of h2] (m21) {Code Explorer};
+  \node [mod, below=0.2cm of m21] (m22) {Symbol Outline};
+  \node [mod, below=0.2cm of m22] (m23) {Dependency Graph};
+  \node [mod, below=0.2cm of m23] (m24) {Cycle Detection};
+
+  % Column 3
+  \node [mod, below=0.3cm of h3] (m31) {Intent Router};
+  \node [mod, below=0.2cm of m31] (m32) {Hybrid RRF ($k=60$)};
+  \node [mod, below=0.2cm of m32] (m33) {Cross-Encoder};
+  \node [mod, below=0.2cm of m33] (m34) {LangGraph QA};
+
+  % Column 4
+  \node [mod, below=0.3cm of h4] (m41) {Diff Parser (unidiff)};
+  \node [mod, below=0.2cm of m41] (m42) {AST Blast-Radius};
+  \node [mod, below=0.2cm of m42] (m43) {Static Linters};
+  \node [mod, below=0.2cm of m43] (m44) {Triage \& Publish};
+
+  % Column 5
+  \node [mod, below=0.3cm of h5] (m51) {TaskFlow 30Q Suite};
+  \node [mod, below=0.2cm of m51] (m52) {Hit@K \& MRR / nDCG};
+  \node [mod, below=0.2cm of m52] (m53) {ECE Calibration};
+  \node [mod, below=0.2cm of m53] (m54) {Seeded Patch Eval};
+\end{tikzpicture}
+\caption{RepoGPT functional modules arranged by developer intelligence workflow}
+\label{fig:modules_flow}
+\end{figure}
+
+\section{Data and Security Design}
+RepoGPT persists data into MongoDB 8.0, Redis 7, and ChromaDB:
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{MongoDB Document Schemas:} The main collections are \texttt{users}, \texttt{sessions}, \texttt{repositories}, \texttt{repo\_members}, \texttt{files}, \texttt{symbols}, \texttt{chunks}, \texttt{graph\_edges}, \texttt{conversations}, \texttt{messages}, \texttt{reviews}, \texttt{eval\_runs} and \texttt{audit\_logs}. Data is partitioned by \texttt{repo\_id}, and every repository-scoped endpoint checks the caller's role on that repository, answering 404 otherwise.
+  \item \textbf{Authentication \& Session Security:} Passwords are hashed using Argon2id. Sessions use signed JSON Web Tokens (15-minute expiry) with refresh token family rotation and theft detection.
+  \item \textbf{Secret Protection:} Personal Access Tokens (PATs) are encrypted at rest with Fernet (\texttt{cryptography.fernet}: AES-128-CBC with HMAC-SHA256) and are never placed in the job queue.
+  \item \textbf{Container Hardening:} The API and worker containers run as a non-root user (\texttt{UID 10001}) with read-only root filesystems, dropped Linux capabilities (\texttt{cap\_drop: [ALL]}), and dedicated network isolation.
+\end{itemize}
+
+% ---------------------------------------------------------
+% CHAPTER 5: IMPLEMENTATION
+% ---------------------------------------------------------
+\chapter{Implementation}
+
+\section{Technology and Size}
+Table 5.1 outlines the primary technologies and approximate source code volume (lines, rounded) of each component of RepoGPT.
+
+\begin{table}[H]
+\centering
+\caption{Technologies and size of each component in RepoGPT}
+\begin{tabularx}{\textwidth}{|L{3.2cm}|X|R{2.4cm}|}
+\hline
+\rowcolor{lightgray}
+\textbf{Component} & \textbf{Technology Stack} & \textbf{Lines of Code} \\ \hline
+Backend API, Core \& Persistence & Python 3.12, FastAPI, Pydantic v2, PyMongo Async, Celery & 7,900 \\ \hline
+Ingestion, Parsing \& Indexing & Tree-sitter Language Pack, Tiktoken, Pathspec, FastEmbed, bm25s & 5,900 \\ \hline
+Agentic RAG \& Retrieval & LangGraph, cross-encoder reranker, LLM providers & 4,000 \\ \hline
+PR Review Engine & Unidiff, Ruff, GitHub REST Client & 1,900 \\ \hline
+Graph, Analysis \& Evaluation & NetworkX, metrics and evaluation harness & 3,000 \\ \hline
+Web Application (SPA) & React 19, TypeScript, Vite, Tailwind CSS v4, @xyflow/react, ELKjs & 13,100 \\ \hline
+Infrastructure \& CI & Docker Compose v2, Caddy 2, GitHub Actions Workflows & 1,400 \\ \hline
+Backend Tests & pytest, pytest-asyncio, respx & 6,000 \\ \hline
+\textbf{Total} & \textbf{Hand-written source (excluding generated API types and test fixtures)} & \textbf{about 43,000} \\ \hline
+\end{tabularx}
+\end{table}
+
+\section{The Ingestion and AST Parsing Layer}
+The ingestion engine processes repository tarballs or ZIP archives without executing user code. Ingested archives are checked against security rules: path traversals (\texttt{..}) and zip-bomb ratios ($> 100:1$) reject the archive, while symlinks and special files are skipped and never extracted. File text is redacted before chunking: known token formats (AWS keys, GitHub/GitLab/Slack/Stripe tokens, JWTs, PEM private keys, connection-string passwords) and values assigned to sensitive keys such as \texttt{SECRET\_KEY} or \texttt{DB\_PASSWORD}, quoted or in \texttt{.env}/YAML form, when they are high-entropy ($H \ge 3.5$) or mix letters with digits or symbols.
+
+\vspace{0.2cm}
+Parsing uses Tree-sitter across Python, TypeScript, JavaScript, Java, and Go via \texttt{ParserRegistry}. Concrete Syntax Trees extract functions, classes, imports, and docstrings. The \texttt{CodeChunker} slices symbols into chunks ($\le 512$ tokens), prepending deterministic file and module metadata headers to preserve context during embedding generation.
+
+\section{How the Agentic RAG and Retrieval Work}
+RepoGPT uses a multi-tier agentic retrieval pipeline:
+\begin{enumerate}[leftmargin=2em]
+  \item \textbf{Intent Routing:} Heuristic rules (optionally refined by the LLM) classify the query intent and pick a strategy: locate, explain and flow questions use hybrid retrieval with reranking, configuration and dependency questions use hybrid retrieval, and architecture questions use dense vectors with directory summaries.
+  \item \textbf{Hybrid Retrieval \& RRF:} Dense cosine vector similarity from ChromaDB and lexical BM25 scores from \texttt{bm25s} are fused using Reciprocal Rank Fusion:
+  \begin{equation}
+    RRF\_Score(d) = \sum_{m \in \{\text{Vector}, \text{BM25}\}} \frac{1}{60 + r_m(d)}
+  \end{equation}
+  \item \textbf{Cross-Encoder Reranking:} Each retriever returns up to 50 candidates; after fusion the top 30 are reranked with \texttt{ms-marco-MiniLM-L-6-v2} and the best 8 form the context.
+  \item \textbf{Context Sufficiency Assessment:} The LangGraph state machine evaluates context relevance. If the sufficiency score is below 0.30, the agent executes HyDE query reformulation and repeats retrieval.
+  \item \textbf{Citation Verification \& Calibration:} Emitted $[S\#]$ citations are kept only if they point to a retrieved source, and an LLM grounding check reviews the answer. Answers are assigned an explainable four-factor confidence score:
+  \begin{equation}
+    Confidence = 0.35 R + 0.20 C_{val} + 0.15 K + 0.30 G
+  \end{equation}
+  where $R$ is retrieval relevance, $C_{val}$ is citation validity, $K$ is citation coverage (share of paragraphs with a valid citation), and $G$ is an LLM grounding verdict (left out and the weights renormalised when unavailable).
+\end{enumerate}
+
+\section{Autonomous Context-Aware PR Review}
+The Phase 2 review engine accepts pull request diffs via webhook or direct upload. Diffs are parsed into hunks via \texttt{unidiff} and mapped to AST symbols to determine touched classes and functions. RepoGPT looks up files that import or call the changed file in the dependency graph (1-hop) and retrieves their code that uses the changed symbols, plus related tests and project conventions. Modified Python files undergo sandboxed static analysis via an isolated Ruff runner (rules E9, F, B and the flake8-bandit S rules). Findings are synthesized into four severity tiers (Critical, High, Medium, Low) and presented in an interactive dashboard for human triage (Accept, Reject, Edit) before comments are published to GitHub.
+
+\section{Screens of the Working Product}
+Figure 5.1 lists the main screens of the product. The panels below are placeholders describing each screen; replace them with screenshots captured from a running instance before submission.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[b]{0.48\textwidth}
+  \screenpreview{Figure 5.1: Overview Dashboard}{Language breakdown, indexed lines, symbol and chunk counts, automated architecture tour, and entry points.}
+  \caption{Overview: system tour and stack}
+  \label{fig:screen_overview}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\textwidth}
+  \screenpreview{Figure 5.2: Grounded Chat Assistant}{Agentic conversational interface with verified [S\#] citations, inline code chips, and suggested questions.}
+  \caption{Ask RepoGPT: grounded Q\&A}
+  \label{fig:screen_chat}
+\end{subfigure}
+
+\vspace{0.3cm}
+\begin{subfigure}[b]{0.48\textwidth}
+  \screenpreview{Figure 5.3: Retrieval Evidence \& Trace}{Retrieved candidate chunks, cross-encoder scores, citation validity check, and 4-factor confidence gauge.}
+  \caption{Evidence panel: trace \& confidence}
+  \label{fig:screen_evidence}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\textwidth}
+  \screenpreview{Figure 5.4: Interactive Dependency Graph}{ELK-layout module dependency graph, PageRank centrality colors, degree counters, and cycle alerts.}
+  \caption{Dependency graph: AST call chains}
+  \label{fig:screen_graph}
+\end{subfigure}
+
+\vspace{0.3cm}
+\begin{subfigure}[b]{0.48\textwidth}
+  \screenpreview{Figure 5.5: Codebase Explorer}{3-pane file tree, concrete syntax symbol outline, syntax-highlighted viewer, and line deep-links.}
+  \caption{Explorer: tree \& symbol outline}
+  \label{fig:screen_explorer}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\textwidth}
+  \screenpreview{Figure 5.6: Context-Aware PR Review}{Diff viewer with touched symbol mapping, caller blast-radius expansion, and Ruff static analysis.}
+  \caption{PR Review: blast-radius analysis}
+  \label{fig:screen_review}
+\end{subfigure}
+
+\vspace{0.3cm}
+\begin{subfigure}[b]{0.48\textwidth}
+  \screenpreview{Figure 5.7: Human-in-the-Loop Triage}{Accept, Reject, and Edit controls for review findings with live preview and GitHub publish trigger.}
+  \caption{Review triage: human sign-off}
+  \label{fig:screen_triage}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\textwidth}
+  \screenpreview{Figure 5.8: Benchmark Evaluation View}{Multi-strategy comparison charts (Hit@K, MRR, nDCG), latency breakdown, and 10-bin calibration curve.}
+  \caption{Evaluation: TaskFlow benchmark}
+  \label{fig:screen_eval}
+\end{subfigure}
+\caption{User interface views of the RepoGPT platform across core developer workflows}
+\label{fig:screenshots}
+\end{figure}
+
+% ---------------------------------------------------------
+% CHAPTER 6: TESTING AND RESULTS
+% ---------------------------------------------------------
+\chapter{Testing and Results}
+
+\section{How We Tested}
+We implemented a multi-tier test pyramid: unit tests for single functions, integration tests against in-memory database fakes, an OpenAPI route-enumeration test plus a tenant-isolation test with real (existing) resources, Vitest component tests, and benchmark evaluations against the TaskFlow 30-question ground-truth repository and six seeded PR vulnerability patches.
+
+\section{Test Results}
+The automated test suites were executed on the final code revision, as summarized in Table 6.1.
+
+\begin{table}[H]
+\centering
+\caption{Results of the automated test suites}
+\begin{tabularx}{\textwidth}{|L{3.6cm}|C{1.8cm}|C{1.8cm}|X|C{2.0cm}|}
+\hline
+\rowcolor{lightgray}
+\textbf{Suite} & \textbf{Files} & \textbf{Tests} & \textbf{Result} & \textbf{Execution Time} \\ \hline
+Backend (pytest, asyncio) & 39 & 230 & 230 passed, 0 failed, 0 skipped & 2 min 51 s \\ \hline
+Frontend (Vitest) & 7 & 24 & 24 passed, 0 failed & 9 s \\ \hline
+Seeded PR Review Patches & 6 & 6 & 6 of 6 found within 3 lines (rule-based offline reviewer) & $<$1 s \\ \hline
+Tenant Isolation & 2 & 15 & Route enumeration (401/404) plus non-member access to existing resources (404) & $<$2 s \\ \hline
+\end{tabularx}
+\end{table}
+
+\section{Sample Test Cases}
+Table 6.2 lists representative automated test cases verifying core system behaviors.
+
+\begin{table}[H]
+\centering
+\caption{Sample test cases and their results}
+\begin{tabularx}{\textwidth}{|C{1.5cm}|X|L{3.8cm}|C{1.6cm}|}
+\hline
+\rowcolor{lightgray}
+\textbf{ID} & \textbf{What is checked} & \textbf{Test Module} & \textbf{Result} \\ \hline
+TC-01 & A non-member gets 404 on another user's repository, job, review and conversations. & \texttt{test\_tenant\_isolation.py} & Pass \\ \hline
+TC-02 & Archive extraction strictly rejects path traversal (\texttt{../}). & \texttt{test\_archive\_security.py} & Pass \\ \hline
+TC-03 & Common secret formats are redacted; ordinary code and placeholders are not. & \texttt{test\_redaction.py} & Pass \\ \hline
+TC-04 & Reciprocal Rank Fusion ($k=60$) merges rankings and normalises scores. & \texttt{test\_retrieval\_fusion.py} & Pass \\ \hline
+TC-05 & Citations pointing to no retrieved source are removed from answers. & \texttt{test\_citations\_and\_confidence.py} & Pass \\ \hline
+TC-06 & Confidence factors, insufficiency cap, and non-reranked relevance are computed correctly. & \texttt{test\_citations\_and\_confidence.py} & Pass \\ \hline
+TC-07 & A diff upload produces a review with findings anchored to changed lines. & \texttt{test\_reviews\_api.py} & Pass \\ \hline
+TC-08 & GitHub webhook verifies constant-time HMAC-SHA256 signature. & \texttt{test\_webhooks.py} & Pass \\ \hline
+\end{tabularx}
+\end{table}
+
+\section{Results on Benchmark Repositories}
+The evaluation harness (\texttt{backend/app/services/eval}) runs the 30-question TaskFlow benchmark against five strategies (keyword, vector, hybrid, hybrid with reranking, and router-selected) and reports Hit@k, MRR, nDCG@k, citation precision and recall, answer correctness and Expected Calibration Error. Confidence in the evaluation is computed only from signals available at answer time, never from the benchmark's ground truth. The measured comparison is pending a full run; it is reproduced with \texttt{make dev}, \texttt{make seed} and \texttt{make eval-report}, which writes \texttt{docs/report/results/}. The table in this section will be filled from that output.
+
+\vspace{0.2cm}
+\noindent On the Phase 2 suite of six seeded defects (SQL injection, authentication bypass, race condition, error leak, breaking contract, N+1 query), the rule-based offline reviewer used when no LLM key is configured finds all six within the harness's three-line tolerance. Its patterns were written for this suite, so the result validates the pipeline end to end rather than general review quality; the LLM review path has not yet been benchmarked.
+
+\section{Response Times}
+Stage latencies (routing, retrieval, reranking, generation) are recorded per question by the evaluation harness and exported to Prometheus (\texttt{repogpt\_retrieval\_latency\_seconds}, \texttt{repogpt\_llm\_latency\_seconds}). Measured values will be reported together with the benchmark run above.
+
+% ---------------------------------------------------------
+% CHAPTER 7: CONCLUSION AND FUTURE WORK
+% ---------------------------------------------------------
+\chapter{Conclusion and Future Work}
+
+\section{Conclusion}
+RepoGPT demonstrates that combining concrete syntax tree analysis, hybrid rank fusion, and stateful agentic workflows effectively mitigates the cognitive burden of codebase exploration. By grounding every assertion in verifiable line-level citations $[S\#]$ and providing a calibrated four-factor confidence score, RepoGPT provides transparency that general-purpose conversational LLMs cannot offer. The context-aware pull request review pipeline maps diffs to symbols and retrieves code from dependent files; measuring its detection quality with a real LLM is the next evaluation step. The complete system passes all 230 backend tests and 24 frontend tests.
+
+\section{Limitations and Future Work}
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Expanded Language Tier-1 Support:} While Python, TypeScript, JavaScript, Java, and Go have full AST support, expanding tier-1 extractors to Rust, C++, and C\# is planned for the next release.
+  \item \textbf{Cross-Repository Multi-Service Indexing:} Currently, RepoGPT indexes single repositories per workspace. Future work includes indexing distributed microservice architectures across multiple interrelated repositories.
+  \item \textbf{Domain-Specific Fine-Tuned Rerankers:} Replacing general cross-encoders with rerankers fine-tuned on code-specific retrieval datasets could further reduce candidate context windows.
+  \item \textbf{Enterprise SAML/SSO Authentication:} Adding GitHub OAuth and SAML 2.0/Okta sign-in alongside the existing email/password and JWT sessions.
+\end{itemize}
+
+\section{What We Learned}
+Our primary engineering takeaway is that grounding has to be checked, not assumed: citation verification, an explicit confidence score and tenant-scoped access checks each caught problems that end-to-end demos did not. Moreover, establishing strict human-in-the-loop triage boundaries in automated code reviews builds developer trust, transforming AI from an unpredictable generator into an auditable pair programmer.
+
+% ---------------------------------------------------------
+% REFERENCES
+% ---------------------------------------------------------
+\newpage
+\begin{thebibliography}{30}
+
+\bibitem{lewis2020rag}
+P.~Lewis \emph{et~al.}, ``Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks,'' in \emph{Advances in Neural Information Processing Systems (NeurIPS)}, vol.~33, pp. 9459--9474, 2020.
+
+\bibitem{feng2020codebert}
+Z.~Feng \emph{et~al.}, ``CodeBERT: A Pre-Trained Model for Programming and Natural Languages,'' in \emph{Findings of the Association for Computational Linguistics (EMNLP)}, pp. 1536--1547, 2020.
+
+\bibitem{guo2021graphcodebert}
+D.~Guo \emph{et~al.}, ``GraphCodeBERT: Pre-training Code Representations with Data Flow,'' in \emph{International Conference on Learning Representations (ICLR)}, 2021.
+
+\bibitem{gao2023ragsurvey}
+Y.~Gao \emph{et~al.}, ``Retrieval-Augmented Generation for Large Language Models: A Survey,'' \emph{arXiv preprint arXiv:2312.10997}, 2023.
+
+\bibitem{robertson2009bm25}
+S.~Robertson and H.~Zaragoza, ``The Probabilistic Relevance Framework: BM25 and Beyond,'' \emph{Foundations and Trends in Information Retrieval}, vol.~3, no.~4, pp. 333--389, 2009.
+
+\bibitem{cormack2009rrf}
+G.~V. Cormack, C.~L.~A. Clarke, and S.~Buettcher, ``Reciprocal Rank Fusion Outperforms Condorcet and Individual Rank Learning Methods,'' in \emph{Proc. 32nd International ACM SIGIR Conference on Research and Development in Information Retrieval}, pp. 758--759, 2009.
+
+\bibitem{gao2022hyde}
+L.~Gao, X.~Ma, J.~Lin, and J.~Callan, ``Precise Zero-Shot Dense Retrieval without Relevance Labels,'' in \emph{Proc. 61st Annual Meeting of the Association for Computational Linguistics (ACL)}, 2023.
+
+\bibitem{nogueira2019rerank}
+R.~Nogueira and K.~Cho, ``Passage Re-ranking with BERT,'' \emph{arXiv preprint arXiv:1901.04085}, 2019.
+
+\bibitem{treesitter2024}
+Tree-sitter Authors, ``An Incremental Parsing System for Programming Tools,'' \emph{Tree-sitter Documentation}, 2024. [Online]. Available: https://tree-sitter.github.io/tree-sitter/
+
+\bibitem{langgraph2024}
+LangChain Inc., ``LangGraph: Building Stateful Multi-Actor Applications with LLMs,'' 2024. [Online]. Available: https://langchain-ai.github.io/langgraph/
+
+\bibitem{chromadb2024}
+Chroma Inc., ``ChromaDB: The AI-Native Open-Source Embedding Database,'' 2024. [Online]. Available: https://www.trychroma.com/
+
+\bibitem{faiss2024}
+Meta AI Research, ``FAISS: Efficient and Robust Approximate Nearest Neighbor Search,'' 2024. [Online]. Available: https://github.com/facebookresearch/faiss
+
+\bibitem{githubapi2024}
+GitHub Inc., ``GitHub REST API Documentation \& Webhook Specifications,'' 2024. [Online]. Available: https://docs.github.com/en/rest
+
+\bibitem{fastapi2024}
+S.~Ram{\'\i}rez, ``FastAPI: Modern, Fast Web Framework for Python,'' 2024. [Online]. Available: https://fastapi.tiangolo.com/
+
+\bibitem{xyflow2024}
+webkid GmbH, ``XYFlow / React Flow: Interactive Node-Based UI Components for React,'' 2024. [Online]. Available: https://reactflow.dev/
+
+\bibitem{davenport2007analytics}
+T.~H. Davenport and J.~G. Harris, \emph{Competing on Analytics: The New Science of Winning}. Boston, MA, USA: Harvard Business School Press, 2007.
+
+\bibitem{rudin2019interpretable}
+C.~Rudin, ``Stop explaining black box machine learning models for high stakes decisions and use interpretable models instead,'' \emph{Nature Machine Intelligence}, vol.~1, no.~5, pp. 206--215, 2019.
+
+\bibitem{ribeiro2016trust}
+M.~T. Ribeiro, S.~Singh, and C.~Guestrin, ``Why should I trust you? Explaining the predictions of any classifier,'' in \emph{Proc. 22nd ACM SIGKDD International Conference on Knowledge Discovery and Data Mining}, pp. 1135--1144, 2016.
+
+\bibitem{ieee830}
+IEEE, \emph{IEEE Recommended Practice for Software Requirements Specifications}, IEEE Std 830-1998, 1998.
+
+\bibitem{iso29148}
+ISO/IEC/IEEE, \emph{Systems and Software Engineering -- Life Cycle Processes -- Requirements Engineering}, ISO/IEC/IEEE 29148:2018, 2018.
+
+\bibitem{owasp2021}
+OWASP Foundation, ``OWASP Top 10:2021 Web Application Security Risks,'' 2021. [Online]. Available: https://owasp.org/Top10/
+
+\bibitem{dpdp2023}
+Government of India, \emph{The Digital Personal Data Protection Act, 2023} (Act No. 22 of 2023), 2023.
+
+\bibitem{sommerville2016se}
+I.~Sommerville, \emph{Software Engineering}, 10th~ed. Boston, MA, USA: Pearson, 2016.
+
+\bibitem{larman2003agile}
+C.~Larman and V.~R. Basili, ``Iterative and incremental development: A brief history,'' \emph{Computer}, vol.~36, no.~6, pp. 47--56, 2003.
+
+\bibitem{cohn2009scrum}
+M.~Cohn, \emph{Succeeding with Agile: Software Development Using Scrum}. Boston, MA, USA: Addison-Wesley, 2009.
+
+\bibitem{jwt2015}
+M.~Jones, J.~Bradley, and N.~Sakimura, ``JSON Web Token (JWT),'' IETF RFC 7519, 2015.
+
+\bibitem{provos1999bcrypt}
+N.~Provos and D.~Mazi{\`e}res, ``A future-adaptable password scheme,'' in \emph{Proc. USENIX Annual Technical Conference, FREENIX Track}, 1999.
+
+\bibitem{iso25010}
+ISO/IEC, \emph{Systems and Software Engineering -- Systems and Software Quality Requirements and Evaluation (SQuaRE) -- Product Quality Model}, ISO/IEC 25010:2023, 2023.
+
+\bibitem{scikitlearn2011}
+F.~Pedregosa \emph{et~al.}, ``Scikit-learn: Machine learning in Python,'' \emph{Journal of Machine Learning Research}, vol.~12, pp. 2825--2830, 2011.
+
+\bibitem{xia2018comprehension}
+X.~Xia, L.~Bao, D.~Lo, Z.~Xing, A.~E. Hassan, and S.~Li, ``Measuring Program Comprehension: A Large-Scale Field Study with Professionals,'' \emph{IEEE Transactions on Software Engineering}, vol.~44, no.~10, pp. 951--976, 2018.
+
+\end{thebibliography}
+
+% =========================================================
+% PART II: SOFTWARE REQUIREMENTS SPECIFICATION
+% =========================================================
+\newpage
+% Part II numbers its own sections, tables and figures (1.1, 2.1, ...), independent of Part I.
+\setcounter{section}{0}
+\renewcommand{\thesection}{\arabic{section}}
+\counterwithin{table}{section}
+\counterwithin{figure}{section}
+\fancyhead[L]{\textit{Software Requirements Specification}}
+\fancyhead[R]{\textit{RepoGPT}}
+
+\begin{titlepage}
+\begin{center}
+\vspace*{1.0cm}
+{\Large \textbf{PART II}}\\[0.8cm]
+{\Huge \textbf{Software Requirements}}\\[0.3cm]
+{\Huge \textbf{Specification}}\\[1.0cm]
+{\Large \textbf{for}}\\[1.0cm]
+{\Huge \textbf{RepoGPT}}\\[0.4cm]
+{\Large An Agentic AI System for Codebase Understanding,\\Developer Onboarding, and Context-Aware Code Review}\\[1.5cm]
+
+{\large \textbf{October 2026 \quad \textbar \quad Version 2.0}}\\[2.0cm]
+
+{\large \textbf{Prepared by}}\\[0.4cm]
+\begin{tabular}{|C{3.2cm}|C{2.6cm}|C{3.6cm}|C{1.8cm}|}
+\hline
+\textbf{Specialization} & \textbf{SAP ID} & \textbf{Name} & \textbf{Batch} \\ \hline
+Data Science & 500120229 & Harsh Sinha & 02 \\ \hline
+Data Science & 500122770 & Anshuman Patel & 01 \\ \hline
+\end{tabular}\\[1.5cm]
+
+{\normalsize Under the guidance of}\\[0.2cm]
+{\Large \textbf{Dr. Archana Kumari}}\\[1.2cm]
+
+{\large School of Computer Science}\\[0.2cm]
+{\Large \textbf{UNIVERSITY OF PETROLEUM \& ENERGY STUDIES,}}\\[0.2cm]
+{\large DEHRADUN -- 248007, Uttarakhand}
+\end{center}
+\end{titlepage}
+
+% ---------------------------------------------------------
+% SRS REVISION HISTORY
+% ---------------------------------------------------------
+\newpage
+\noindent{\Large \textbf{REVISION HISTORY}}\\[-2pt]
+\noindent\rule{\textwidth}{1pt}\\[12pt]
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\textwidth}{|C{2.2cm}|X|X|C{2.2cm}|}
+\hline
+\rowcolor{lightgray}
+\textbf{Date} & \textbf{Change} & \textbf{Reason for Changes} & \textbf{Mentor Signature} \\ \hline
+Tue, 6 Oct 2026 & Version 1.0. First complete draft: introduction, scope, objectives, references, data, algorithms, SWOT analysis, features and user classes. & First submission for mentor review and baseline sign-off. & \\ \hline
+Thu, 8 Oct 2026 & Version 1.1. Added design constraints, layered architecture and data pipeline diagrams, PERT and Gantt charts, all non-functional requirements and appendices. & Incorporated measurable engineering targets, timing models, and complete UML/DFD analysis diagrams. & \\ \hline
+Mon, 12 Oct 2026 & Version 2.0 (current). Incorporated Phase 2 code review specifications, updated test counts from fresh runs, marked benchmark results as pending; reviewed issues list. & Final version for SRS milestone attached to project report. & \\ \hline
+\end{tabularx}
+\end{table}
+
+\vspace{0.5cm}
+\noindent\textbf{Document conventions used in this SRS}
+\begin{itemize}[leftmargin=1.5em]
+  \item Requirements are written with the normative verb ``shall''. Each requirement carries a unique identifier such as \textbf{FR-06} (functional) or \textbf{NFR-P1} (non-functional, performance) for full bidirectional traceability.
+  \item Priorities are classified as \textbf{High} (mandatory for core release), \textbf{Medium} (essential for complete workflow), and \textbf{Low} (enhancement).
+  \item Code paths, symbols, and citations are formatted in monospace or $[S\#]$ provenance notation.
+  \item Numbers in square brackets, for example [6], refer to the formal references listed in Section 1.4 of this SRS.
+\end{itemize}
+
+% ---------------------------------------------------------
+% 1. INTRODUCTION (SRS)
+% ---------------------------------------------------------
+\newpage
+\section{INTRODUCTION}
+
+\noindent RepoGPT is a software platform engineered to streamline software comprehension, developer onboarding, and pull-request code reviews for complex codebases. It processes git repositories without executing user code, constructs concrete syntax tree symbol tables, builds multi-tier indices (vectors, BM25 tokens, and call graphs), answers developer queries via a cyclic LangGraph state machine with verifiable inline citations, renders interactive structural dependency graphs, and executes context-aware pull-request reviews.
+
+\vspace{0.2cm}
+\noindent This document constitutes the formal Software Requirements Specification (SRS) for RepoGPT. It establishes the complete functional capabilities, data characteristics, reference algorithms, system constraints, quality attributes, and architectural models governing implementation and verification. The structure follows the guidance of IEEE Std 830-1998 [19] and ISO/IEC/IEEE 29148:2018 [20].
+
+\subsection{Purpose of the Project}
+Understanding unfamiliar source code is the largest single consumer of developer time [30]. Developers frequently spend days tracing call chains, deciphering framework abstractions, and locating configuration entry points. Standard LLMs suffer from severe hallucinations on private codebases, and existing static linters lack cross-file semantic awareness.
+
+\begin{problembox}
+Software engineers spend more than half of their working time understanding code they did not write [30]. Standard conversational AI tools suffer from hallucinated API contracts, context window saturation, and a lack of verifiable line-level citations linking explanations to source code. Furthermore, conventional code review tools remain context-blind, failing to analyze cross-file blast radiuses and subtle logic regressions introduced in pull requests.
+\end{problembox}
+
+\noindent\textbf{Motivation.} Four core engineering convictions guided this project:
+\begin{enumerate}[leftmargin=2em]
+  \item \textbf{Grounding over Parametric Guesswork:} An engineer cannot trust an explanation without seeing the exact lines supporting each claim.
+  \item \textbf{Syntax-Aware Chunking:} Code must be sliced along Concrete Syntax Tree (AST) boundaries rather than arbitrary line counts to preserve logical encapsulation.
+  \item \textbf{Deterministic Hybrid Search:} Lexical precision (exact identifiers, error codes) and semantic density must be combined via principled rank fusion.
+  \item \textbf{Human-in-the-Loop Review:} Automated AI reviews must never commit or merge autonomously; they must empower engineers through structured triage.
+\end{enumerate}
+
+\subsection{Target Beneficiary}
+Table 1.1 enumerates the primary stakeholders and how RepoGPT addresses the specific needs of each user persona.
+
+\begin{table}[H]
+\centering
+\caption{Target beneficiaries and the benefit to each}
+\begin{tabularx}{\textwidth}{|L{3.2cm}|X|X|}
+\hline
+\rowcolor{lightgray}
+\textbf{Beneficiary} & \textbf{Who they are} & \textbf{How RepoGPT helps} \\ \hline
+Junior \& Onboarding Engineers & Developers joining a project or exploring an open-source codebase & Provides automated tech stack detection, guided reading orders, entry-point tours, and grounded conversational Q\&A. \\ \hline
+Senior Engineers \& Reviewers & Staff engineers inspecting PRs and maintaining architectural boundaries & Surfaces downstream callers in the blast radius of changed lines and highlights security/logic defects for triage. \\ \hline
+Open-Source Contributors & External developers submitting patches to unfamiliar repos & Explains codebase conventions, locates relevant test suites, and validates diffs prior to submission. \\ \hline
+Engineering Leads \& Architects & Tech leads tracking technical debt and codebase maintainability & Renders interactive dependency graphs, flags circular import cycles, and highlights high-centrality files. \\ \hline
+Security \& Compliance Auditors & Teams ensuring code privacy and credential hygiene & Automatically detects and redacts high-entropy API keys and secrets prior to vector embedding and LLM exposure. \\ \hline
+Platform Operators & System administrators managing multi-user infrastructure & Provides isolated background job monitoring, Redis task queue health checks, and immutable audit logging. \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Project Scope}
+RepoGPT covers repository ingestion, AST concrete parsing, multi-tier indexing, agentic Q\&A, interactive dependency visualization, benchmark evaluation, and context-aware pull request review.
+
+\vspace{0.2cm}
+\noindent\textbf{Area of Application}
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Engineering Domains:} Software development, open-source onboarding, enterprise code maintenance, automated code review, and academic program analysis.
+  \item \textbf{Supported Languages (Tier-1):} Python, TypeScript, JavaScript, Java, and Go (with fallback window chunking for other plain text).
+  \item \textbf{Deployment Formats:} Containerized Docker Compose stack behind Caddy auto-TLS, supporting cloud instances (AWS EC2) and local developer machines.
+\end{itemize}
+
+\noindent\textbf{Benefits}
+\begin{itemize}[leftmargin=1.5em]
+  \item Reduced onboarding ramp-up time from weeks to hours through automated architecture overviews.
+  \item Elimination of LLM hallucination risk through strictly verified inline $[S\#]$ citations linked to exact line spans.
+  \item Prevention of breaking changes and regressions via automated call-graph blast-radius traversal during PR reviews.
+  \item Complete zero-key offline execution capability, enabling local development without cloud subscription costs.
+\end{itemize}
+
+\noindent\textbf{Objectives and Measurable Goals}
+\begin{table}[H]
+\centering
+\caption{Project objectives and how each one will be measured}
+\begin{tabularx}{\textwidth}{|C{1.2cm}|X|X|}
+\hline
+\rowcolor{lightgray}
+\textbf{ID} & \textbf{Objective} & \textbf{Measurable Goal} \\ \hline
+O1 & Deterministic Ingestion \& AST Parsing & Ingests 10,000 LOC repository in $<45$s; extracts functions, classes, and imports across 5 languages with zero code execution. \\ \hline
+O2 & Secret Redaction & Redact known token formats and secret-looking values of sensitive keys before indexing; verified by a test suite of common formats and false-positive cases. \\ \hline
+O3 & Hybrid Retrieval with RRF & Target: $\ge 90\%$ Hit@5 on the TaskFlow 30Q benchmark using RRF ($k=60$) and cross-encoder reranking. \\ \hline
+O4 & Agentic Cyclic Q\&A & LangGraph state machine evaluates context sufficiency ($\tau = 0.30$) and triggers HyDE query expansion on deficit. \\ \hline
+O5 & Verifiable Inline Citations & Answers carry $[S\#]$ citations; citations that point to no retrieved source are removed and the answer gets an LLM grounding verdict. \\ \hline
+O6 & Confidence Calibration & Emits four-factor calibrated scalar confidence score ($C \in [0.0, 1.0]$) with a target Expected Calibration Error $<0.10$. \\ \hline
+O7 & Interactive Dependency Graph & Computes NetworkX PageRank centrality, fan-in/fan-out, and detects simple cycles ($\le 50$) rendered with ELK auto-layout. \\ \hline
+O8 & Blast-Radius PR Review & Detect seeded security and architectural defects at the correct lines (within three lines); LLM-mode results pending. \\ \hline
+O9 & Human-in-the-Loop Triage & Enables Accept/Reject/Edit workflows and publishes approved comments to GitHub PR threads via REST API. \\ \hline
+\end{tabularx}
+\end{table}
+
+\noindent\textbf{Functional Requirements Matrix}
+\begin{table}[H]
+\centering
+\caption{Functional requirements of RepoGPT}
+\begin{tabularx}{\textwidth}{|C{1.4cm}|L{3.4cm}|X|C{1.6cm}|}
+\hline
+\rowcolor{lightgray}
+\textbf{ID} & \textbf{Requirement Title} & \textbf{The system shall\dots} & \textbf{Priority} \\ \hline
+FR-01 & Multi-Language Parsing & parse Python, TypeScript, JavaScript, Java, and Go using Tree-sitter CSTs without executing code. & High \\ \hline
+FR-02 & Secret Redaction & scan and redact AWS keys, GitHub PATs, JWTs, and high-entropy strings prior to indexing. & High \\ \hline
+FR-03 & Multi-Index Store & generate 384-d FastEmbed vectors, code-aware BM25s inverted indices, and NetworkX call graphs. & High \\ \hline
+FR-04 & Hybrid Retrieval & execute concurrent BM25 and vector queries, merging top candidates via RRF ($k=60$). & High \\ \hline
+FR-05 & Cross-Encoder Rerank & rerank top 30 candidates using \texttt{ms-marco-MiniLM-L-6-v2} down to top 8 context windows. & High \\ \hline
+FR-06 & LangGraph Agent QA & route queries, evaluate context sufficiency ($\tau = 0.30$), trigger HyDE expansion, and stream answers via SSE. & High \\ \hline
+FR-07 & Citation Verification & extract $[S\#]$ citations, keep only those pointing to retrieved chunks, and run a grounding check. & High \\ \hline
+FR-08 & Confidence Scoring & compute composite confidence from retrieval relevance, citation validity, question coverage, and grounding. & High \\ \hline
+FR-09 & Dependency Graph & render interactive file/module graphs with PageRank, degree metrics, and cycle warnings. & Medium \\ \hline
+FR-10 & Onboarding Overview & synthesize tech stack detection, entry points, reading orders, and suggested questions. & High \\ \hline
+FR-11 & Context-Aware PR Review & parse git diff hunks, map touched symbols to callers, run Ruff, and flag defects. & High \\ \hline
+FR-12 & Human Review Triage & provide Accept/Reject/Edit controls and publish approved review comments to GitHub PR threads. & High \\ \hline
+\end{tabularx}
+\end{table}
+
+\noindent\textbf{Resources Needed.} Modern development laptop (16 GB RAM, 4 CPU cores), Python 3.12+, Node.js 22+, Docker Engine 24+, and Git. No paid GPU or proprietary cloud AI subscriptions are strictly required; local execution runs via FastEmbed CPU runtimes and Ollama/fake providers.
+
+\noindent\textbf{Project Deliverables}
+\begin{table}[H]
+\centering
+\caption{Project deliverables}
+\begin{tabularx}{\textwidth}{|C{1.2cm}|L{3.6cm}|X|}
+\hline
+\rowcolor{lightgray}
+\textbf{No.} & \textbf{Deliverable} & \textbf{Description} \\ \hline
+D1 & Web Application (SPA) & React 19, TypeScript, and Vite single-page application with complete UI features. \\ \hline
+D2 & Backend REST API & FastAPI asynchronous service with 33 scoped endpoints and OpenAPI 3.1 contract. \\ \hline
+D3 & Parsing \& Ingestion Engine & Tree-sitter multi-language extractors and entropy-based secret scanner. \\ \hline
+D4 & Agentic RAG Engine & LangGraph StateGraph agent with RRF fusion, reranking, and citation verifier. \\ \hline
+D5 & PR Review Engine & Git diff hunk mapper, call-graph blast-radius analyzer, and GitHub publisher. \\ \hline
+D6 & Multi-Index Store & ChromaDB vector collections, \texttt{bm25s} inverted indices, and NetworkX call graphs. \\ \hline
+D7 & Evaluation Framework & TaskFlow 30Q benchmark runner, metrics calculator, and comparison reporting CLI. \\ \hline
+D8 & Production Compose Kit & Hardened Docker Compose stack (FastAPI, Celery, MongoDB 8, Redis 7, Caddy 2). \\ \hline
+D9 & Quality \& Test Suites & 230 pytest backend tests, 24 Vitest frontend tests, and seeded PR patch suite. \\ \hline
+D10 & Documentation \& Report & This SRS, final project report, user guide, deployment guide, and demo video. \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{References}
+The formal scholarly and technical references for this SRS correspond to items [1] through [30] listed in the project report references.
+
+% ---------------------------------------------------------
+% 2. PROJECT DESCRIPTION (SRS)
+% ---------------------------------------------------------
+\newpage
+\section{PROJECT DESCRIPTION}
+
+\subsection{Reference Algorithm / Technical Concepts}
+RepoGPT decomposes codebase intelligence into mathematically rigorous, transparent algorithms. Table 2.1 maps core engineering challenges to the specific techniques employed.
+
+\begin{table}[H]
+\centering
+\caption{Engineering questions and the method used to answer each}
+\begin{tabularx}{\textwidth}{|X|X|L{3.8cm}|}
+\hline
+\rowcolor{lightgray}
+\textbf{Engineering Challenge} & \textbf{Algorithmic Method} & \textbf{System Component} \\ \hline
+How to chunk code without breaking syntax boundaries? & Concrete Syntax Tree (CST) symbol slicing with context headers & \texttt{ParserRegistry}, \texttt{CodeChunker} \\ \hline
+How to merge sparse lexical and dense semantic scores? & Reciprocal Rank Fusion ($k=60$) & \texttt{backend/app/services/retrieval/fusion.py} \\ \hline
+How to refine candidate relevance efficiently? & Cross-Encoder deep neural reranking (\texttt{ms-marco-MiniLM-L-6-v2}) & \texttt{backend/app/services/retrieval/reranker/} \\ \hline
+How to handle ambiguous or underspecified queries? & LangGraph cyclic state machine with HyDE query reformulation & \texttt{backend/app/agents/qa\_graph.py} \\ \hline
+How to eliminate LLM hallucinations in answers? & $[S\#]$ extraction checked against the retrieved sources, plus an LLM grounding verdict & \texttt{backend/app/services/chat/citations.py} \\ \hline
+How to quantify answer reliability? & Four-factor calibrated confidence metric ($R, C, K, G$) & \texttt{backend/app/services/chat/confidence.py} \\ \hline
+How to identify architectural bottlenecks? & NetworkX PageRank centrality and cycle detection & \texttt{backend/app/services/graph/analyzer.py} \\ \hline
+How to evaluate cross-file pull request impact? & Git diff hunk symbol mapping with call-graph blast radius & \texttt{backend/app/services/review/context.py} \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsubsection{A. Concrete Syntax Tree Parsing and Symbol Extraction}
+Source files are parsed using Tree-sitter grammars into Concrete Syntax Trees (CSTs). For each AST node $n \in T$, functions, classes, and imports are extracted:
+\begin{equation}
+\text{Symbol}(n) = \langle \text{name}, \text{kind}, \text{line}_{\text{start}}, \text{line}_{\text{end}}, \text{docstring}, \text{signature} \rangle
+\end{equation}
+Symbols exceeding 800 tokens are split into sub-symbol windows of $\le 512$ tokens with a 3-line syntactic overlap.
+
+\subsubsection{B. Entropy-Based Secret Scanning}
+Values assigned to sensitive keys are scored with Shannon entropy $H(s)$:
+\begin{equation}
+H(s) = -\sum_{i=1}^k P(c_i) \log_2 P(c_i)
+\end{equation}
+Such values with $H(s) \ge 3.5$ (or shorter values mixing letters with digits or symbols), and anything matching a known token signature (AWS keys, GitHub PATs, private keys), are replaced with \texttt{<REDACTED\_SECRET:kind>} before chunking and vector persistence. Detection is pattern-based, so unusual secret formats can still slip through.
+
+\subsubsection{C. Code-Aware Lexical Tokenization and BM25s}
+Tokens are split along camelCase, PascalCase, snake\_case, and dot-separated boundaries. For query $q$ and document $d$:
+\begin{equation}
+BM25(d, q) = \sum_{t \in q} IDF(t) \cdot \frac{f(t, d) \cdot (k_1 + 1)}{f(t, d) + k_1 \cdot \left(1 - b + b \cdot \frac{|d|}{\text{avgdl}}\right)}
+\end{equation}
+Tokens matching repository file paths receive an explicit $2.0\times$ weight boost.
+
+\subsubsection{D. Dense Semantic Vector Embeddings}
+Code chunks are embedded into 384-dimensional dense vectors using FastEmbed ONNX runtimes (\texttt{BAAI/bge-small-en-v1.5}):
+\begin{equation}
+\vec{v}_d = \text{Embed}(d) \in \mathbb{R}^{384}, \quad \|\vec{v}_d\|_2 = 1.0
+\end{equation}
+Vectors are indexed within ChromaDB using HNSW cosine distance spaces.
+
+\subsubsection{E. Reciprocal Rank Fusion (RRF)}
+Disparate ranking distributions between BM25 scores ($\mathbb{R}^+$) and vector similarities ($[-1, 1]$) are aggregated using Cormack et al.'s formula [6]:
+\begin{equation}
+RRF\_Score(d \in D) = \sum_{m \in M} \frac{1}{k + r_m(d)}, \quad k = 60
+\end{equation}
+where $M = \{\text{Dense Vector}, \text{BM25s}\}$ and $r_m(d)$ represents the 1-indexed rank of document $d$.
+
+\subsubsection{F. Cross-Encoder Context Reranking}
+The top 30 RRF candidate chunks undergo sequence-pair scoring via a cross-encoder:
+\begin{equation}
+s_{\text{rerank}}(d) = \sigma\left(\text{CrossEncoder}(q, d)\right)
+\end{equation}
+The 8 highest-scoring chunks are selected for context assembly.
+
+\subsubsection{G. LangGraph Cyclic State Machine and Context Sufficiency}
+The retrieval graph evaluates context sufficiency:
+\begin{equation}
+\text{Sufficiency} = \frac{1}{3} \sum_{d \in \text{top-3}} \text{rel}(d), \quad \text{rel}(d) = \begin{cases} \sigma(\text{CrossEncoder}(q,d)) & \text{if reranked} \\ \text{RRF}(d) / \text{RRF}_{\max} & \text{otherwise} \end{cases}
+\end{equation}
+If $\text{Sufficiency} < 0.30$, the state machine transitions to HyDE query expansion and executes a second retrieval iteration.
+
+\begin{algorithmbox}{Algorithm 1: LangGraph Agentic RAG with Sufficiency Feedback}
+1. \textbf{Receive Query:} Ingest user query $q$; normalize whitespace and extract symbol tokens.\\
+2. \textbf{Intent Routing:} Classify intent with heuristic rules (optionally refined by the LLM) $\to$ \{vector, hybrid, hybrid + rerank\}.\\
+3. \textbf{Parallel Retrieval:} Fetch up to 50 candidates each from ChromaDB ($\vec{v}_q$), the BM25s index and symbol lookup.\\
+4. \textbf{Reciprocal Rank Fusion:} Aggregate candidate ranks using $RRF(d) = \sum \frac{1}{60 + r_m(d)}$.\\
+5. \textbf{Neural Reranking:} Score candidates via cross-encoder; select top 8 context chunks.\\
+6. \textbf{Sufficiency Assessment:} Compute mean relevance. If $<0.30$ and retry $=0$, generate HyDE expansion $q'$ and repeat steps 3--5.\\
+7. \textbf{Synthesis:} Generate the answer with required $[S\#]$ citations.\\
+8. \textbf{Citation Verification:} Cross-validate $[S\#]$ tokens against retrieved chunks; strip invalid spans.\\
+9. \textbf{Confidence Calibration:} Calculate composite score $C = 0.35R + 0.20C_{val} + 0.15K + 0.30G$.\\
+10. \textbf{Finalize:} Deliver the verified answer progressively over SSE, then \texttt{citations}, \texttt{confidence} and \texttt{done} events; persist the answer with its sources and confidence.
+\end{algorithmbox}
+
+\subsubsection{H. Four-Factor Confidence Calibration}
+Answers are assigned a scalar confidence metric $C \in [0.0, 1.0]$:
+\begin{equation}
+Confidence = 0.35 R + 0.20 C_{val} + 0.15 K + 0.30 G
+\end{equation}
+where $R$ is the mean relevance of the cited sources (sigmoid of the cross-encoder score, or the normalised fusion score when no reranker ran), $C_{val} = \frac{|\text{citations pointing to a retrieved source}|}{|\text{citations emitted}|}$, $K$ is the share of paragraphs and list items carrying a valid citation, and $G$ is an LLM grounding verdict on the whole answer (supported 1.0, partial 0.5, unsupported 0). Without a verdict, $G$ is dropped and the other weights are renormalised; the score is capped at 0.35 when retrieval was insufficient.
+
+\subsubsection{I. Dependency Graph Analysis and PageRank}
+The dependency graph $G = (V, E)$ models files and modules as vertices and imports/calls as directed edges. Stationary PageRank distribution $\mathbf{p}$ satisfies:
+\begin{equation}
+\mathbf{p} = \left(\frac{1 - d}{|V|}\right) \mathbf{1} + d \mathbf{M} \mathbf{p}, \quad d = 0.85
+\end{equation}
+Simple cycles are detected via Johnson's algorithm, alerting users to circular architectural couplings.
+
+\subsubsection{J. Pull Request Blast-Radius Expansion}
+Given diff hunks $H = \{h_1, \dots, h_m\}$ touching lines $[l_s, l_e]$ in file $F$, touched AST symbols are extracted:
+\begin{equation}
+S_{\text{touched}} = \{s \in \text{Symbols}(F) \mid [l_s, l_e] \cap [s.l_s, s.l_e] \ne \emptyset\}
+\end{equation}
+Callers are retrieved via a 1-hop reverse traversal of the file dependency graph:
+\begin{equation}
+\text{BlastRadius}(S_{\text{touched}}) = \{u \in V \mid (u, F) \in E\}
+\end{equation}
+
+\noindent\textbf{Data Structures Used}
+\begin{table}[H]
+\centering
+\caption{Main data structures and where they are used}
+\begin{tabularx}{\textwidth}{|L{3.8cm}|X|}
+\hline
+\rowcolor{lightgray}
+\textbf{Data Structure} & \textbf{Usage in RepoGPT} \\ \hline
+Tree-sitter CST / AST & Concrete syntax tree representations across 5 supported programming languages. \\ \hline
+Pydantic v2 Models & Typed runtime validation for API schemas, AST symbols, chunks, and findings. \\ \hline
+Inverted BM25 Index & Token postings lists with document frequency arrays for exact lexical matching. \\ \hline
+HNSW Vector Index & Hierarchical Navigable Small World graphs for fast 384-d approximate nearest neighbors. \\ \hline
+NetworkX DiGraph & Directed multi-graph storing file and symbol dependencies with PageRank calculations. \\ \hline
+LangGraph StateGraph & Cyclic state machine holding query context, retry counts, and retrieval candidates. \\ \hline
+Redis Pub/Sub Queue & Real-time Server-Sent Events (SSE) progress broadcasting and Celery task broker. \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Data / Data Characteristics}
+RepoGPT processes structured and unstructured source code artifacts:
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Source Files:} Code files spanning Python, TypeScript, JavaScript, Java, Go, JSON, YAML, and Markdown.
+  \item \textbf{Unified Diffs:} Standard git patch files detailing added, modified, and removed line hunks.
+  \item \textbf{AST Symbols:} Structural records containing identifiers, signatures, line ranges, and docstrings.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{Primary data sources}
+\begin{tabularx}{\textwidth}{|L{2.8cm}|X|X|C{2.0cm}|}
+\hline
+\rowcolor{lightgray}
+\textbf{Source} & \textbf{What it provides} & \textbf{Acquisition Method} & \textbf{Frequency} \\ \hline
+GitHub REST API & Repository tarballs, pull request diffs, metadata, and webhooks & HTTPS via \texttt{httpx} with optional user PAT & On-demand / Webhook \\ \hline
+ZIP Upload & Complete repository source trees & Multipart HTTP POST form upload & On-demand \\ \hline
+Developer Input & Natural-language queries, review triage actions, and settings & REST API requests with JWT authentication & Continuous \\ \hline
+Static Linters & Syntax and security warning diagnostics (E9, F, B, S) & Subprocess invocation of Ruff (E9, F, B, S rules) & Per PR review \\ \hline
+\end{tabularx}
+\end{table}
+
+\noindent\textbf{Baseline Dataset Reuse.} To ensure reproducible benchmarking, RepoGPT includes two standardized baseline repositories:
+\begin{enumerate}[leftmargin=2em]
+  \item \textbf{TaskFlow Fixture Repository:} A complete 37-file multi-tier application incorporating a FastAPI backend, React 19 frontend, Go background worker, Java reporting CLI, and Docker configurations.
+  \item \textbf{TaskFlow 30Q Ground-Truth Benchmark:} 30 multifaceted questions covering architecture, authentication lifecycle, database transactions, background workers, and error models.
+\end{enumerate}
+
+\begin{table}[H]
+\centering
+\caption{Characteristics of the TaskFlow baseline dataset}
+\begin{tabularx}{\textwidth}{|L{4.2cm}|X|}
+\hline
+\rowcolor{lightgray}
+\textbf{Characteristic} & \textbf{Value in Baseline Snapshot} \\ \hline
+Total Files & 37 source and configuration files \\ \hline
+Total Lines & 1,224 lines across all files \\ \hline
+Lines by Language & Python 518, TypeScript/TSX 282, Go 103, Java 72, configuration and docs 249 \\ \hline
+Symbols and Chunks & Reported by the ingestion job; recorded with the benchmark run \\ \hline
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Planted defect patches in the Phase 2 code review benchmark}
+\begin{tabularx}{\textwidth}{|C{1.0cm}|L{3.4cm}|C{2.4cm}|X|}
+\hline
+\rowcolor{lightgray}
+\textbf{ID} & \textbf{Defect Pattern} & \textbf{Severity Tier} & \textbf{Target Verification Goal} \\ \hline
+01 & Raw SQL string interpolation & Critical / Security & Tests detection of SQL injection vulnerabilities. \\ \hline
+02 & Missing auth dependency & Critical / Security & Tests detection of authorization bypass regressions. \\ \hline
+03 & Shared state race condition & High / Concurrency & Tests detection of thread safety and locking errors. \\ \hline
+04 & Sensitive token logging & High / Privacy & Tests detection of credential leaks in log outputs. \\ \hline
+05 & Breaking caller contract & Medium / Contract & Tests detection of cross-file caller signature mismatch. \\ \hline
+06 & N+1 query loop & Medium / Performance & Tests detection of repeated database calls in loops. \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{SWOT Analysis}
+Table 2.6 summarizes the strategic strengths, weaknesses, opportunities, and threats associated with the RepoGPT platform.
+
+\begin{table}[H]
+\centering
+\caption{SWOT analysis of RepoGPT}
+\begin{tabularx}{\textwidth}{|X|X|}
+\hline
+\rowcolor{lightgray}
+\textbf{STRENGTHS (Internal)} & \textbf{WEAKNESSES (Internal)} \\ \hline
+\begin{itemize}[leftmargin=1.0em]
+  \item Deterministic AST symbol chunking preserves syntax integrity.
+  \item Verifiable $[S\#]$ inline citations prevent ungrounded assertions.
+  \item Four-factor confidence calibration provides transparent reliability metrics.
+  \item 100\% zero-key offline execution capability.
+  \item 230 automated backend tests passing (about 72\% coverage).
+\end{itemize} &
+\begin{itemize}[leftmargin=1.0em]
+  \item Full AST parsing limited to 5 languages (others use window fallback).
+  \item Single-repository scope per workspace (multi-repo cross-indexing planned).
+  \item CPU embedding latency scales linearly with file count on large archives.
+\end{itemize} \\ \hline
+\rowcolor{lightgray}
+\textbf{OPPORTUNITIES (External)} & \textbf{THREATS (External)} \\ \hline
+\begin{itemize}[leftmargin=1.0em]
+  \item Growing developer demand for verifiable, auditable AI coding assistants.
+  \item High enterprise interest in automated PR review and onboarding tools.
+  \item Integration with self-hosted Ollama runtimes for sovereign data security.
+\end{itemize} &
+\begin{itemize}[leftmargin=1.0em]
+  \item Rapid emergence of proprietary enterprise AI coding assistants.
+  \item Frequent updates to upstream Tree-sitter grammar specifications.
+  \item GitHub REST API rate limits on unauthenticated IP addresses.
+\end{itemize} \\ \hline
+\end{tabularx}
+\end{table}
+
+\noindent\textbf{Justification.} RepoGPT's core defensibility rests on deterministic grounding, verifiable line citations, and caller blast-radius PR reviews. By treating code as structured syntax trees rather than unstructured text, RepoGPT provides a reliable, open-source alternative to black-box commercial tools.
+
+\subsection{Project Features}
+Figure 2.1 depicts the Level-2 use case model of RepoGPT, showing the interactions between software engineers, system administrators, and external cloud services.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=0.88, every node/.style={transform shape}]
+  \tikzstyle{actor} = [draw, circle, minimum size=0.8cm, line width=0.8pt]
+  \tikzstyle{usecase} = [ellipse, draw=upesnavy, fill=blue!4, text width=3.4cm, text centered, minimum height=0.7cm, font=\scriptsize, line width=0.6pt]
+  \tikzstyle{sysbox} = [draw=gray!80, fill=white, rounded corners=4pt, line width=0.8pt]
+
+  % System Boundary
+  \draw[sysbox] (0,-0.5) rectangle (10.5,10.0);
+  \node[font=\small\bfseries\color{upesnavy}] at (5.25,9.6) {RepoGPT Code Intelligence Platform};
+
+  % Actors
+  \node[actor] (dev) at (-2.0, 5.0) {};
+  \node[below=0.1cm of dev, font=\scriptsize\bfseries] {Developer / Reviewer};
+
+  \node[actor] (admin) at (-2.0, 1.5) {};
+  \node[below=0.1cm of admin, font=\scriptsize\bfseries] {System Admin};
+
+  \node[draw=orange!80!black, fill=orange!5, rounded corners=2pt, font=\scriptsize\bfseries] (gh) at (12.5, 7.5) {GitHub API};
+  \node[draw=purple!80!black, fill=purple!5, rounded corners=2pt, font=\scriptsize\bfseries] (llm) at (12.5, 3.5) {LLM Providers};
+
+  % Use Cases
+  \node[usecase] (uc1) at (5.25, 8.8) {Ingest Repository (URL / ZIP)};
+  \node[usecase] (uc2) at (5.25, 7.8) {Inspect Architecture \& Overview};
+  \node[usecase] (uc3) at (5.25, 6.8) {Ask RepoGPT (Grounded Q\&A)};
+  \node[usecase] (uc4) at (5.25, 5.8) {Explore AST Symbol Tree \& Lines};
+  \node[usecase] (uc5) at (5.25, 4.8) {Visualize Dependency Call Graph};
+  \node[usecase] (uc6) at (5.25, 3.8) {Submit PR Diff for Review};
+  \node[usecase] (uc7) at (5.25, 2.8) {Triage Review Findings};
+  \node[usecase] (uc8) at (5.25, 1.8) {Publish Review Comments to GitHub};
+  \node[usecase] (uc9) at (5.25, 0.8) {Run Retrieval Benchmarks};
+  \node[usecase] (uc10) at (5.25, -0.2) {Monitor Worker Queues \& Users};
+
+  % Associations
+  \draw[->, line width=0.6pt] (dev) -- (uc1);
+  \draw[->, line width=0.6pt] (dev) -- (uc2);
+  \draw[->, line width=0.6pt] (dev) -- (uc3);
+  \draw[->, line width=0.6pt] (dev) -- (uc4);
+  \draw[->, line width=0.6pt] (dev) -- (uc5);
+  \draw[->, line width=0.6pt] (dev) -- (uc6);
+  \draw[->, line width=0.6pt] (dev) -- (uc7);
+  \draw[->, line width=0.6pt] (dev) -- (uc8);
+  \draw[->, line width=0.6pt] (dev) -- (uc9);
+
+  \draw[->, line width=0.6pt] (admin) -- (uc10);
+  \draw[->, line width=0.6pt] (admin) -- (uc9);
+
+  \draw[<-, dashed, line width=0.6pt] (uc1) -- (gh);
+  \draw[->, dashed, line width=0.6pt] (uc8) -- (gh);
+  \draw[<->, dashed, line width=0.6pt] (uc3) -- (llm);
+  \draw[<->, dashed, line width=0.6pt] (uc6) -- (llm);
+\end{tikzpicture}
+\caption{Level-2 use case model of the RepoGPT platform}
+\label{fig:use_case_diagram}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Feature modules of RepoGPT}
+\begin{tabularx}{\textwidth}{|L{3.4cm}|X|}
+\hline
+\rowcolor{lightgray}
+\textbf{Module} & \textbf{Functional Responsibilities} \\ \hline
+Archive Ingestion & Validates repository URLs and ZIP files; applies security filters; extracts files safely. \\ \hline
+AST Concrete Parsing & Parses 5 languages via Tree-sitter CSTs; extracts classes, functions, and docstrings. \\ \hline
+Secret Redaction & Known token patterns plus sensitive-key assignments (entropy and shape checks); redacts before indexing. \\ \hline
+Code Chunking & Slices symbols into $\le 512$ token blocks, prepending file and module metadata headers. \\ \hline
+Multi-Tier Indexing & Builds FastEmbed vectors (384-d), inverted BM25s tokens, and NetworkX call graphs. \\ \hline
+Adaptive Query Router & Routes developer questions to keyword, dense vector, or hybrid reranked retrieval. \\ \hline
+Hybrid RRF Retrieval & Merges BM25 lexical scores and vector similarities using Reciprocal Rank Fusion ($k=60$). \\ \hline
+Cross-Encoder Reranker & Refines candidate chunks using \texttt{ms-marco-MiniLM-L-6-v2} down to top 8 context windows. \\ \hline
+LangGraph QA Agent & 10-node state machine managing context sufficiency, HyDE reformulation, and SSE tokens. \\ \hline
+Citation Verifier & Verifies $[S\#]$ tokens against retrieved chunks; calculates 4-factor calibrated confidence. \\ \hline
+Interactive Visualizer & Renders React Flow/ELK dependency graphs, PageRank centrality, and cycle alerts. \\ \hline
+Blast-Radius PR Review & Retrieves code from files that import or call the changed file (1-hop); runs Ruff; triages findings. \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{User Classes and Characteristics}
+\begin{table}[H]
+\centering
+\caption{User classes and their characteristics}
+\begin{tabularx}{\textwidth}{|L{2.8cm}|X|C{2.0cm}|C{2.0cm}|L{2.8cm}|}
+\hline
+\rowcolor{lightgray}
+\textbf{User Class} & \textbf{Description} & \textbf{Tech Skill} & \textbf{Frequency} & \textbf{Primary Access} \\ \hline
+Junior Developer & Onboarding engineer exploring architecture and call flows & Medium & Daily & Overview, Chat, Explorer, Graph \\ \hline
+Senior Reviewer & Staff engineer evaluating PR diffs and caller blast radiuses & High & Daily & PR Reviews, Triage, Graph, Chat \\ \hline
+Open-Source Contributor & External contributor submitting patches & Medium & Occasional & Chat, Overview, Explorer \\ \hline
+System Administrator & Manages users, worker queues, and infrastructure & High & Daily & Admin console, telemetry, audit logs \\ \hline
+Security Auditor & Inspects secret redaction logs and data access boundaries & High & Rare & Audit logs, secret logs, settings \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Design and Implementation Constraints}
+\noindent\textbf{Hardware Boundary Conditions}
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Reference Server:} 2 virtual CPUs, 4 GB RAM, 20 GB SSD running Docker Compose. Ingestion of 15,000 LOC repositories operates within 2.5 GB memory limits.
+  \item \textbf{Development Workstation:} 8 GB RAM, modern multi-core x86\_64 or ARM64 processor, Chrome or Firefox browser.
+  \item \textbf{CPU-Only Embeddings:} FastEmbed ONNX runtime operates without requiring GPU or CUDA drivers.
+\end{itemize}
+
+\noindent\textbf{Reference Software Model}
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Process Model:} Iterative and incremental milestone methodology across 13 stages (M0--M12).
+  \item \textbf{Architecture:} Layered client-server architecture with separation between API routers (\texttt{app/api}), services (\texttt{app/services}), agentic state graphs (\texttt{app/agents}), persistence (\texttt{app/db}) and schemas (\texttt{app/schemas}).
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{Interfaces to external systems}
+\begin{tabularx}{\textwidth}{|L{3.2cm}|L{3.2cm}|X|}
+\hline
+\rowcolor{lightgray}
+\textbf{External System} & \textbf{Protocol / Format} & \textbf{Purpose and Operating Rule} \\ \hline
+GitHub REST API & HTTPS / JSON & Ingests tarballs, fetches PR diffs, and publishes review comments via authenticated PAT. \\ \hline
+LLM Inference APIs & HTTPS / REST & Streams generated tokens and answers (Gemini, Claude, OpenAI, Ollama). \\ \hline
+Tree-sitter Grammars & C FFI bindings & Incremental parsing of concrete syntax trees into Python symbol dictionaries. \\ \hline
+ChromaDB Server & HTTP / REST & Vector persistence and HNSW approximate nearest neighbor search. \\ \hline
+Redis 7 & RESP protocol & Distributed Celery task brokering, rate-limit counters, and SSE pub/sub channels. \\ \hline
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Technologies and tools}
+\begin{tabularx}{\textwidth}{|L{3.0cm}|X|}
+\hline
+\rowcolor{lightgray}
+\textbf{Area} & \textbf{Specific Technologies and Pinned Tooling} \\ \hline
+Backend Core & Python 3.12, FastAPI 0.115, Uvicorn, Pydantic v2, PyMongo Async (MongoDB 8.0) \\ \hline
+Agentic RAG & LangGraph StateGraph, FastEmbed ONNX (bge-small, 384-d), bm25s, TextCrossEncoder \\ \hline
+Code Analysis & Tree-sitter + Language Pack (Python, TS, JS, Java, Go), NetworkX, unidiff, Ruff \\ \hline
+Web Frontend & React 19, TypeScript strict, Vite, Tailwind CSS v4, Radix UI, TanStack Query v5, Zustand \\ \hline
+Graph Visualization & @xyflow/react, ELKjs hierarchical layout, Recharts \\ \hline
+Security & Argon2id (\texttt{argon2-cffi}), PyJWT, Cryptography (Fernet: AES-128-CBC + HMAC-SHA256) \\ \hline
+DevOps & Docker Compose v2, Caddy 2 reverse proxy, GitHub Actions, pre-commit, Gitleaks \\ \hline
+\end{tabularx}
+\end{table}
+
+\noindent\textbf{Parallel Operations and Concurrency}
+\begin{itemize}[leftmargin=1.5em]
+  \item Ingestion jobs execute asynchronously via Celery distributed workers, broadcasting live progress over Redis pub/sub to frontend SSE listeners.
+  \item Repository operations are protected by distributed locks (\texttt{lock:repo:\{id\}}), preventing concurrent corrupting mutations.
+  \item Retrieval and reranking utilize multi-threaded ONNX CPU runtimes for parallel vector inference.
+\end{itemize}
+
+\subsection{Design Diagrams}
+
+\subsubsection{Layered Architecture Diagram}
+Figure 2.2 details the six architectural tiers of RepoGPT, showing the flow of control and data across clients, gateway, application core, agentic intelligence, persistence, and external services.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=0.9, every node/.style={transform shape}]
+  \tikzstyle{tier} = [draw=upesnavy, fill=blue!3, rounded corners=3pt, text width=14.0cm, minimum height=1.1cm, inner sep=6pt, font=\scriptsize, line width=0.7pt]
+
+  \node[tier, fill=green!4, draw=accentgreen!80!black] (t1) {
+    \textbf{Presentation Layer (Clients)}\\
+    React 19 SPA \textbar\ TypeScript \textbar\ Tailwind CSS v4 \textbar\ Zustand \textbar\ Command Palette (Cmd+K) \textbar\ @xyflow/react Graph
+  };
+
+  \node[tier, below=0.35cm of t1, fill=gray!8, draw=gray!60] (t2) {
+    \textbf{Gateway \& Reverse Proxy Tier}\\
+    Caddy 2 Reverse Proxy \textbar\ Automatic TLS \textbar\ Security Headers (CSP, HSTS) \textbar\ Static Asset Caching \textbar\ SSE Proxy
+  };
+
+  \node[tier, below=0.35cm of t2] (t3) {
+    \textbf{Application \& Interface Tier (FastAPI Core)}\\
+    Async REST API (/api/v1) \textbar\ JWT Authentication \textbar\ Rate Limiting \textbar\ Scoped Route Guard \textbar\ SSE Event Streaming
+  };
+
+  \node[tier, below=0.35cm of t3, fill=blue!6] (t4) {
+    \textbf{Agentic Intelligence \& Worker Tier}\\
+    LangGraph StateGraph \textbar\ Hybrid RRF ($k=60$) \textbar\ Cross-Encoder \textbar\ Tree-sitter CST \textbar\ Celery Workers \textbar\ Ruff
+  };
+
+  \node[tier, below=0.35cm of t4, fill=orange!4, draw=orange!80!black] (t5) {
+    \textbf{Data Persistence \& Storage Tier}\\
+    MongoDB 8.0 (Documents) \textbar\ Redis 7 (Broker/Cache) \textbar\ ChromaDB / FAISS (384-d Vectors) \textbar\ Local Snapshots
+  };
+
+  \node[tier, below=0.35cm of t5, fill=purple!4, draw=purple!80!black] (t6) {
+    \textbf{External Systems Tier}\\
+    GitHub REST API (Tarballs, PRs, Webhooks) \textbar\ LLM Providers (Gemini, Claude, OpenAI, Ollama)
+  };
+
+  \draw[->, line width=0.8pt] (t1) -- (t2);
+  \draw[->, line width=0.8pt] (t2) -- (t3);
+  \draw[->, line width=0.8pt] (t3) -- (t4);
+  \draw[->, line width=0.8pt] (t4) -- (t5);
+  \draw[<->, dashed, line width=0.8pt] (t4) -- (t6);
+\end{tikzpicture}
+\caption{Layered architecture of the RepoGPT platform}
+\label{fig:layered_architecture}
+\end{figure}
+
+\subsubsection{Data-to-Intelligence Pipeline}
+Figure 2.3 maps the complete end-to-end data processing lifecycle from raw repository code to grounded developer intelligence.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=0.85, every node/.style={transform shape}]
+  \tikzstyle{pstep} = [rectangle, draw=upesnavy, fill=blue!4, rounded corners=2pt, text width=2.4cm, text centered, minimum height=1.1cm, font=\tiny, line width=0.6pt]
+  \tikzstyle{parrow} = [draw=upesnavy, -{Latex[length=1.8mm]}, line width=0.7pt]
+
+  % Row 1
+  \node[pstep] (s1) {\textbf{1. Fetch}\\{GitHub tarball / ZIP archive}};
+  \node[pstep, right=0.4cm of s1] (s2) {\textbf{2. Sanitize}\\{Filter files, redact secrets}};
+  \node[pstep, right=0.4cm of s2] (s3) {\textbf{3. Parse CST}\\{Tree-sitter AST symbol extraction}};
+  \node[pstep, right=0.4cm of s3] (s4) {\textbf{4. Chunk}\\{Symbol-aware blocks with headers}};
+  \node[pstep, right=0.4cm of s4] (s5) {\textbf{5. Multi-Index}\\{384-d FastEmbed + BM25s + NetworkX}};
+
+  % Row 2
+  \node[pstep, below=1.2cm of s5] (s6) {\textbf{6. Query Route}\\{Intent classifier $\to$ Keyword/Vector/RRF}};
+  \node[pstep, left=0.4cm of s6] (s7) {\textbf{7. Rerank}\\{Cross-Encoder top 30 $\to$ top 8}};
+  \node[pstep, left=0.4cm of s7] (s8) {\textbf{8. Sufficiency}\\{Assess score $\ge 0.30$ or HyDE expand}};
+  \node[pstep, left=0.4cm of s8] (s9) {\textbf{9. Synthesize}\\{Answer with $[S\#]$ citations}};
+  \node[pstep, left=0.4cm of s9] (s10) {\textbf{10. Verify}\\{Validate citations \& calibrate confidence}};
+
+  % Arrows
+  \path[parrow] (s1) -- (s2);
+  \path[parrow] (s2) -- (s3);
+  \path[parrow] (s3) -- (s4);
+  \path[parrow] (s4) -- (s5);
+  \path[parrow] (s5) -- (s6);
+  \path[parrow] (s6) -- (s7);
+  \path[parrow] (s7) -- (s8);
+  \path[parrow] (s8) -- (s9);
+  \path[parrow] (s9) -- (s10);
+\end{tikzpicture}
+\caption{Data-to-intelligence processing pipeline of RepoGPT}
+\label{fig:data_pipeline}
+\end{figure}
+
+\subsubsection{PERT Project Schedule Analysis}
+The project was executed over 16 calendar weeks (3 August to 20 November 2026). Table 2.11 defines the activity dependencies, durations, early/late times, and slack. The critical path comprises activities \textbf{A $\to$ D $\to$ E $\to$ F $\to$ G $\to$ J $\to$ M $\to$ N} (16 weeks, zero slack), shown in Figure 2.4.
+
+\begin{table}[H]
+\centering
+\caption{PERT activity table (durations in weeks)}
+\begin{tabularx}{\textwidth}{|C{0.8cm}|X|C{1.0cm}|C{1.4cm}|C{0.8cm}|C{0.8cm}|C{0.8cm}|C{0.8cm}|C{1.0cm}|}
+\hline
+\rowcolor{lightgray}
+\textbf{ID} & \textbf{Activity Description} & \textbf{Dur.} & \textbf{Predecessor} & \textbf{ES} & \textbf{EF} & \textbf{LS} & \textbf{LF} & \textbf{Slack} \\ \hline
+A & Problem formulation \& requirement gathering & 1 & -- & 0 & 1 & 0 & 1 & \textbf{0} \\ \hline
+B & Literature review \& technology selection & 2 & A & 1 & 3 & 4 & 6 & 3 \\ \hline
+C & TaskFlow fixture repository \& baseline data & 2 & A & 1 & 3 & 2 & 4 & 1 \\ \hline
+D & Foundation: FastAPI, Celery, Auth, Security & 3 & A & 1 & 4 & 1 & 4 & \textbf{0} \\ \hline
+E & Tree-sitter AST parsing \& secret redaction & 2 & C, D & 4 & 6 & 4 & 6 & \textbf{0} \\ \hline
+F & Multi-index store: ChromaDB, BM25s, Graph & 3 & B, E & 6 & 9 & 6 & 9 & \textbf{0} \\ \hline
+G & LangGraph Agentic QA, RRF, Cross-Encoder & 2 & F & 9 & 11 & 9 & 11 & \textbf{0} \\ \hline
+H & React 19 SPA frontend shell \& Explorer UI & 3 & D & 4 & 7 & 6 & 9 & 2 \\ \hline
+I & Citation verification \& confidence calibration & 2 & E, H & 7 & 9 & 9 & 11 & 2 \\ \hline
+J & Phase 2: Context-aware PR review engine & 2 & G, I & 11 & 13 & 11 & 13 & \textbf{0} \\ \hline
+K & Caddy proxy, Docker Compose \& EC2 scripts & 2 & D & 4 & 6 & 11 & 13 & 7 \\ \hline
+L & SRS preparation \& mentor review milestones & 2 & B & 3 & 5 & 13 & 15 & 10 \\ \hline
+M & Multi-strategy evaluation \& security audit & 2 & J, K & 13 & 15 & 13 & 15 & \textbf{0} \\ \hline
+N & Final project report, demo video \& defense & 1 & L, M & 15 & 16 & 15 & 16 & \textbf{0} \\ \hline
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[scale=0.82, every node/.style={transform shape}]
+  \tikzstyle{pnode} = [rectangle, draw=upesnavy, fill=white, rounded corners=2pt, minimum width=2.4cm, minimum height=1.1cm, inner sep=3pt, font=\tiny, line width=0.6pt]
+  \tikzstyle{critnode} = [rectangle, draw=accentred, fill=red!4, rounded corners=2pt, minimum width=2.4cm, minimum height=1.1cm, inner sep=3pt, font=\tiny, line width=1.0pt]
+  \tikzstyle{critarrow} = [draw=accentred, -{Latex[length=2.2mm]}, line width=1.2pt]
+  \tikzstyle{normarrow} = [draw=gray!80, -{Latex[length=2.0mm]}, line width=0.7pt]
+
+  % Macro for PERT box
+  % #1=ID, #2=Name, #3=Dur, #4=ES, #5=EF, #6=LS, #7=LF, #8=Slack
+  \newcommand{\pertbox}[8]{%
+    \begin{tabular}{|c|c|c|}
+      \hline
+      #4 & #3 & #5 \\ \hline
+      \multicolumn{3}{|c|}{\textbf{#1}: #2} \\ \hline
+      #6 & #8 & #7 \\ \hline
+    \end{tabular}%
+  }
+
+  % Nodes
+  \node[critnode] (A) at (0, 4) {\pertbox{A}{Problem Study}{1}{0}{1}{0}{1}{0}};
+  \node[critnode] (D) at (3.5, 4) {\pertbox{D}{Foundation}{3}{1}{4}{1}{4}{0}};
+  \node[pnode] (B) at (3.5, 7) {\pertbox{B}{Literature}{2}{1}{3}{4}{6}{3}};
+  \node[pnode] (C) at (3.5, 1) {\pertbox{C}{TaskFlow Data}{2}{1}{3}{2}{4}{1}};
+
+  \node[critnode] (E) at (7.0, 4) {\pertbox{E}{AST Parsing}{2}{4}{6}{4}{6}{0}};
+  \node[pnode] (H) at (7.0, 1) {\pertbox{H}{React UI Shell}{3}{4}{7}{6}{9}{2}};
+  \node[pnode] (K) at (7.0, 7) {\pertbox{K}{Docker/Caddy}{2}{4}{6}{11}{13}{7}};
+
+  \node[critnode] (F) at (10.5, 4) {\pertbox{F}{Multi-Index}{3}{6}{9}{6}{9}{0}};
+  \node[pnode] (I) at (10.5, 1) {\pertbox{I}{Citations}{2}{7}{9}{9}{11}{2}};
+  \node[pnode] (L) at (10.5, 7) {\pertbox{L}{SRS Prep}{2}{3}{5}{13}{15}{10}};
+
+  \node[critnode] (G) at (14.0, 4) {\pertbox{G}{LangGraph QA}{2}{9}{11}{9}{11}{0}};
+  \node[critnode] (J) at (17.5, 4) {\pertbox{J}{PR Review}{2}{11}{13}{11}{13}{0}};
+  \node[critnode] (M) at (21.0, 4) {\pertbox{M}{Evaluation}{2}{13}{15}{13}{15}{0}};
+  \node[critnode] (N) at (24.5, 4) {\pertbox{N}{Final Report}{1}{15}{16}{15}{16}{0}};
+
+  % Critical Path Arrows (Red)
+  \path[critarrow] (A) -- (D);
+  \path[critarrow] (D) -- (E);
+  \path[critarrow] (E) -- (F);
+  \path[critarrow] (F) -- (G);
+  \path[critarrow] (G) -- (J);
+  \path[critarrow] (J) -- (M);
+  \path[critarrow] (M) -- (N);
+
+  % Non-critical arrows (Gray)
+  \path[normarrow] (A) |- (B);
+  \path[normarrow] (A) |- (C);
+  \path[normarrow] (B) -| (F);
+  \path[normarrow] (C) -- (E);
+  \path[normarrow] (D) |- (H);
+  \path[normarrow] (D) |- (K);
+  \path[normarrow] (E) |- (I);
+  \path[normarrow] (H) -- (I);
+  \path[normarrow] (I) |- (J);
+  \path[normarrow] (K) |- (M);
+  \path[normarrow] (B) -- (L);
+  \path[normarrow] (L) -| (N);
+\end{tikzpicture}}
+\caption{PERT network of the RepoGPT project (critical path in red)}
+\label{fig:pert_network}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[scale=0.82, every node/.style={transform shape}]
+  % Calendar header
+  \draw[fill=gray!15, line width=0.5pt] (0, 7.5) rectangle (16, 8.2);
+  \node[font=\scriptsize\bfseries] at (2, 7.85) {August 2026};
+  \node[font=\scriptsize\bfseries] at (6, 7.85) {September 2026};
+  \node[font=\scriptsize\bfseries] at (10, 7.85) {October 2026};
+  \node[font=\scriptsize\bfseries] at (14, 7.85) {November 2026};
+
+  \foreach \w in {1,...,16} {
+    \draw[gray!30, line width=0.4pt] (\w-1, 0) -- (\w-1, 7.5);
+    \node[font=\tiny] at (\w-0.5, 7.2) {\w};
+  }
+  \draw[gray!30, line width=0.4pt] (16, 0) -- (16, 7.5);
+
+  % Task bars
+  % Macro: y, start, dur, color, label
+  \newcommand{\ganttbar}[5]{%
+    \draw[fill=#4, line width=0.5pt] (#2, #1) rectangle (#2+#3, #1+0.35);
+    \node[left, font=\tiny\bfseries] at (#2-0.1, #1+0.18) {#5};
+  }
+
+  \ganttbar{6.6}{0}{1}{accentred!80}{A. Problem study}
+  \ganttbar{6.1}{1}{2}{headerblue!60}{B. Literature review}
+  \ganttbar{5.6}{1}{2}{headerblue!60}{C. TaskFlow fixture}
+  \ganttbar{5.1}{1}{3}{accentred!80}{D. Foundation (FastAPI/Auth)}
+  \ganttbar{4.6}{4}{2}{accentred!80}{E. Tree-sitter AST}
+  \ganttbar{4.1}{4}{3}{headerblue!60}{H. React SPA shell}
+  \ganttbar{3.6}{4}{2}{headerblue!60}{K. Docker/Caddy stack}
+  \ganttbar{3.1}{6}{3}{accentred!80}{F. Multi-index store}
+  \ganttbar{2.6}{7}{2}{headerblue!60}{I. Citation verification}
+  \ganttbar{2.1}{9}{2}{accentred!80}{G. LangGraph QA engine}
+  \ganttbar{1.6}{3}{2}{headerblue!60}{L. SRS preparation}
+  \ganttbar{1.1}{11}{2}{accentred!80}{J. Phase 2 PR review}
+  \ganttbar{0.6}{13}{2}{accentred!80}{M. Benchmark evaluation}
+  \ganttbar{0.1}{15}{1}{accentred!80}{N. Final report \& defense}
+\end{tikzpicture}}
+\caption{Gantt chart of the RepoGPT project schedule (critical path in red)}
+\label{fig:gantt_chart}
+\end{figure}
+
+\subsection{Assumptions and Dependencies}
+\noindent\textbf{Assumptions}
+\begin{enumerate}[leftmargin=2em]
+  \item Ingested repositories follow standard software project layouts with accessible source files.
+  \item Developers have access to standard web browsers (Chrome, Firefox) with JavaScript enabled.
+  \item The TaskFlow 30Q ground truth accurately reflects developer codebase comprehension queries.
+\end{enumerate}
+
+\noindent\textbf{Dependencies}
+\begin{enumerate}[leftmargin=2em]
+  \item GitHub REST API v3 for tarball downloads and pull request diff retrieval.
+  \item Pinned Tree-sitter language parsers for concrete syntax tree parsing.
+  \item FastEmbed ONNX runtimes for 384-d vector embedding generation.
+  \item Compliance with India's Digital Personal Data Protection Act, 2023 [22] regarding secret redaction.
+\end{enumerate}
+
+% ---------------------------------------------------------
+% 3. NON-FUNCTIONAL REQUIREMENTS
+% ---------------------------------------------------------
+\newpage
+\section{NON-FUNCTIONAL REQUIREMENTS}
+
+\subsection{Performance Requirements}
+Unless specified otherwise, performance targets apply to a standard multi-service repository (15,000 LOC, $\sim$500 symbols) running on the 4 GB RAM reference server with up to 20 concurrent users.
+
+\begin{table}[H]
+\centering
+\caption{Performance requirements}
+\begin{tabularx}{\textwidth}{|C{1.6cm}|X|L{4.2cm}|}
+\hline
+\rowcolor{lightgray}
+\textbf{ID} & \textbf{Requirement Title} & \textbf{Target Metric} \\ \hline
+NFR-P1 & Endpoint Latency (p95) & 95\% of read API requests complete in $<200$~ms \\ \hline
+NFR-P2 & Archive Ingestion Throughput & 10,000 LOC ingested, parsed, and indexed in $<45$~seconds \\ \hline
+NFR-P3 & Hybrid Retrieval Latency & Concurrent BM25 + Vector + RRF completes in $<120$~ms (p50) \\ \hline
+NFR-P4 & Neural Reranker Latency & Cross-encoder top 30 rerank completes in $<150$~ms \\ \hline
+NFR-P5 & Progress Feedback & SSE status events (routing, retrieving) within $<800$~ms; the verified answer follows (true token streaming is future work) \\ \hline
+NFR-P6 & SPA Initial Load & Web bundle first paint in $<2.5$~seconds on standard 4G network \\ \hline
+NFR-P7 & Background Task Isolation & Ingestion runs via Celery; PR reviews and evaluation runs currently run in the API process (planned move to Celery) \\ \hline
+NFR-P8 & Concurrency Ceiling & Serves 20 concurrent users with 0\% server drop errors \\ \hline
+NFR-P9 & Health Probe Latency & \texttt{/health/live} and \texttt{/health/ready} respond in $<50$~ms \\ \hline
+NFR-P10 & Cache Hit Response Time & Cached question/embedding requests respond in $<30$~ms \\ \hline
+NFR-P11 & PR Blast-Radius Traversal & Call-graph caller traversal completes in $<350$~ms for 10 diff hunks \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Security Requirements}
+RepoGPT handles private source code; security is a fundamental architectural prerequisite, not an afterthought. The system adheres to the OWASP Top 10 [21] and India's DPDP Act, 2023 [22].
+
+\subsubsection{Authentication and Session Controls}
+\begin{itemize}[leftmargin=1.5em]
+  \item Passwords hashed exclusively using Argon2id with cryptographically random salts; plain text is never logged or stored.
+  \item Sessions use signed JSON Web Tokens (15-minute expiry) and rotating refresh tokens with automatic theft reuse revocation.
+  \item Personal Access Tokens (PATs) for GitHub are encrypted at rest with Fernet (AES-128-CBC with HMAC-SHA256) and are never placed in the job queue.
+\end{itemize}
+
+\subsubsection{Authorization and Anti-Enumeration}
+\begin{itemize}[leftmargin=1.5em]
+  \item Scoped resources (repositories, conversations, jobs, reviews, evaluation runs) are checked against the caller's role on the owning repository.
+  \item Accessing unauthorized or nonexistent resources strictly returns HTTP 404 (eliminating resource enumeration attacks).
+  \item Administrative endpoints enforce explicit \texttt{require\_role("admin")} validation.
+\end{itemize}
+
+\subsubsection{Zero Code Execution and Safe Public Surfaces}
+\begin{itemize}[leftmargin=1.5em]
+  \item Repositories are treated strictly as inert text. The backend never imports, builds, runs, or executes ingested code.
+  \item Ruff runs in an isolated temporary directory with a timeout; it only parses the files, never executes them.
+  \item Markdown renderers enforce strict HTML sanitization via \texttt{rehype-sanitize}, stripping executable scripts and inline event handlers.
+\end{itemize}
+
+\subsection{Software Quality Attributes}
+Table 3.2 defines how RepoGPT satisfies the ISO/IEC 25010 product quality model [28].
+
+\begin{table}[H]
+\centering
+\caption{Software quality attributes}
+\begin{tabularx}{\textwidth}{|L{2.8cm}|X|}
+\hline
+\rowcolor{lightgray}
+\textbf{Attribute} & \textbf{Architectural Fulfillment in RepoGPT} \\ \hline
+Adaptability & Pluggable provider abstractions for LLM APIs (Gemini, Claude, OpenAI, Ollama) and vector databases (ChromaDB, FAISS). \\ \hline
+Availability & Automatic Docker service restarts; decoupled Celery background worker queues; 99.5\% monthly uptime target. \\ \hline
+Correctness & Answers must cite retrieved sources with $[S\#]$; invalid citations are removed and a four-factor confidence score reports grounding. \\ \hline
+Maintainability & Layered architecture (routers, services, agents, persistence); mypy clean, with strict typing on the core and retrieval modules. \\ \hline
+Portability & CPU-only FastEmbed embedding runtimes; zero mandatory CUDA/GPU dependencies; runs across Linux, macOS, and Windows. \\ \hline
+Reliability & LLM calls retry with exponential backoff (3 attempts); failed ingestions are marked failed and can be retried by an admin; without an API key the system runs on the offline provider. \\ \hline
+Robustness & Malicious ZIP archive extraction rejection (path traversal, symlinks, bombs); strict Pydantic v2 input boundary validation. \\ \hline
+Testability & 230 backend pytest tests, 24 Vitest frontend tests, and 6 seeded defect PR benchmark patches. \\ \hline
+Usability & Curated high-contrast UI; global command palette (Cmd+K); interactive ELK dependency graph; deep links to exact line ranges. \\ \hline
+\end{tabularx}
+\end{table}
+
+% ---------------------------------------------------------
+% APPENDIX A: GLOSSARY
+% ---------------------------------------------------------
+\newpage
+\chapter*{Appendix A: Glossary}
+\addcontentsline{toc}{chapter}{Appendix A: Glossary}
+\setcounter{table}{0}\setcounter{figure}{0}
+\renewcommand{\thetable}{A.\arabic{table}}\renewcommand{\thefigure}{A.\arabic{figure}}
+
+\begin{table}[H]
+\centering
+\caption{Glossary of terms and abbreviations}
+\begin{tabularx}{\textwidth}{|L{2.8cm}|X|}
+\hline
+\rowcolor{lightgray}
+\textbf{Term} & \textbf{Definition and Context} \\ \hline
+AST / CST & Abstract Syntax Tree / Concrete Syntax Tree: Structural syntax tree representation of code parsed via Tree-sitter. \\ \hline
+BM25s & Optimized sparse lexical search algorithm implementing Okapi BM25 with code tokenization and path boosting. \\ \hline
+Blast Radius & The set of downstream caller functions and modules transitively impacted by modified pull request code lines. \\ \hline
+ChromaDB & Open-source AI-native embedding database providing persistent HNSW vector indexing. \\ \hline
+Cross-Encoder & Deep neural ranking model that jointly scores sequence pairs (query and code chunk) for high-precision reranking. \\ \hline
+ECE & Expected Calibration Error: Statistical metric measuring the difference between model confidence and empirical accuracy. \\ \hline
+FastEmbed & Lightweight ONNX CPU embedding runtime generating 384-d vectors without PyTorch or CUDA dependencies. \\ \hline
+HyDE & Hypothetical Document Embeddings: Query expansion technique synthesizing hypothetical code answers to improve recall. \\ \hline
+LangGraph & Stateful cyclic agent orchestration framework from LangChain modeling multi-actor retrieval state machines. \\ \hline
+MRR & Mean Reciprocal Rank: Information retrieval metric evaluating the reciprocal rank of the first relevant document. \\ \hline
+nDCG@K & Normalized Discounted Cumulative Gain: Graded relevance retrieval metric measuring ranking quality. \\ \hline
+PAT & Personal Access Token: Authenticated GitHub security credential used to query private repositories. \\ \hline
+RRF & Reciprocal Rank Fusion: Algorithmic rank aggregation merging disparate scoring spaces ($k=60$). \\ \hline
+SSE & Server-Sent Events: Monodirectional HTTP streaming protocol emitting real-time answer tokens and progress events. \\ \hline
+Unidiff & Unified diff specification and Python parser for reading git patch hunks and line ranges. \\ \hline
+\end{tabularx}
+\end{table}
+
+% ---------------------------------------------------------
+% APPENDIX B: ANALYSIS MODEL
+% ---------------------------------------------------------
+\newpage
+\chapter*{Appendix B: Analysis Model}
+\addcontentsline{toc}{chapter}{Appendix B: Analysis Model}
+\setcounter{table}{0}\setcounter{figure}{0}
+\renewcommand{\thetable}{B.\arabic{table}}\renewcommand{\thefigure}{B.\arabic{figure}}
+
+\noindent This appendix presents the formal structural and behavioral analysis models of RepoGPT: the context diagram (level-0 DFD), level-1 data flow diagram, entity-relationship diagram, sequence diagram for grounded Q\&A, and the state diagram of a pull-request review finding.
+
+\vspace{0.4cm}
+\subsubsection*{Figure B.1: Context Diagram (Level-0 DFD)}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=0.88, every node/.style={transform shape}]
+  \tikzstyle{entity} = [rectangle, draw=upesnavy, fill=blue!4, text width=2.8cm, text centered, minimum height=1.0cm, font=\scriptsize\bfseries, line width=0.8pt]
+  \tikzstyle{proc} = [circle, draw=headerblue, fill=blue!8, text width=3.0cm, text centered, minimum height=3.0cm, font=\small\bfseries, line width=1.0pt]
+  \tikzstyle{flow} = [draw=upesnavy, -{Latex[length=2mm]}, line width=0.7pt]
+
+  % Central Process
+  \node[proc] (p0) at (0,0) {0\\RepoGPT\\(Whole System)};
+
+  % External Entities
+  \node[entity] (dev) at (-6, 2) {Developer / Reviewer};
+  \node[entity] (admin) at (-6, -2) {System Administrator};
+  \node[entity] (gh) at (6, 2) {GitHub REST API};
+  \node[entity] (llm) at (6, -2) {LLM Providers};
+
+  % Flows from Dev
+  \draw[flow] (dev.10) -- node[above, font=\tiny] {Repo URL / ZIP, queries, PR diffs} (p0.150);
+  \draw[flow] (p0.170) -- node[below, font=\tiny] {Grounded answers, graphs, reviews} (dev.350);
+
+  % Flows from Admin
+  \draw[flow] (admin.10) -- node[above, font=\tiny] {User roles, quotas, configurations} (p0.210);
+  \draw[flow] (p0.230) -- node[below, font=\tiny] {System telemetry, audit logs} (admin.350);
+
+  % Flows to GitHub
+  \draw[flow] (p0.30) -- node[above, font=\tiny] {Fetch tarball, post PR review} (gh.190);
+  \draw[flow] (gh.170) -- node[below, font=\tiny] {Raw code archives, diff hunks} (p0.10);
+
+  % Flows to LLM
+  \draw[flow] (p0.330) -- node[above, font=\tiny] {Prompt with verified context} (llm.170);
+  \draw[flow] (llm.190) -- node[below, font=\tiny] {Synthesized response tokens} (p0.350);
+\end{tikzpicture}
+\caption{Context diagram (level-0 DFD) of the RepoGPT platform}
+\label{fig:dfd_level0}
+\end{figure}
+
+\newpage
+\subsubsection*{Figure B.2: Level-1 Data Flow Diagram}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=0.82, every node/.style={transform shape}]
+  \tikzstyle{proc} = [circle, draw=upesnavy, fill=blue!5, text width=1.8cm, text centered, minimum height=1.8cm, font=\tiny\bfseries, line width=0.8pt]
+  \tikzstyle{store} = [rectangle, draw=gray!80, fill=white, text width=2.4cm, text centered, minimum height=0.7cm, font=\tiny\bfseries, line width=0.6pt]
+  \tikzstyle{entity} = [rectangle, draw=upesnavy, fill=blue!4, text width=2.0cm, text centered, minimum height=0.8cm, font=\tiny\bfseries, line width=0.8pt]
+  \tikzstyle{flow} = [draw=upesnavy, -{Latex[length=1.8mm]}, line width=0.6pt]
+
+  % External
+  \node[entity] (user) at (-1, 5) {Developer};
+  \node[entity] (gh) at (-1, 10) {GitHub API};
+
+  % Processes
+  \node[proc] (p1) at (3, 10) {1.0\\Fetch \&\\Filter};
+  \node[proc] (p2) at (7, 10) {2.0\\Parse \&\\Redact AST};
+  \node[proc] (p3) at (11, 10) {3.0\\Index \&\\Embed};
+
+  \node[proc] (p4) at (3, 5) {4.0\\Route \&\\Retrieve};
+  \node[proc] (p5) at (7, 5) {5.0\\Synthesize\\\& Ground};
+  \node[proc] (p6) at (11, 5) {6.0\\Blast-Radius\\PR Review};
+
+  % Stores
+  \node[store] (d1) at (7, 7.5) {D1: MongoDB 8\\(Metadata / Symbols)};
+  \node[store] (d2) at (11, 7.5) {D2: ChromaDB\\(384-d Vectors)};
+  \node[store] (d3) at (3, 7.5) {D3: BM25s Index\\(Lexical Postings)};
+
+  % Flows
+  \draw[flow] (gh) -- node[above, font=\tiny] {Tarball} (p1);
+  \draw[flow] (p1) -- node[above, font=\tiny] {Clean files} (p2);
+  \draw[flow] (p2) -- node[above, font=\tiny] {AST symbols} (p3);
+  \draw[flow] (p3) -- (d1);
+  \draw[flow] (p3) -- (d2);
+  \draw[flow] (p3) -- (d3);
+
+  \draw[flow] (user) -- node[above, font=\tiny] {Query} (p4);
+  \draw[flow] (d2) -- (p4);
+  \draw[flow] (d3) -- (p4);
+  \draw[flow] (p4) -- node[above, font=\tiny] {Top 8 chunks} (p5);
+  \draw[flow] (p5) -- node[above, font=\tiny] {Stream + $[S\#]$} (user);
+
+  \draw[flow] (user) |- node[near start, above, font=\tiny] {Diff} (p6);
+  \draw[flow] (d1) -- (p6);
+  \draw[flow] (p6) -- node[right, font=\tiny] {Findings} (user);
+\end{tikzpicture}
+\caption{Level-1 data flow diagram of the RepoGPT core processing engines}
+\label{fig:dfd_level1}
+\end{figure}
+
+\newpage
+\subsubsection*{Figure B.3: Simplified Entity-Relationship Diagram}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=0.82, every node/.style={transform shape}]
+  \tikzstyle{entity} = [rectangle, draw=upesnavy, fill=blue!4, text width=3.4cm, inner sep=4pt, font=\tiny, line width=0.7pt]
+
+  \node[entity] (user) at (0, 8) {
+    \textbf{users}\\
+    \texttt{\_id: ObjectId (PK)}\\
+    \texttt{email: str (unique)}\\
+    \texttt{password\_hash: str}\\
+    \texttt{role: "admin" | "user"}\\
+    \texttt{github\_pat\_enc: str}
+  };
+
+  \node[entity] (repo) at (5.5, 8) {
+    \textbf{repositories}\\
+    \texttt{\_id: ObjectId (PK)}\\
+    \texttt{name: str, owner: str}\\
+    \texttt{source: "github" | "zip"}\\
+    \texttt{status: "ready" | "indexing"}\\
+    \texttt{stats: \{loc, files, symbols\}}
+  };
+
+  \node[entity] (snap) at (11, 8) {
+    \textbf{files}\\
+    \texttt{\_id: ObjectId (PK)}\\
+    \texttt{repo\_id: ObjectId (FK)}\\
+    \texttt{path: str, language: str}\\
+    \texttt{loc: int, card: str}\\
+    \texttt{metrics: \{pagerank, fan\_in\}}
+  };
+
+  \node[entity] (sym) at (0, 3.5) {
+    \textbf{symbols}\\
+    \texttt{\_id: ObjectId (PK)}\\
+    \texttt{repo\_id: ObjectId (FK)}\\
+    \texttt{name: str, kind: str}\\
+    \texttt{path: str, line\_range: [s, e]}\\
+    \texttt{signature: str}
+  };
+
+  \node[entity] (chk) at (5.5, 3.5) {
+    \textbf{chunks}\\
+    \texttt{\_id: ObjectId (PK)}\\
+    \texttt{repo\_id: ObjectId (FK)}\\
+    \texttt{path: str, symbol\_name: str}\\
+    \texttt{text (redacted), token\_count}\\
+    \texttt{embed\_text: str}
+  };
+
+  \node[entity] (graph) at (11, 3.5) {
+    \textbf{graph\_edges}\\
+    \texttt{\_id: ObjectId (PK)}\\
+    \texttt{repo\_id: ObjectId (FK)}\\
+    \texttt{source: str, target: str}\\
+    \texttt{kind: "imports" | "calls"}\\
+    \texttt{(metrics on files)}
+  };
+
+  \node[entity] (conv) at (0, -0.8) {
+    \textbf{conversations}\\
+    \texttt{\_id: ObjectId (PK)}\\
+    \texttt{repo\_id: ObjectId (FK)}\\
+    \texttt{user\_id: ObjectId (FK)}\\
+    \texttt{(messages: own collection)}
+  };
+
+  \node[entity] (rev) at (5.5, -0.8) {
+    \textbf{reviews}\\
+    \texttt{\_id: ObjectId (PK)}\\
+    \texttt{repo\_id: ObjectId (FK)}\\
+    \texttt{pr\_number: int, sha: str}\\
+    \texttt{findings: list[ReviewFinding]}\\
+    \texttt{status: "completed"}
+  };
+
+  \node[entity] (audit) at (11, -0.8) {
+    \textbf{audit\_logs}\\
+    \texttt{\_id: ObjectId (PK)}\\
+    \texttt{actor\_id: ObjectId (FK)}\\
+    \texttt{action: str, target\_type: str}\\
+    \texttt{ip: str, timestamp: datetime}
+  };
+
+  % Relationships
+  \draw[line width=0.6pt] (user) -- node[above, font=\tiny] {1 \quad N} (conv);
+  \draw[line width=0.6pt] (repo) -- node[above, font=\tiny] {1 \quad N} (snap);
+  \draw[line width=0.6pt] (repo) -- node[left, font=\tiny] {1 \quad N} (chk);
+  \draw[line width=0.6pt] (repo) -- node[above, font=\tiny] {1 \quad N} (sym);
+  \draw[line width=0.6pt] (repo) -- node[above, font=\tiny] {1 \quad N} (graph);
+  \draw[line width=0.6pt] (repo) -- node[left, font=\tiny] {1 \quad N} (rev);
+\end{tikzpicture}
+\caption{Simplified entity-relationship diagram (core MongoDB collections)}
+\label{fig:er_diagram}
+\end{figure}
+
+\newpage
+\subsubsection*{Figure B.4: Sequence Diagram: Answering a Question in Ask RepoGPT}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=0.82, every node/.style={transform shape}]
+  \tikzstyle{actor} = [rectangle, draw=upesnavy, fill=blue!4, text width=2.0cm, text centered, minimum height=0.7cm, font=\tiny\bfseries]
+  \tikzstyle{msg} = [draw=upesnavy, -{Latex[length=1.8mm]}, line width=0.6pt]
+  \tikzstyle{ret} = [draw=upesnavy, dashed, -{Latex[length=1.8mm]}, line width=0.6pt]
+
+  % Lifelines
+  \node[actor] (u) at (0, 10) {Developer};
+  \node[actor] (ui) at (2.5, 10) {React SPA};
+  \node[actor] (api) at (5.0, 10) {FastAPI Core};
+  \node[actor] (rtr) at (7.5, 10) {Intent Router};
+  \node[actor] (ret) at (10.0, 10) {Hybrid RRF};
+  \node[actor] (llm) at (12.5, 10) {LangGraph / LLM};
+
+  \foreach \x in {u, ui, api, rtr, ret, llm} {
+    \draw[gray!40, dashed, line width=0.5pt] (\x.south) -- ++(0, -9.5);
+  }
+
+  % Messages
+  \draw[msg] (0, 9.2) -- node[above, font=\tiny] {Ask question $q$} (2.5, 9.2);
+  \draw[msg] (2.5, 8.6) -- node[above, font=\tiny] {POST /conversations/\{id\}/messages} (5.0, 8.6);
+  \draw[msg] (5.0, 8.0) -- node[above, font=\tiny] {Classify intent} (7.5, 8.0);
+  \draw[ret] (7.5, 7.4) -- node[below, font=\tiny] {Route: Hybrid} (5.0, 7.4);
+  \draw[msg] (5.0, 6.8) -- node[above, font=\tiny] {Parallel Fetch (BM25 + Vector)} (10.0, 6.8);
+  \draw[ret] (10.0, 6.0) -- node[below, font=\tiny] {Top 8 context chunks} (5.0, 6.0);
+  \draw[msg] (5.0, 5.4) -- node[above, font=\tiny] {Evaluate sufficiency ($\ge 0.30$)} (12.5, 5.4);
+  \draw[msg] (12.5, 4.6) -- node[above, font=\tiny] {Generate answer} (5.0, 4.6);
+  \draw[msg] (12.5, 3.8) -- node[above, font=\tiny] {Verify $[S\#]$ \& calculate confidence} (5.0, 3.8);
+  \draw[msg] (5.0, 3.0) -- node[above, font=\tiny] {SSE: answer, citations \& confidence} (2.5, 3.0);
+  \draw[msg] (2.5, 2.2) -- node[above, font=\tiny] {Render answer with line chips} (0, 2.2);
+\end{tikzpicture}
+\caption{Sequence diagram: answering a query in Ask RepoGPT with SSE token streaming}
+\label{fig:sequence_diagram}
+\end{figure}
+
+\newpage
+\subsubsection*{Figure B.5: State Diagram of a Pull-Request Review Finding}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=0.85, every node/.style={transform shape}]
+  \tikzstyle{state} = [rectangle, draw=upesnavy, fill=blue!4, rounded corners=3pt, text width=2.8cm, text centered, minimum height=0.9cm, font=\scriptsize\bfseries, line width=0.8pt]
+  \tikzstyle{trans} = [draw=upesnavy, -{Latex[length=2mm]}, line width=0.8pt]
+
+  \node[circle, fill=black, minimum size=0.4cm] (start) at (0, 6) {};
+  \node[state, right=1.2cm of start] (det) {Detected\\(AST Diff + Linters)};
+  \node[state, right=1.5cm of det] (pen) {Pending Triage\\(Severity Assigned)};
+
+  \node[state, below=1.8cm of pen] (acc) {Accepted\\(Marked for PR)};
+  \node[state, left=1.5cm of acc] (mod) {Edited\\(Finding Modified)};
+  \node[state, right=1.5cm of acc] (rej) {Rejected\\(False Positive)};
+
+  \node[state, below=1.8cm of acc] (pub) {Published\\(GitHub PR Comment)};
+  \node[circle, draw=black, double, minimum size=0.5cm, right=1.5cm of pub] (end) {};
+
+  \path[trans] (start) -- (det);
+  \path[trans] (det) -- node[above, font=\tiny] {Line anchored} (pen);
+
+  \path[trans] (pen) -- node[left, font=\tiny] {Accept} (acc);
+  \path[trans] (pen) -- node[above, font=\tiny] {Edit} (mod);
+  \path[trans] (pen) -- node[above, font=\tiny] {Reject} (rej);
+
+  \path[trans] (mod) -- (acc);
+  \path[trans] (acc) -- node[left, font=\tiny] {Publish to GH} (pub);
+  \path[trans] (rej) |- (end);
+  \path[trans] (pub) -- (end);
+\end{tikzpicture}
+\caption{State diagram of a pull-request review finding through human triage}
+\label{fig:state_diagram}
+\end{figure}
+
+% ---------------------------------------------------------
+% APPENDIX C: ISSUES LIST
+% ---------------------------------------------------------
+\newpage
+\chapter*{Appendix C: Issues List}
+\addcontentsline{toc}{chapter}{Appendix C: Issues List}
+\setcounter{table}{0}\setcounter{figure}{0}
+\renewcommand{\thetable}{C.\arabic{table}}\renewcommand{\thefigure}{C.\arabic{figure}}
+
+\noindent This table maintains the active engineering issues, limitations, and deferred backlog items tracked through development.
+
+\begin{table}[H]
+\centering
+\caption{Open issues and planned actions}
+\begin{tabularx}{\textwidth}{|C{1.0cm}|X|C{1.8cm}|X|}
+\hline
+\rowcolor{lightgray}
+\textbf{ID} & \textbf{Issue Description} & \textbf{Status} & \textbf{Planned Engineering Action} \\ \hline
+I-01 & Rust and C++ source files use fallback line chunking instead of full AST trees. & Open & Implement dedicated Tree-sitter extractors for Rust and C++ in M13 release. \\ \hline
+I-02 & Cross-repository microservice architectures cannot currently link shared imports. & Deferred & Introduce cross-workspace repository linking in multi-tenant data layer. \\ \hline
+I-03 & Large repositories ($>50,000$ LOC) experience linear CPU embedding delays on single-core setups. & Open & Implement chunk embedding batch parallelization across Celery worker pools. \\ \hline
+I-04 & GitHub webhook receiver relies on direct public network visibility or ngrok tunnel. & Closed & Documented production Caddy reverse proxy port forwarding and webhook TLS verification. \\ \hline
+I-05 & Local Ollama container model downloads take significant disk bandwidth during initial run. & Resolved & Added \texttt{download\_models.py} caching script and lite \texttt{bge-small} profile. \\ \hline
+I-06 & Automated PR comments post at review level; line-anchored comments require valid git commit tree. & Closed & Added fallback review-level summary comment when file diff line drift occurs. \\ \hline
+I-07 & ELK graph layout (main thread) slows on repositories exceeding 1,000 graph nodes. & Open & Integrate WebGL hardware-accelerated rendering and depth-cutoff filters in Graph UI. \\ \hline
+I-08 & Enterprise SAML / Okta SSO authentication not natively exposed in community profile. & Deferred & Scheduled for enterprise identity provider release milestone. \\ \hline
+I-09 & Ingestion timeout occurs on giant binary blobs accidentally committed to user git repos. & Closed & Enforced a 1 MB per-file ceiling and binary NUL-byte detection filter. \\ \hline
+I-10 & FastEmbed ONNX tokenizer does not separate minified JavaScript variables effectively. & Closed & Implemented heuristic minification detector that skips minified vendor bundles. \\ \hline
+\end{tabularx}
+\end{table}
+
+\end{document}
