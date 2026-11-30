@@ -24,8 +24,8 @@ async def _execute_with_isolated_clients(coro_fn: Any, *args: Any, **kwargs: Any
     settings = get_settings()
 
     # Create task-scoped MongoDB client
-    mongo_client: AsyncMongoClient[dict[str, Any]] = AsyncMongoClient(
-        settings.get_mongodb_uri(), serverSelectionTimeoutMS=5000
+    mongo_client: AsyncMongoClient[dict[str, Any]] = mongo.new_mongo_client(
+        settings.get_mongodb_uri()
     )
     mongo._mongo_client = mongo_client
 

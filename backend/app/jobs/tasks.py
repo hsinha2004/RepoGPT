@@ -134,8 +134,14 @@ async def _async_sync_runner(
         message = exc.message if isinstance(exc, AppError) else "Sync failed unexpectedly."
         logger.error("repo_sync_failed", repo_id=repo_id, job_id=job_id, error=str(exc))
         await jobs.mark_failed(job_id, code, message)
-        # The previous snapshot is still intact, so the repository stays usable.
-        await repos.update_status(repo_id, status="ready", status_message=f"Sync failed: {message}")
+        # Files changed upstream may be missing from search until a sync completes; a new sync
+        # redoes them (file hashes are only saved after their vectors).
+        await repos.update_status(
+            repo_id,
+            status="ready",
+            status_message=f"Sync failed: {message} Some changed files may be missing from "
+            "search until you run Sync again.",
+        )
         raise
     finally:
         await _release_repo_lock(repo_id, job_id)

@@ -67,12 +67,15 @@ class MessageRepository:
     async def list_by_conversation(
         self,
         conversation_id: str,
-        limit: int = 100,
+        limit: int | None = None,
     ) -> list[dict[str, Any]]:
-        cursor = (
-            self._col.find({"conversation_id": conversation_id}).sort("created_at", 1).limit(limit)
-        )
-        return await cursor.to_list(length=limit)
+        """Messages oldest first; with ``limit``, only the most recent ``limit`` of them."""
+        query = {"conversation_id": conversation_id}
+        if limit is None:
+            return await self._col.find(query).sort("created_at", 1).to_list(length=None)
+        cursor = self._col.find(query).sort("created_at", -1).limit(limit)
+        latest = await cursor.to_list(length=limit)
+        return latest[::-1]
 
     async def update_feedback(
         self,

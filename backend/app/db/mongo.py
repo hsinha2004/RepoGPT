@@ -14,6 +14,15 @@ logger = structlog.get_logger(__name__)
 _mongo_client: AsyncMongoClient | None = None
 
 
+def new_mongo_client(uri: str) -> AsyncMongoClient:
+    """Mongo client used by the API and the workers.
+
+    tz_aware: stored dates come back as UTC-aware datetimes. Without it they come back naive
+    and comparing them with datetime.now(UTC) raises TypeError (login lockout, refresh).
+    """
+    return AsyncMongoClient(uri, serverSelectionTimeoutMS=5000, tz_aware=True)
+
+
 async def init_mongo() -> AsyncMongoClient:
     """Initialize singleton MongoDB AsyncClient."""
     global _mongo_client
@@ -24,7 +33,7 @@ async def init_mongo() -> AsyncMongoClient:
             "connecting_mongodb",
             uri=settings.MONGODB_URI or f"{settings.MONGO_HOST}:{settings.MONGO_PORT}",
         )
-        _mongo_client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5000)
+        _mongo_client = new_mongo_client(uri)
     return _mongo_client
 
 

@@ -272,6 +272,20 @@ async def test_incremental_sync_and_deletion(monkeypatch):
             z.writestr("utils.py", "def add(a, b):\n    return a + b\n")  # unchanged
             z.writestr("service.py", "def process():\n    return 'done'\n")  # added
 
+        # A sync that fails while embedding must leave the changed files detectable, so the
+        # next sync redoes them instead of leaving them out of the index.
+        from app.services.indexing.embeddings.fake import FakeEmbeddingProvider
+
+        real_embed = FakeEmbeddingProvider.embed_documents
+
+        def failing_embed(self, texts):
+            raise RuntimeError("embedding API down")
+
+        monkeypatch.setattr(FakeEmbeddingProvider, "embed_documents", failing_embed)
+        with pytest.raises(RuntimeError):
+            await sync_service.sync_repository(repo_id, archive_path=zip_v2)
+        monkeypatch.setattr(FakeEmbeddingProvider, "embed_documents", real_embed)
+
         # Sync v2
         res_v2 = await sync_service.sync_repository(repo_id, archive_path=zip_v2)
         assert res_v2["status"] == "synced"

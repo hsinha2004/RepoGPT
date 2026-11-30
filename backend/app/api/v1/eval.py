@@ -89,11 +89,11 @@ async def list_benchmarks(
 @router.get("/benchmarks/{benchmark_id}", response_model=Benchmark)
 async def get_benchmark_detail(
     benchmark_id: str,
-    _current_user: dict[str, Any] = Depends(get_current_user),
+    current_user: dict[str, Any] = Depends(get_current_user),
     benchmark_repo: BenchmarkRepository = Depends(get_benchmark_repo),
 ) -> dict[str, Any]:
     """Retrieves full details and questions for a benchmark."""
-    doc = await benchmark_repo.get_benchmark(benchmark_id)
+    doc = await benchmark_repo.get_benchmark(benchmark_id, owner_id=str(current_user["_id"]))
     if not doc:
         raise NotFoundError(f"Benchmark '{benchmark_id}' not found.")
     return doc
@@ -157,12 +157,14 @@ async def delete_benchmark(
 @router.post("/estimate", response_model=EvalEstimateResponse)
 async def estimate_evaluation(
     payload: EvalEstimateRequest,
-    _current_user: dict[str, Any] = Depends(get_current_user),
+    current_user: dict[str, Any] = Depends(get_current_user),
     benchmark_repo: BenchmarkRepository = Depends(get_benchmark_repo),
     runner: EvaluationRunner = Depends(get_eval_runner),
 ) -> EvalEstimateResponse:
     """Calculates pre-flight LLM calls, tokens, cost, and duration estimate (§14.3)."""
-    benchmark = await benchmark_repo.get_benchmark(payload.benchmark_id)
+    benchmark = await benchmark_repo.get_benchmark(
+        payload.benchmark_id, owner_id=str(current_user["_id"])
+    )
     if not benchmark:
         raise NotFoundError(f"Benchmark '{payload.benchmark_id}' not found.")
 
@@ -185,7 +187,9 @@ async def create_eval_run(
     """Creates and starts an evaluation run across strategies (§14.3)."""
     repo = await get_accessible_repo(payload.repo_id, current_user, "viewer")
 
-    benchmark = await benchmark_repo.get_benchmark(payload.benchmark_id)
+    benchmark = await benchmark_repo.get_benchmark(
+        payload.benchmark_id, owner_id=str(current_user["_id"])
+    )
     if not benchmark:
         raise NotFoundError(f"Benchmark '{payload.benchmark_id}' not found.")
 
