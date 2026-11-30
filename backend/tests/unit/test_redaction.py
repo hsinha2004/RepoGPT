@@ -211,3 +211,42 @@ class DataProcessor:
     res = redactor.redact(clean_code)
     assert res.redaction_count == 0
     assert res.redacted_text == clean_code
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'SECRET_KEY = "x9$kL2#pQ7!vR4mZ8@wN"',
+        "DB_PASSWORD=Sup3rS3cretPa55word!",
+        "password: Sup3rS3cretPa55word!",
+        '{"password": "Sup3rS3cretPa55word!"}',
+        'password = "hunter22"',
+        'aws_secret_access_key = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYzzzzzzzzzz"',
+        "export GITHUB_TOKEN=ab12cd34ef56gh78",
+        "client_secret: 9f8e7d6c5b4a3f2e1d0c",
+    ],
+)
+def test_common_secret_formats_are_redacted(redactor: SecretRedactor, line: str):
+    res = redactor.redact(line)
+    assert res.redaction_count == 1, line
+    assert "<REDACTED_SECRET:" in res.redacted_text
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "max_tokens = 1500",
+        'tokenizer = "cl100k_base"',
+        'token_type = "bearer"',
+        "password = get_password(user)",
+        "token = self.token",
+        'grant_type = "client_credentials"',
+        "SECRET_KEY=${SECRET_KEY}",
+        "api_key: your-api-key-here",
+        'password_field = "password"',
+    ],
+)
+def test_ordinary_code_and_placeholders_are_kept(redactor: SecretRedactor, line: str):
+    res = redactor.redact(line)
+    assert res.redaction_count == 0, line
+    assert res.redacted_text == line

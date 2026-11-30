@@ -37,20 +37,20 @@ Interactive architectural visualization (dependency graphs, PageRank, cycles) co
   - Comprehensive IR evaluation suite (MRR, nDCG@k, Precision@k, Recall@k, ECE calibration).
 - **Constraints**:
   - **Streamlined Simplicity**: Minimal cognitive load, clean layouts, and rapid visual scanning over dense, cluttered enterprise dashboards.
-  - **Strict Secret Redaction**: High-entropy strings, API keys, tokens, and credentials are redacted prior to chunking, vector indexing, or LLM exposure.
+  - **Secret Redaction**: Known token formats (AWS, GitHub, Stripe, JWT, PEM keys, connection strings and others) and values assigned to sensitive keys are redacted before chunking, vector indexing, or LLM exposure. Detection is pattern-based, so unusual formats can still slip through.
   - **Deployment Self-Containment**: Fully containerized with Docker Compose (FastAPI backend, Celery worker, MongoDB 8, Redis 7, ChromaDB, React 19 SPA).
 
 ## Brand Commitments
 
 - **Name**: RepoGPT
 - **Tone & Voice**: Precise, calm, developer-friendly, and authoritative without marketing hype.
-- **Visual Identity**: Modern dark-first theme, refined indigo accents (`#6366f1`), crisp monospace font accents for code identifiers, and high-density, legible typography.
+- **Visual Identity**: Single light theme on zinc neutrals with emerald accents (emerald-700 `#047857` for filled actions and accent text, so text passes WCAG AA), JetBrains Mono for code identifiers, Inter for UI text, and dense but legible typography (11 px floor). There is no dark theme.
 
 ## Evidence on Hand
 
 - Verified, fully working local full-stack codebase (FastAPI + Celery + MongoDB 8 + ChromaDB + React 19).
 - Tested real-world repository ingestions (`hsinha2004/Sovereign-AI`) with complete AST symbol, chunk, and graph data.
-- 192 automated unit and integration tests passing.
+- 230 automated backend tests and 24 frontend tests passing; backend coverage about 72%.
 - Academic major project at UPES School of Computer Science (Team: Harsh Sinha & Anshuman Patel; Guide: Dr. Archana Kumari).
 
 ## Product Principles
@@ -63,6 +63,6 @@ Interactive architectural visualization (dependency graphs, PageRank, cycles) co
 
 ## Accessibility & Inclusion
 
-- WCAG AA compliant contrast ratios for dark and light modes.
+- WCAG AA contrast for all text (single light theme).
 - Accessible, colorblind-friendly syntax highlighting themes.
 - Full keyboard navigation for graph exploration, code inspection, and chat inputs.

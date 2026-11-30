@@ -5,13 +5,14 @@ from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any
 
 import structlog
-from anthropic import APIStatusError, APITimeoutError, AsyncAnthropic, RateLimitError
+from anthropic import AsyncAnthropic
 from pydantic import BaseModel
-from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential_jitter
 
+from app.core.metrics import record_llm_call
 from app.services.llm.base import ChatMessage, LLMDelta, LLMResult, LLMUsage
 from app.services.llm.limiter import LLMLimiter
 from app.services.llm.pricing import calculate_cost
+from app.services.llm.retry import retry_transient, stream_with_retry
 from app.services.llm.structured import make_repair_message, parse_structured_response
 
 if TYPE_CHECKING:
@@ -30,17 +31,15 @@ class AnthropicProvider:
         api_key: str,
         limiter: LLMLimiter | None = None,
         pricing_json: str | None = None,
+        timeout_seconds: float = 90.0,
     ) -> None:
-        self.client = AsyncAnthropic(api_key=api_key)
+        self.client = AsyncAnthropic(
+            api_key=api_key, timeout=timeout_seconds, max_retries=0
+        )  # retries: app.services.llm.retry
         self.limiter = limiter or LLMLimiter(provider="anthropic")
         self.pricing_json = pricing_json
 
-    @retry(
-        retry=retry_if_exception_type((RateLimitError, APIStatusError, APITimeoutError)),
-        stop=stop_after_attempt(3),
-        wait=wait_exponential_jitter(initial=1.0, max=10.0),
-        reraise=True,
-    )
+    @retry_transient
     async def complete(
         self,
         messages: list[ChatMessage],
@@ -95,6 +94,7 @@ class AnthropicProvider:
                 total_tokens=prompt_tokens + completion_tokens,
                 cost_usd=cost,
             )
+            record_llm_call("anthropic", latency, prompt_tokens, completion_tokens)
 
             if response_schema is None:
                 return LLMResult(
@@ -131,7 +131,7 @@ class AnthropicProvider:
             f"Failed to produce structured output matching {schema_name}: {last_error}"
         )
 
-    async def stream(
+    def stream(
         self,
         messages: list[ChatMessage],
         *,
@@ -139,6 +139,27 @@ class AnthropicProvider:
         max_tokens: int = 1500,
         temperature: float = 0.1,
         timeout: float | None = None,
+    ) -> AsyncIterator[LLMDelta]:
+        """Stream the completion, retrying transient errors until the first token (§9.7)."""
+        return stream_with_retry(
+            lambda: self._stream_once(
+                messages,
+                model=model,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                timeout=timeout,
+            ),
+            provider="anthropic",
+        )
+
+    async def _stream_once(
+        self,
+        messages: list[ChatMessage],
+        *,
+        model: str,
+        max_tokens: int,
+        temperature: float,
+        timeout: float | None,
     ) -> AsyncIterator[LLMDelta]:
         system_content, user_messages = self._format_messages(messages)
 

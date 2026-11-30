@@ -11,7 +11,8 @@ import {
   FileCheck,
 } from "lucide-react";
 import { Benchmark } from "./types";
-import { getAccessToken } from "../../api/client";
+import { getAccessToken, authFetch } from "../../api/client";
+import { DialogOverlay } from "../../components/ui/DialogOverlay";
 
 interface BenchmarksTabProps {
   benchmarks: Benchmark[];
@@ -54,7 +55,7 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
       formData.append("file", uploadFile);
 
       const token = getAccessToken();
-      const res = await fetch("/api/v1/eval/benchmarks", {
+      const res = await authFetch("/api/v1/eval/benchmarks", {
         method: "POST",
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -81,7 +82,7 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
   const handleDelete = async (benchmarkId: string) => {
     try {
       const token = getAccessToken();
-      const res = await fetch(`/api/v1/eval/benchmarks/${benchmarkId}`, {
+      const res = await authFetch(`/api/v1/eval/benchmarks/${benchmarkId}`, {
         method: "DELETE",
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -103,19 +104,19 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
   const getCategoryColor = (cat: string) => {
     switch (cat.toLowerCase()) {
       case "locate":
-        return "bg-blue-500/10 text-blue-400 border-blue-500/20";
+        return "bg-blue-500/10 text-blue-700 border-blue-500/20";
       case "explain":
-        return "bg-emerald-500/10 text-emerald-400 border-emerald-500/20";
+        return "bg-emerald-700/10 text-emerald-700 border-emerald-500/20";
       case "flow":
-        return "bg-purple-500/10 text-purple-400 border-purple-500/20";
+        return "bg-purple-500/10 text-purple-700 border-purple-500/20";
       case "architecture":
-        return "bg-amber-500/10 text-amber-400 border-amber-500/20";
+        return "bg-amber-500/10 text-amber-700 border-amber-500/20";
       case "dependency":
-        return "bg-cyan-500/10 text-cyan-400 border-cyan-500/20";
+        return "bg-cyan-500/10 text-cyan-700 border-cyan-500/20";
       case "config":
-        return "bg-rose-500/10 text-rose-400 border-rose-500/20";
+        return "bg-rose-500/10 text-rose-700 border-rose-500/20";
       default:
-        return "bg-zinc-500/10 text-zinc-400 border-zinc-500/20";
+        return "bg-zinc-500/10 text-zinc-500 border-zinc-500/20";
     }
   };
 
@@ -124,13 +125,13 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
       {/* Header controls */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="relative w-full sm:w-80">
-          <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-          <input
+          <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
+          <input aria-label="Search benchmarks"
             type="text"
             placeholder="Search benchmarks..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-white border border-zinc-200 rounded-lg pl-9 pr-4 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-emerald-500 shadow-xs transition-colors"
+            className="w-full bg-white border border-zinc-200 rounded-lg pl-9 pr-4 py-2 text-sm text-zinc-900 placeholder:text-zinc-500 focus:outline-none focus:border-emerald-500 shadow-xs transition-colors"
           />
         </div>
 
@@ -139,10 +140,10 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
             setIsUploadOpen(true);
             setUploadError(null);
           }}
-          className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium transition-colors shadow-xs cursor-pointer"
+          className="flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-sm font-medium transition-colors shadow-xs cursor-pointer"
         >
           <Upload className="size-4" />
-          Upload Custom Benchmark
+          Upload custom benchmark
         </button>
       </div>
 
@@ -151,7 +152,7 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
         <div className="py-16 text-center text-zinc-500">Loading benchmark suites...</div>
       ) : filtered.length === 0 ? (
         <div className="py-16 text-center border border-dashed border-zinc-200 rounded-xl bg-white shadow-xs">
-          <FileCode2 className="size-10 text-zinc-400 mx-auto mb-3" />
+          <FileCode2 className="size-10 text-zinc-500 mx-auto mb-3" />
           <p className="text-zinc-900 font-medium">No benchmarks found</p>
           <p className="text-xs text-zinc-500 mt-1 text-pretty">
             Try adjusting your search query or upload a custom YAML suite.
@@ -203,7 +204,7 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white hover:bg-zinc-50 border border-zinc-200 text-xs font-medium text-zinc-700 transition-colors cursor-pointer shadow-xs"
                 >
                   <Eye className="size-3.5" />
-                  View Questions
+                  View questions
                 </button>
 
                 <div className="flex items-center gap-1.5">
@@ -211,17 +212,17 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
                     <button
                       onClick={() => setDeleteConfirmId(b.id)}
                       aria-label="Delete benchmark suite"
-                      className="p-1.5 text-zinc-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors cursor-pointer"
+                      className="p-1.5 text-zinc-500 hover:text-rose-700 hover:bg-rose-50 rounded-md transition-colors cursor-pointer"
                     >
                       <Trash2 className="size-4" />
                     </button>
                   )}
                   <button
                     onClick={() => onSelectRunBenchmark(b)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-xs font-medium transition-colors cursor-pointer shadow-xs"
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-md text-xs font-medium transition-colors cursor-pointer shadow-xs"
                   >
                     <Play className="size-3.5 fill-current" />
-                    Run Eval
+                    Run eval
                   </button>
                 </div>
               </div>
@@ -232,8 +233,8 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
 
       {/* Benchmark Question Viewer Drawer/Modal */}
       {viewBenchmark && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white border border-zinc-200 rounded-xl max-w-3xl w-full max-h-[85vh] flex flex-col shadow-2xl">
+        <DialogOverlay label="Benchmark questions" onClose={() => setViewBenchmark(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
+          <div className="bg-white border border-zinc-200 rounded-xl max-w-3xl w-full max-h-[85vh] flex flex-col shadow-overlay">
             <div className="px-6 py-4 border-b border-zinc-200 flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-semibold text-zinc-900">{viewBenchmark.name}</h3>
@@ -246,7 +247,7 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
                 type="button"
                 onClick={() => setViewBenchmark(null)}
                 aria-label="Close dialog"
-                className="text-zinc-400 hover:text-zinc-600 p-1 rounded-md transition-colors cursor-pointer"
+                className="text-zinc-500 hover:text-zinc-600 p-1 rounded-md transition-colors cursor-pointer"
               >
                 <X className="size-5" />
               </button>
@@ -303,26 +304,26 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
                   setViewBenchmark(null);
                   onSelectRunBenchmark(b);
                 }}
-                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium transition-colors cursor-pointer shadow-xs"
+                className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-sm font-medium transition-colors cursor-pointer shadow-xs"
               >
-                Run Evaluation With This Benchmark
+                Run evaluation with this benchmark
               </button>
             </div>
           </div>
-        </div>
+        </DialogOverlay>
       )}
 
       {/* Upload Benchmark Modal */}
       {isUploadOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white border border-zinc-200 rounded-xl max-w-lg w-full p-6 shadow-2xl">
+        <DialogOverlay label="Upload benchmark" onClose={() => setIsUploadOpen(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
+          <div className="bg-white border border-zinc-200 rounded-xl max-w-lg w-full p-6 shadow-overlay">
             <div className="flex items-center justify-between pb-3 border-b border-zinc-200 mb-4">
-              <h3 className="text-base font-semibold text-zinc-900">Upload Benchmark YAML</h3>
+              <h3 className="text-base font-semibold text-zinc-900">Upload benchmark YAML</h3>
               <button
                 type="button"
                 onClick={() => setIsUploadOpen(false)}
                 aria-label="Close dialog"
-                className="text-zinc-400 hover:text-zinc-600 cursor-pointer"
+                className="text-zinc-500 hover:text-zinc-600 cursor-pointer"
               >
                 <X className="size-5" />
               </button>
@@ -345,7 +346,7 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
                 <label htmlFor="benchmark-file" className="cursor-pointer">
                   {uploadFile ? (
                     <div className="flex flex-col items-center">
-                      <FileCheck className="size-8 text-emerald-600 mb-2" />
+                      <FileCheck className="size-8 text-emerald-700 mb-2" />
                       <p className="text-sm font-medium text-zinc-900">{uploadFile.name}</p>
                       <p className="text-xs text-zinc-500 mt-1 tabular-nums">
                         {(uploadFile.size / 1024).toFixed(1)} KB • Ready to upload
@@ -353,7 +354,7 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
                     </div>
                   ) : (
                     <div className="flex flex-col items-center">
-                      <Upload className="size-8 text-zinc-400 mb-2" />
+                      <Upload className="size-8 text-zinc-500 mb-2" />
                       <p className="text-sm font-medium text-zinc-800">Click to choose benchmark YAML</p>
                       <p className="text-xs text-zinc-500 mt-1">
                         Must contain name, repo, and questions array.
@@ -364,7 +365,7 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
               </div>
 
               {uploadError && (
-                <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg flex items-center gap-2 text-xs text-rose-700">
+                <div role="alert" className="p-3 bg-rose-50 border border-rose-200 rounded-lg flex items-center gap-2 text-xs text-rose-700">
                   <AlertCircle className="size-4 shrink-0" />
                   <span>{uploadError}</span>
                 </div>
@@ -381,21 +382,21 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
                 <button
                   type="submit"
                   disabled={!uploadFile || isUploading}
-                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-lg text-sm font-medium transition-colors cursor-pointer shadow-xs"
+                  className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white rounded-lg text-sm font-medium transition-colors cursor-pointer shadow-xs"
                 >
                   {isUploading ? "Uploading..." : "Upload & Validate"}
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </DialogOverlay>
       )}
 
       {/* Delete Confirmation Modal */}
       {deleteConfirmId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white border border-zinc-200 rounded-xl max-w-sm w-full p-6 shadow-2xl">
-            <h3 className="text-base font-semibold text-zinc-900 text-balance">Delete Benchmark</h3>
+        <DialogOverlay label="Delete benchmark" onClose={() => setDeleteConfirmId(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
+          <div className="bg-white border border-zinc-200 rounded-xl max-w-sm w-full p-6 shadow-overlay">
+            <h3 className="text-base font-semibold text-zinc-900 text-balance">Delete benchmark</h3>
             <p className="text-xs text-zinc-500 mt-2 text-pretty">
               Are you sure you want to delete this custom benchmark suite? This action cannot be undone.
             </p>
@@ -410,13 +411,13 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
               <button
                 type="button"
                 onClick={() => handleDelete(deleteConfirmId)}
-                className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-md text-xs font-medium transition-colors cursor-pointer shadow-xs"
+                className="px-3 py-1.5 bg-rose-700 hover:bg-rose-800 text-white rounded-md text-xs font-medium transition-colors cursor-pointer shadow-xs"
               >
                 Delete
               </button>
             </div>
           </div>
-        </div>
+        </DialogOverlay>
       )}
     </div>
   );

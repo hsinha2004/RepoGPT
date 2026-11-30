@@ -132,12 +132,9 @@ class ReviewGraphRunner:
         file_contexts = state.get("file_contexts", {})
         file_symbols = state.get("file_symbols", {})
         static_analysis = state.get("static_analysis_results", {})
-        is_offline = (
-            getattr(self.llm, "name", "") == "fake"
-            or getattr(self.llm, "provider_name", "") == "fake"
-            or getattr(self.settings, "LLM_PROVIDER", "") == "fake"
-            or not getattr(self.settings, "LLM_API_KEY", "")
-        )
+        # The factory returns the fake provider whenever no usable LLM is configured, so
+        # that is the only signal needed (keyless local providers such as Ollama stay online).
+        is_offline = getattr(self.llm, "name", "") == "fake"
 
         all_findings: list[dict[str, Any]] = []
 

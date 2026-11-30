@@ -12,10 +12,12 @@ from app.db.repositories.repos import RepositoryRepository
 from app.schemas.eval import (
     CalibrationBin,
     EvalEstimateResponse,
+    JudgeVerdict,
     StrategyMetrics,
 )
 from app.schemas.retrieval import RetrievalStrategy, SearchRequest
 from app.services.chat.citations import verify_and_clean_citations
+from app.services.chat.confidence import candidate_relevance, compute_confidence
 from app.services.eval.metrics import (
     compute_brier_score,
     compute_citation_metrics,
@@ -30,10 +32,19 @@ from app.services.eval.metrics import (
     compute_symbol_recall_at_k,
 )
 from app.services.llm.base import ChatMessage, LLMProvider
-from app.services.llm.factory import get_llm_provider
+from app.services.llm.factory import get_llm_provider, resolve_model_name
+from app.services.llm.pricing import calculate_cost
+from app.services.llm.prompts.templates import EVAL_JUDGE_SYSTEM_PROMPT
 from app.services.retrieval.service import RetrievalService
 
 logger = structlog.get_logger(__name__)
+
+
+def _sum_costs(costs: list[float | None]) -> float | None:
+    """Total cost, or None if any call used a model without a known price."""
+    if any(c is None for c in costs):
+        return None
+    return round(sum(c for c in costs if c is not None), 6)
 
 
 class EvaluationRunner:
@@ -75,12 +86,18 @@ class EvaluationRunner:
                 llm_calls_per_q += 1
 
         total_llm_calls = q_count * s_count * max(llm_calls_per_q, 1) if generate_answers else 0
-        avg_tokens_per_call = 1200
-        total_tokens = total_llm_calls * avg_tokens_per_call
-
-        # Cost estimation: approx $0.001 per 1k tokens
-        cost_per_token = 0.000001
-        estimated_cost_usd = round(total_tokens * cost_per_token, 4)
+        # ~1,000 prompt tokens (question + 5 sources) and ~200 completion tokens per call.
+        prompt_tokens, completion_tokens = 1000, 200
+        total_tokens = total_llm_calls * (prompt_tokens + completion_tokens)
+        unit_cost = calculate_cost(
+            model=resolve_model_name(self.settings),
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            pricing_override_json=self.settings.LLM_PRICING_JSON,
+        )
+        estimated_cost_usd = (
+            round(unit_cost * total_llm_calls, 4) if unit_cost is not None else None
+        )
 
         # Duration estimation based on 60 RPM (1 call / sec) + search latency (~200ms)
         rpm = getattr(self.settings, "LLM_MAX_RPM", 60) or 60
@@ -97,6 +114,38 @@ class EvaluationRunner:
             strategies_count=s_count,
         )
 
+    async def _judge(
+        self,
+        model: str,
+        question: str,
+        reference: str | None,
+        answer: str,
+        sources: str,
+    ) -> tuple[JudgeVerdict | None, int, float | None]:
+        """Score one answer with the LLM judge. Returns (verdict, tokens, cost)."""
+        user = (
+            f"Question: {question}\n\n"
+            f"Reference answer: {reference or '(none provided; judge against the sources)'}\n\n"
+            f"<sources>\n{sources}\n</sources>\n\n"
+            f"Generated answer:\n{answer}"
+        )
+        try:
+            res = await self.llm.complete(
+                [
+                    ChatMessage(role="system", content=EVAL_JUDGE_SYSTEM_PROMPT),
+                    ChatMessage(role="user", content=user),
+                ],
+                model=model,
+                max_tokens=300,
+                temperature=0.0,
+                response_schema=JudgeVerdict,
+            )
+        except Exception as e:
+            logger.warning("eval_judge_failed", error=str(e))
+            return None, 0, 0.0
+        verdict = res.parsed if isinstance(res.parsed, JudgeVerdict) else None
+        return verdict, res.usage.total_tokens, res.usage.cost_usd
+
     async def run_evaluation(
         self,
         run_id: str,
@@ -111,7 +160,10 @@ class EvaluationRunner:
         embedding_model: str | None = None,
     ) -> dict[str, Any]:
         """Executes full evaluation across questions and strategies, saving results."""
-        _ = (router_mode, llm_judge, vector_store, embedding_model)
+        # Retrieval always uses the repository's indexed store and embedding model; the
+        # requested values are recorded on the run for reproducibility.
+        _ = (router_mode, vector_store, embedding_model)
+        model = resolve_model_name(self.settings)
         ks = k_values or [1, 3, 5, 10]
         max_k = max(ks)
 
@@ -151,7 +203,10 @@ class EvaluationRunner:
             intent_accuracies = []
             cit_validities, cit_precisions, cit_recalls = [], [], []
             must_mentions, answer_corrects = [], []
-            tokens_list, costs_list = [], []
+            tokens_list: list[int] = []
+            costs_list: list[float | None] = []
+            judge_correct: list[float] = []
+            judge_faithful: list[float] = []
 
             route_times, retrieve_times, rerank_times, gen_times = [], [], [], []
 
@@ -174,11 +229,8 @@ class EvaluationRunner:
 
                 t0 = time.perf_counter()
 
-                # 1. Search Request
-                search_strat = cast(
-                    RetrievalStrategy,
-                    strat if strat != "auto" else "hybrid_rerank",
-                )
+                # 1. Search Request ("auto" lets the query router pick the strategy)
+                search_strat = cast(RetrievalStrategy, strat)
                 req = SearchRequest(
                     query=q_text,
                     strategy=search_strat,
@@ -259,7 +311,8 @@ class EvaluationRunner:
                 ans_corr = False
                 gen_time = 0.0
                 tokens_used = 0
-                cost_usd = 0.0
+                cost_usd: float | None = 0.0
+                verdict: JudgeVerdict | None = None
 
                 if generate_answers and retrieved_chunks:
                     t_gen_0 = time.perf_counter()
@@ -270,6 +323,8 @@ class EvaluationRunner:
                             "start_line": c.get("start_line", 1),
                             "end_line": c.get("end_line", 1),
                             "symbol": c.get("symbol_name") or c.get("symbol"),
+                            "rerank_score": c.get("rerank_score"),
+                            "norm_score": c.get("norm_score", 0.0),
                         }
                         for idx, c in enumerate(retrieved_chunks[:5])
                     }
@@ -295,7 +350,7 @@ class EvaluationRunner:
                                 ChatMessage(role="system", content=sys_prompt),
                                 ChatMessage(role="user", content=user_prompt),
                             ],
-                            model=getattr(self.settings, "LLM_MODEL", "default") or "default",
+                            model=model,
                             max_tokens=600,
                             temperature=0.1,
                         )
@@ -318,25 +373,52 @@ class EvaluationRunner:
                         must_cov = compute_must_mention_coverage(answer_text, must_mention)
                         ans_corr = (must_cov >= 0.6 and cit_prec > 0.0) or (must_cov >= 0.8)
 
-                        # Calibrated confidence formula: 0.35R + 0.20C + 0.15K + 0.30G
-                        r_comp = min(h5, 1.0)
-                        c_comp = cit_prec
-                        k_comp = must_cov
-                        g_comp = cit_val
-                        conf_score = round(
-                            0.35 * r_comp + 0.20 * c_comp + 0.15 * k_comp + 0.30 * g_comp, 4
-                        )
+                        # Same confidence function the chat uses, computed only from signals
+                        # available at answer time (never from the benchmark's ground truth).
+                        conf_score = compute_confidence(
+                            text=answer_text,
+                            sources_map=sources_map,
+                            valid_citations=cit_res.valid,
+                            total_citations_found=cit_res.total_found,
+                            intent=predicted_intent,
+                            grounding_verdict=None,
+                            insufficient=False,
+                        ).score
 
-                        tokens_used = llm_res.usage.total_tokens if llm_res.usage else 800
-                        cost_usd = round(tokens_used * 0.000001, 5)
+                        tokens_used = llm_res.usage.total_tokens
+                        cost_usd = llm_res.usage.cost_usd
+
+                        if llm_judge:
+                            verdict, judge_tokens, judge_cost = await self._judge(
+                                model,
+                                q_text,
+                                q_item.get("reference_answer"),
+                                answer_text,
+                                sources_str,
+                            )
+                            tokens_used += judge_tokens
+                            cost_usd = (
+                                None
+                                if cost_usd is None or judge_cost is None
+                                else cost_usd + judge_cost
+                            )
+                            if verdict is not None:
+                                judge_correct.append((verdict.correctness - 1) / 4)
+                                judge_faithful.append((verdict.faithfulness - 1) / 4)
 
                     except Exception as e:
                         logger.warning("eval_generation_failed", error=str(e))
                         answer_text = "Generation unavailable."
                 elif not generate_answers:
-                    # Deterministic correctness proxy from retrieval
+                    # Retrieval-only run: "correct" means an expected file is in the top 5, and
+                    # confidence is the retrieval relevance of the top candidates (no ground truth).
                     ans_corr = bool(h5 >= 1.0)
-                    conf_score = 0.85 if ans_corr else 0.15
+                    top = retrieved_chunks[:3]
+                    conf_score = (
+                        round(sum(candidate_relevance(c) for c in top) / len(top), 4)
+                        if top
+                        else 0.0
+                    )
 
                 gen_times.append(gen_time)
                 cit_validities.append(cit_val)
@@ -375,7 +457,10 @@ class EvaluationRunner:
                     "answer_correct": ans_corr,
                     "latency_ms": round(t_total, 2),
                     "tokens": tokens_used,
-                    "cost_usd": cost_usd,
+                    "cost_usd": round(cost_usd, 6) if cost_usd is not None else None,
+                    "judge_correctness": verdict.correctness if verdict else None,
+                    "judge_faithfulness": verdict.faithfulness if verdict else None,
+                    "judge_rationale": verdict.rationale if verdict else None,
                     "timings": {
                         "route": route_time,
                         "retrieve": retrieve_time,
@@ -416,12 +501,19 @@ class EvaluationRunner:
                 citation_recall=round(sum(cit_recalls) / n_q, 4),
                 must_mention_coverage=round(sum(must_mentions) / n_q, 4),
                 answer_correctness=round(sum(answer_corrects) / n_q, 4),
-                faithfulness=round(sum(cit_validities) / n_q, 4),
+                faithfulness=(
+                    round(sum(judge_faithful) / len(judge_faithful), 4) if judge_faithful else None
+                ),
+                judge_correctness=(
+                    round(sum(judge_correct) / len(judge_correct), 4) if judge_correct else None
+                ),
                 latency_p50_ms=p50_lat,
                 latency_p95_ms=p95_lat,
                 total_tokens=sum(tokens_list),
-                total_cost_usd=round(sum(costs_list), 5),
-                avg_cost_usd=round(sum(costs_list) / n_q, 5),
+                total_cost_usd=_sum_costs(costs_list),
+                avg_cost_usd=(
+                    round(total / n_q, 6) if (total := _sum_costs(costs_list)) is not None else None
+                ),
                 brier_score=brier,
                 ece=ece,
                 calibration_bins=[CalibrationBin(**b) for b in cal_bins],

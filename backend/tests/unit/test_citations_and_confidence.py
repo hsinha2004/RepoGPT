@@ -119,3 +119,25 @@ def test_answer_cache_key_generation() -> None:
     assert key1.startswith("cache:answer:")
     # Normalised questions should produce identical cache keys
     assert key1 == key2
+
+
+def test_confidence_without_reranker_uses_normalised_fusion_score() -> None:
+    """Hybrid/vector/keyword routes have no rerank score; relevance must not collapse to 0."""
+    from app.services.retrieval.fusion import reciprocal_rank_fusion
+
+    fused = reciprocal_rank_fusion([("c1", 1, 9.0)], [("c1", 1, 0.9)], rrf_k=60)
+    assert fused[0].norm_score == 1.0
+
+    sources_map = {"S1": {"path": "a.py", "norm_score": fused[0].norm_score}}
+    res = verify_and_clean_citations("The handler lives in a.py [S1].", sources_map)
+    conf = compute_confidence(
+        text=res.cleaned_text,
+        sources_map=sources_map,
+        valid_citations=res.valid,
+        total_citations_found=res.total_found,
+        intent="config",
+        grounding_verdict="supported",
+        insufficient=False,
+    )
+    assert conf.factors.r == 1.0
+    assert conf.label == "High"

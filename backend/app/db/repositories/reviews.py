@@ -30,8 +30,13 @@ class ReviewRepository:
         user_id: str,
         source: dict[str, Any],
         indexed_commit_mismatch: bool = False,
+        extra: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Creates a pending review record."""
+        """Creates a pending review record.
+
+        ``extra`` carries worker inputs that are not part of the API response, such as the
+        uploaded ``diff_text`` or an encrypted one-off GitHub token.
+        """
         now = datetime.now(UTC)
         doc: dict[str, Any] = {
             "repo_id": repo_id,
@@ -58,6 +63,7 @@ class ReviewRepository:
             "indexed_commit_mismatch": indexed_commit_mismatch,
             "created_at": now,
             "updated_at": now,
+            **(extra or {}),
         }
         res = await self._col.insert_one(doc)
         doc["_id"] = res.inserted_id
@@ -108,6 +114,38 @@ class ReviewRepository:
         )
         return await self.get_by_id(review_id)
 
+    @staticmethod
+    def _oid(review_id: str) -> Any:
+        return ObjectId(review_id) if ObjectId.is_valid(review_id) else review_id
+
+    async def set_fields(
+        self,
+        review_id: str,
+        fields: dict[str, Any],
+        unset: list[str] | None = None,
+    ) -> None:
+        """Set (and optionally remove) top-level fields on a review."""
+        update: dict[str, Any] = {"$set": {**fields, "updated_at": datetime.now(UTC)}}
+        if unset:
+            update["$unset"] = dict.fromkeys(unset, "")
+        await self._col.update_one({"_id": self._oid(review_id)}, update)
+
+    async def claim_publish(self, review_id: str) -> bool:
+        """Atomically mark a review as being published; False if it already is or was."""
+        res = await self._col.update_one(
+            {
+                "_id": self._oid(review_id),
+                "published_to_github": {"$ne": True},
+                "publishing": {"$ne": True},
+            },
+            {"$set": {"publishing": True}},
+        )
+        return bool(res.modified_count)
+
+    async def release_publish(self, review_id: str) -> None:
+        """Clear the publishing claim after a failed publish so the user can retry."""
+        await self._col.update_one({"_id": self._oid(review_id)}, {"$set": {"publishing": False}})
+
     async def update_finding(
         self,
         review_id: str,
@@ -115,21 +153,34 @@ class ReviewRepository:
         updates: dict[str, Any],
     ) -> dict[str, Any] | None:
         """Update a specific finding's status, severity, title, or note."""
+        return await self.update_findings(review_id, [finding_id], updates)
+
+    async def update_findings(
+        self,
+        review_id: str,
+        finding_ids: list[str],
+        updates: dict[str, Any],
+    ) -> dict[str, Any] | None:
+        """Apply the same update to several findings in one write (§10.5 bulk actions).
+
+        Returns None when the review or any of the findings does not exist.
+        """
         doc = await self.get_by_id(review_id)
         if not doc:
             return None
 
         findings = doc.get("findings", [])
-        finding_found = False
+        wanted = set(finding_ids)
+        matched: set[str] = set()
         accepted_count = 0
         rejected_count = 0
 
         for f in findings:
-            if f.get("id") == finding_id:
+            if f.get("id") in wanted:
                 for k, v in updates.items():
                     if v is not None:
                         f[k] = v
-                finding_found = True
+                matched.add(f["id"])
 
             status = f.get("status", "pending")
             if status in {"accepted", "edited"}:
@@ -137,7 +188,7 @@ class ReviewRepository:
             elif status == "rejected":
                 rejected_count += 1
 
-        if not finding_found:
+        if matched != wanted:
             return None
 
         stats = doc.get("stats", {})
@@ -171,6 +222,7 @@ class ReviewRepository:
             {"_id": oid},
             {
                 "$set": {
+                    "publishing": False,
                     "published_to_github": True,
                     "github_review_id": github_review_id,
                     "github_review_url": github_review_url,

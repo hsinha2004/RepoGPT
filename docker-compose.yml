@@ -16,9 +16,10 @@ services:
     volumes:
       - repo_data:/data
       - model_cache:/models
-      - ./backend/app:/app/app
-    ports:
-      - "8000:8000"
+      # Built-in benchmarks, seeded review patches and the TaskFlow fixture (§14.4).
+      - ./eval:/app/eval:ro
+    # No published port: production traffic goes through Caddy; the dev override
+    # (docker-compose.dev.yml) publishes 127.0.0.1:8000 and mounts the source for --reload.
     networks:
       - edge
       - data
@@ -36,7 +37,8 @@ services:
       dockerfile: Dockerfile
     image: repogpt-worker:latest
     restart: unless-stopped
-    command: ["celery", "-A", "app.jobs.celery_app", "worker", "-B", "-Q", "ingest,eval,review", "--concurrency", "2"]
+    # One worker serves every queue and runs the embedded beat schedule (§8.12).
+    command: ["celery", "-A", "app.jobs.celery_app", "worker", "-B", "-Q", "ingest,eval,review", "--concurrency", "2", "--schedule", "/tmp/celerybeat-schedule"]
     env_file:
       - .env
     environment:
@@ -48,7 +50,8 @@ services:
     volumes:
       - repo_data:/data
       - model_cache:/models
-      - ./backend/app:/app/app
+      # Built-in benchmarks, seeded review patches and the TaskFlow fixture (§14.4).
+      - ./eval:/app/eval:ro
     networks:
       - edge
       - data

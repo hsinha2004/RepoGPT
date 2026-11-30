@@ -1,17 +1,20 @@
 from __future__ import annotations
 
 import time
+from collections.abc import AsyncIterator
 from typing import Any, cast
 
 import structlog
+from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
 
 from app.agents.state import QAState
 from app.core.config import Settings
+from app.core.metrics import record_retrieval
 from app.schemas.retrieval import RetrievalStrategy
 from app.services.chat.citations import verify_and_clean_citations
-from app.services.chat.confidence import compute_confidence
-from app.services.llm.base import ChatMessage, LLMProvider
+from app.services.chat.confidence import candidate_relevance, compute_confidence
+from app.services.llm.base import ChatMessage, LLMProvider, LLMUsage
 from app.services.llm.factory import get_llm_provider, resolve_model_name
 from app.services.llm.prompts.templates import (
     CONTEXTUALIZE_SYSTEM_PROMPT,
@@ -26,6 +29,46 @@ from app.services.retrieval.router.heuristic import route_heuristically
 from app.services.retrieval.service import RetrievalService
 
 logger = structlog.get_logger(__name__)
+
+
+def emit(event: str, data: Any) -> None:
+    """Send an SSE event to the client while the graph runs (§9.8).
+
+    Inside ``graph.astream(stream_mode="custom")`` this reaches the chat stream; under
+    ``ainvoke`` or when a node is called directly (tests, evaluation) it is a no-op.
+    """
+    try:
+        writer = get_stream_writer()
+    except RuntimeError:
+        return
+    writer({"event": event, "data": data})
+
+
+def format_sources(sources_map: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    """The ``sources`` SSE payload: one entry per [S#] in the prompt, in citation order."""
+    sources: list[dict[str, Any]] = []
+    for s_id, s_data in sources_map.items():
+        ranks = s_data.get("ranks")
+        sources.append(
+            {
+                "id": s_id,
+                "path": s_data.get("path", ""),
+                "start_line": s_data.get("start_line", 1),
+                "end_line": s_data.get("end_line", 1),
+                "symbol": s_data.get("symbol_name"),
+                "language": s_data.get("language", ""),
+                "chunk_type": s_data.get("chunk_type", "code"),
+                "snippet": s_data.get("text", "")[:200],
+                "scores": {
+                    "bm25_rank": getattr(ranks, "bm25", None),
+                    "vector_rank": getattr(ranks, "vector", None),
+                    "symbol_rank": getattr(ranks, "symbol", None),
+                    "rrf": s_data.get("score", 0.0),
+                    "rerank": s_data.get("rerank_score"),
+                },
+            }
+        )
+    return sources
 
 
 class QAGraphRunner:
@@ -126,6 +169,7 @@ class QAGraphRunner:
                 },
             }
 
+        emit("status", {"stage": "contextualizing", "detail": "Reading the conversation so far"})
         history_lines: list[str] = []
         for msg in history[-6:]:
             role = msg.get("role", "user")
@@ -161,6 +205,7 @@ class QAGraphRunner:
 
     async def node_route(self, state: QAState) -> dict[str, Any]:
         """Node 2: Classifies query intent, strategy, weights, and enrichments."""
+        emit("status", {"stage": "routing", "detail": "Working out what kind of question this is"})
         t0 = time.perf_counter()
         q = state.get("standalone_question") or state["question"]
         override = state.get("strategy_override")
@@ -187,6 +232,7 @@ class QAGraphRunner:
 
         queries = route_dict.get("search_queries") or [q]
         t_ms = round((time.perf_counter() - t0) * 1000, 2)
+        emit("route", route_dict)
         return {
             "route": route_dict,
             "queries": queries,
@@ -202,9 +248,10 @@ class QAGraphRunner:
         route = state["route"]
         queries = state.get("queries", [state["question"]])
         strategy = route.get("strategy", "hybrid")
+        emit("status", {"stage": "retrieving", "detail": f"Searching the code ({strategy})"})
 
         all_candidates: list[dict[str, Any]] = []
-        embedding_model = self.settings.EMBEDDING_MODEL
+        embedding_model = state.get("embedding_model") or self.settings.EMBEDDING_MODEL
 
         # Retrieve for each query in list (max 3)
         for q in queries[:3]:
@@ -297,6 +344,7 @@ class QAGraphRunner:
                             "embed_text": cdoc.get("embed_text", ""),
                             "token_count": cdoc.get("token_count", 0),
                             "score": fc.rrf_score,
+                            "norm_score": fc.norm_score,
                             "ranks": fc.ranks,
                             "rerank_score": None,
                         }
@@ -311,6 +359,7 @@ class QAGraphRunner:
                 deduped.append(cand)
 
         t_ms = round((time.perf_counter() - t0) * 1000, 2)
+        record_retrieval(strategy, t_ms)
         return {
             "candidates": deduped,
             "timings": {**state.get("timings", {}), "retrieve": t_ms},
@@ -328,6 +377,7 @@ class QAGraphRunner:
                 "timings": {**state.get("timings", {}), "graph_expand": 0.0},
             }
 
+        emit("status", {"stage": "expanding", "detail": "Following imports from the top files"})
         top_files = list({c["path"] for c in candidates[:5]})
         graph_chunks = await self.retrieval.graph_expansion.expand(
             repo_id=state["repo_id"],
@@ -374,6 +424,10 @@ class QAGraphRunner:
 
         q = state.get("standalone_question") or state["question"]
         top_candidates = candidates[: self.settings.RERANK_TOP_N]
+        emit(
+            "status",
+            {"stage": "reranking", "detail": f"Reranking the top {len(top_candidates)} candidates"},
+        )
 
         # Prepare texts for cross-encoder reranking
         texts = [c.get("embed_text") or c.get("text", "") for c in top_candidates]
@@ -396,23 +450,17 @@ class QAGraphRunner:
         """Node 6: Assesses sufficiency of retrieved candidates (§9.3, §9.6)."""
         candidates = state.get("candidates", [])
         min_evidence = self.settings.MIN_EVIDENCE_SCORE
+        emit(
+            "status",
+            {"stage": "assessing", "detail": f"Checking {len(candidates)} candidates for evidence"},
+        )
 
         # Assess sufficiency: top 3 candidates relevance
         is_insufficient = False
         if not candidates:
             is_insufficient = True
         else:
-            top_scores: list[float] = []
-            for c in candidates[:3]:
-                if c.get("rerank_score") is not None:
-                    # Sigmoid map
-                    import math
-
-                    sig = 1.0 / (1.0 + math.exp(-c["rerank_score"]))
-                    top_scores.append(sig)
-                else:
-                    norm = (c.get("score", 0.0) - 0.2) / 0.6 if 0.6 != 0 else c.get("score", 0.0)
-                    top_scores.append(max(0.0, min(1.0, norm)))
+            top_scores = [candidate_relevance(c) for c in candidates[:3]]
 
             avg_score = sum(top_scores) / len(top_scores) if top_scores else 0.0
             if avg_score < min_evidence:
@@ -431,6 +479,7 @@ class QAGraphRunner:
         """Node 7: HyDE reformulates queries when retrieval was weak."""
         attempt = state.get("attempt", 1) + 1
         q = state.get("standalone_question") or state["question"]
+        emit("status", {"stage": "reformulating", "detail": "Evidence was weak, searching again"})
 
         try:
             res = await self.llm.complete(
@@ -455,28 +504,57 @@ class QAGraphRunner:
             "queries": updated_queries,
         }
 
+    async def _complete_answer(
+        self, messages: list[ChatMessage], *, max_tokens: int, temperature: float, stream: bool
+    ) -> tuple[str, dict[str, Any]]:
+        """Run the answer LLM call; when streaming, forward each delta as a ``token`` event."""
+        if not stream:
+            res = await self.llm.complete(
+                messages, model=self.primary_model, max_tokens=max_tokens, temperature=temperature
+            )
+            return res.text, res.usage.model_dump()
+
+        parts: list[str] = []
+        usage = LLMUsage()
+        async for delta in self.llm.stream(
+            messages, model=self.primary_model, max_tokens=max_tokens, temperature=temperature
+        ):
+            if delta.text:
+                parts.append(delta.text)
+                emit("token", {"text": delta.text})
+            if delta.usage is not None:
+                usage = delta.usage
+        return "".join(parts), usage.model_dump()
+
     async def node_generate(self, state: QAState) -> dict[str, Any]:
-        """Node 8: Generates answer from formatted repository context."""
+        """Node 8: Generates the answer from the packed context, streaming tokens to the client."""
         t0 = time.perf_counter()
         intent = state.get("route", {}).get("intent", "locate")
         standalone_q = state.get("standalone_question") or state["question"]
+        stream = bool(state.get("stream_tokens"))
+
+        def timings() -> dict[str, float]:
+            return {
+                **state.get("timings", {}),
+                "generate": round((time.perf_counter() - t0) * 1000, 2),
+            }
+
+        emit("sources", format_sources(state.get("sources_map", {})))
+        emit("status", {"stage": "generating", "detail": "Writing the answer"})
 
         if intent == "out_of_scope":
             ans = (
                 "I am RepoGPT, an assistant designed to explain and navigate this software repository. "
                 "Feel free to ask questions about code structure, modules, functions, or execution flows!"
             )
-            return {
-                "answer": ans,
-                "timings": {
-                    **state.get("timings", {}),
-                    "generate": round((time.perf_counter() - t0) * 1000, 2),
-                },
-            }
+            emit("token", {"text": ans})
+            return {"answer": ans, "timings": timings()}
 
         if intent == "general":
+            note = "*(Note: This is a general programming answer and not based on this repository)*\n\n"
+            emit("token", {"text": note})
             try:
-                res = await self.llm.complete(
+                text, usage = await self._complete_answer(
                     [
                         ChatMessage(
                             role="system",
@@ -484,20 +562,15 @@ class QAGraphRunner:
                         ),
                         ChatMessage(role="user", content=standalone_q),
                     ],
-                    model=self.primary_model,
                     max_tokens=600,
                     temperature=0.2,
+                    stream=stream,
                 )
-                ans = f"*(Note: This is a general programming answer and not based on this repository)*\n\n{res.text}"
-            except Exception:
-                ans = "*(Note: General programming explanation)*\n\nGeneral concept."
-            return {
-                "answer": ans,
-                "timings": {
-                    **state.get("timings", {}),
-                    "generate": round((time.perf_counter() - t0) * 1000, 2),
-                },
-            }
+            except Exception as e:
+                logger.warning("general_answer_failed", error=str(e))
+                text, usage = "I could not generate an answer right now. Please try again.", {}
+                emit("token", {"text": text})
+            return {"answer": note + text, "usage": usage, "timings": timings()}
 
         # Repository-grounded QA prompt
         commit_short = state.get("commit_sha", "main")[:7]
@@ -521,22 +594,16 @@ class QAGraphRunner:
             insufficient_note=insufficient_note,
         )
 
-        res = await self.llm.complete(
+        text, usage = await self._complete_answer(
             [
                 ChatMessage(role="system", content=sys_prompt),
                 ChatMessage(role="user", content=user_prompt),
             ],
-            model=self.primary_model,
             max_tokens=self.settings.LLM_MAX_OUTPUT_TOKENS,
             temperature=self.settings.LLM_TEMPERATURE,
+            stream=stream,
         )
-
-        t_ms = round((time.perf_counter() - t0) * 1000, 2)
-        return {
-            "answer": res.text,
-            "usage": res.usage.model_dump(),
-            "timings": {**state.get("timings", {}), "generate": t_ms},
-        }
+        return {"answer": text, "usage": usage, "timings": timings()}
 
     async def node_verify(self, state: QAState) -> dict[str, Any]:
         """Node 9: Verifies citations, evaluates grounding, and computes confidence."""
@@ -545,6 +612,7 @@ class QAGraphRunner:
         sources_map = state.get("sources_map", {})
         intent = state.get("route", {}).get("intent", "locate")
         insufficient = state.get("insufficient", False)
+        emit("status", {"stage": "verifying", "detail": "Checking citations"})
 
         # 1. Clean and verify [S#] citations
         verify_res = verify_and_clean_citations(raw_answer, sources_map)
@@ -574,7 +642,8 @@ class QAGraphRunner:
                 grounding_verdict = g_data.get("verdict", "supported")
             except Exception as e:
                 logger.warning("grounding_check_failed", error=str(e))
-                grounding_verdict = "supported"
+                # Unknown, not "supported": the confidence score is renormalised without G.
+                grounding_verdict = None
         elif self.llm.name == "fake" and verify_res.valid:
             grounding_verdict = "supported"
 
@@ -663,3 +732,20 @@ class QAGraphRunner:
         """Runs the LangGraph QA state machine from START to END."""
         final_state = await self.graph.ainvoke(initial_state)
         return final_state
+
+    async def stream(self, initial_state: QAState) -> AsyncIterator[tuple[str, Any]]:
+        """Run the graph, yielding ``(event, data)`` as it happens and ``("final", state)`` last.
+
+        These are the live part of the SSE protocol (§9.8): ``status``, ``route``, ``sources``
+        and ``token``. The caller derives ``citations``, ``confidence`` and ``done`` from the
+        final state.
+        """
+        final_state: QAState = initial_state
+        async for mode, chunk in self.graph.astream(
+            {**initial_state, "stream_tokens": True}, stream_mode=["custom", "values"]
+        ):
+            if mode == "custom":
+                yield chunk["event"], chunk["data"]
+            else:
+                final_state = cast(QAState, chunk)
+        yield "final", final_state

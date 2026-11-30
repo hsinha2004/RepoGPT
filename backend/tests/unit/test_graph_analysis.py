@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import networkx as nx
+from networkx.algorithms.link_analysis.pagerank_alg import _pagerank_python
+
 from app.services.analysis.entry_points import EntryPointDetector
 from app.services.analysis.reading_order import ReadingOrderGenerator
 from app.services.analysis.tech_stack import TechStackDetector
-from app.services.graph.analyzer import GraphAnalyzer
+from app.services.graph.analyzer import GraphAnalyzer, pagerank
 from app.services.graph.builder import GraphBuilder
 
 
@@ -66,7 +69,11 @@ def test_graph_builder_and_analyzer_metrics():
 
     # Core config should have highest fan_in because all modules import it
     assert metrics["app/core/config.py"]["fan_in"] >= 4
-    assert metrics["app/core/config.py"]["pagerank"] > 0
+    # The most-imported module must outrank every other file (a uniform score means
+    # PageRank silently failed, which is what happened when SciPy was missing).
+    top = max(metrics, key=lambda p: metrics[p]["pagerank"])
+    assert top == "app/core/config.py"
+    assert metrics["app/core/config.py"]["pagerank"] > metrics["app/orphan.py"]["pagerank"]
 
     # Orphan should have 0 fan_in and 0 fan_out
     assert metrics["app/orphan.py"]["fan_in"] == 0
@@ -191,3 +198,15 @@ def test_reading_order_generator():
     assert "backend/app/main.py" in step_paths
     # High pagerank core should be included
     assert "backend/app/core/config.py" in step_paths
+
+
+def test_pagerank_matches_networkx_reference():
+    graph = nx.gnp_random_graph(40, 0.08, directed=True, seed=3)
+    expected = _pagerank_python(graph, tol=1.0e-12)
+    actual = pagerank(graph)
+    assert abs(sum(actual.values()) - 1.0) < 1e-9
+    assert max(abs(actual[n] - expected[n]) for n in graph) < 1e-8
+
+
+def test_pagerank_empty_graph():
+    assert pagerank(nx.DiGraph()) == {}

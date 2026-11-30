@@ -55,6 +55,12 @@ class ReviewFindingUpdate(BaseModel):
     user_note: str | None = None
 
 
+class ReviewFindingBulkUpdate(BaseModel):
+    finding_ids: list[str] = Field(..., min_length=1, max_length=100)
+    status: Literal["pending", "accepted", "rejected"]
+    note: str | None = Field(None, max_length=2000)
+
+
 class ReviewSource(BaseModel):
     type: Literal["github", "upload", "webhook"]
     pr_number: int | None = None
@@ -62,6 +68,8 @@ class ReviewSource(BaseModel):
     base_sha: str | None = None
     head_sha: str | None = None
     patch_filename: str | None = None
+    title: str | None = None
+    author: str | None = None
 
 
 class ReviewStats(BaseModel):

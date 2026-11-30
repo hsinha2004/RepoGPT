@@ -58,7 +58,7 @@ def test_reject_zip_drive_letter():
             extractor.extract_zip(zip_path, dest_dir)
 
 
-def test_reject_zip_symlink():
+def test_zip_symlink_is_skipped_not_extracted():
     extractor = SafeArchiveExtractor()
     with tempfile.TemporaryDirectory() as tmpdir:
         zip_path = os.path.join(tmpdir, "symlink.zip")
@@ -70,9 +70,12 @@ def test_reject_zip_symlink():
 
         with zipfile.ZipFile(zip_path, "w") as zf:
             zf.writestr(info, "/etc/passwd")
+            zf.writestr("real.py", "print('ok')")
 
-        with pytest.raises(ValidationFailedError, match="symlink"):
-            extractor.extract_zip(zip_path, dest_dir)
+        assert extractor.extract_zip(zip_path, dest_dir) == 1
+        assert not os.path.lexists(os.path.join(dest_dir, "symlink_target"))
+        assert os.path.isfile(os.path.join(dest_dir, "real.py"))
+        assert extractor.skipped_entries == ["symlink_target"]
 
 
 def test_reject_zip_bomb_compression_ratio():
@@ -107,20 +110,30 @@ def test_reject_tar_path_traversal():
             extractor.extract_tar(tar_path, dest_dir)
 
 
-def test_reject_tar_symlink():
+def test_tar_links_are_skipped_not_extracted():
     extractor = SafeArchiveExtractor()
     with tempfile.TemporaryDirectory() as tmpdir:
         tar_path = os.path.join(tmpdir, "symlink.tar.gz")
         dest_dir = os.path.join(tmpdir, "output")
 
         with tarfile.open(tar_path, "w:gz") as tar:
-            ti = tarfile.TarInfo(name="symlink_link")
-            ti.type = tarfile.SYMTYPE
-            ti.linkname = "/etc/passwd"
-            tar.addfile(ti)
+            sym = tarfile.TarInfo(name="symlink_link")
+            sym.type = tarfile.SYMTYPE
+            sym.linkname = "/etc/passwd"
+            tar.addfile(sym)
+            hard = tarfile.TarInfo(name="hard_link")
+            hard.type = tarfile.LNKTYPE
+            hard.linkname = "symlink_link"
+            tar.addfile(hard)
+            data = b"print('ok')"
+            ti = tarfile.TarInfo(name="real.py")
+            ti.size = len(data)
+            tar.addfile(ti, io.BytesIO(data))
 
-        with pytest.raises(ValidationFailedError, match="symlink or hardlink"):
-            extractor.extract_tar(tar_path, dest_dir)
+        assert extractor.extract_tar(tar_path, dest_dir, strip_root_dir=False) == 1
+        assert not os.path.lexists(os.path.join(dest_dir, "symlink_link"))
+        assert not os.path.lexists(os.path.join(dest_dir, "hard_link"))
+        assert sorted(extractor.skipped_entries) == ["hard_link", "symlink_link"]
 
 
 def test_safe_tar_and_zip_extraction():

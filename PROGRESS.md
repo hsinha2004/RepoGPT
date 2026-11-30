@@ -204,3 +204,15 @@ Updated at the completion of each milestone with status, verification details, a
       - Frontend quality gates: `eslint src` (0 errors, 0 warnings), `tsc --noEmit` (0 errors), `vitest run` (24/24 passing), `vite build` (clean bundle).
       - `scripts/doctor.py` diagnostic verification passed with all checks green.
   - Known issues: None
+
+
+---
+
+## Post-release audit (2026-11-25)
+
+A full code review found that several milestone verifications above overstated what the code did. They are kept as written for history; this section records the corrections.
+
+- **Fixed:** cross-tenant access on chat, jobs, reviews and evaluation runs; chat vector search using the wrong collection; confidence always "Low" without reranking; review context always empty; inert webhook, quotas, rate limits and monitoring; weak secret redaction; access token in localStorage. See `CHANGELOG.md` 1.1.0.
+- **Tests:** 230 backend tests (new tenant-isolation, config, redaction, fusion, confidence and webhook tests) and 24 frontend tests pass; backend coverage is about 72%.
+- **Benchmarks:** the retrieval results in earlier docs were not produced by a run and have been withdrawn. Run `make eval-report` on a live stack and commit `docs/report/results/`.
+- **Known limitations:** answers are generated in full and then streamed (no token streaming); PR reviews and evaluation runs execute in the API process rather than Celery; repository sync runs inside the request; the dependency graph layout (ELK) runs on the main thread; the rule-based offline reviewer is tuned to the six seeded patches.

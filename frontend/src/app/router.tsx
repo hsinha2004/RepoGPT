@@ -1,10 +1,12 @@
 import React, { Suspense } from "react";
-import { BrowserRouter, Route, Routes, Navigate } from "react-router";
+import { BrowserRouter, Route, Routes } from "react-router";
 import { AppLayout } from "../components/layout/AppLayout";
+import { RequireAuth } from "./RequireAuth";
 import { LandingPage } from "../features/landing/LandingPage";
 import { LoginPage } from "../features/auth/LoginPage";
 import { RegisterPage } from "../features/auth/RegisterPage";
 import { DashboardPage } from "../features/repos/DashboardPage";
+import { NotFoundPage } from "../features/not-found/NotFoundPage";
 
 // Lazy-loaded routes for performance & code-splitting (§11, §20)
 const OverviewPage = React.lazy(() =>
@@ -31,6 +33,9 @@ const EvaluationPage = React.lazy(() =>
 const SettingsPage = React.lazy(() =>
   import("../features/settings/SettingsPage").then((m) => ({ default: m.SettingsPage }))
 );
+const RepoSettingsPage = React.lazy(() =>
+  import("../features/repo-settings/RepoSettingsPage").then((m) => ({ default: m.RepoSettingsPage }))
+);
 const AdminPage = React.lazy(() =>
   import("../features/admin/AdminPage").then((m) => ({ default: m.AdminPage }))
 );
@@ -54,7 +59,14 @@ export const AppRouter: React.FC = () => {
         <Route path="/register" element={<RegisterPage />} />
 
         {/* Authenticated Application Shell */}
-        <Route path="/app" element={<AppLayout />}>
+        <Route
+          path="/app"
+          element={
+            <RequireAuth>
+              <AppLayout />
+            </RequireAuth>
+          }
+        >
           <Route index element={<DashboardPage />} />
           <Route
             path="repos/:repoId/overview"
@@ -113,6 +125,14 @@ export const AppRouter: React.FC = () => {
             }
           />
           <Route
+            path="repos/:repoId/settings"
+            element={
+              <Suspense fallback={<RouteLoadingFallback />}>
+                <RepoSettingsPage />
+              </Suspense>
+            }
+          />
+          <Route
             path="evaluation"
             element={
               <Suspense fallback={<RouteLoadingFallback />}>
@@ -144,10 +164,11 @@ export const AppRouter: React.FC = () => {
               </Suspense>
             }
           />
+          <Route path="*" element={<NotFoundPage inApp />} />
         </Route>
 
         {/* Catch-all */}
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </BrowserRouter>
   );

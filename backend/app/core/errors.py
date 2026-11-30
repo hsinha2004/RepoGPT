@@ -156,6 +156,21 @@ class UpstreamError(AppError):
         )
 
 
+class ServiceUnavailableError(AppError):
+    def __init__(
+        self,
+        message: str = "Service temporarily unavailable",
+        code: str = "SERVICE_UNAVAILABLE",
+        details: dict[str, Any] | None = None,
+    ):
+        super().__init__(
+            code=code,
+            message=message,
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            details=details,
+        )
+
+
 class PayloadTooLargeError(AppError):
     def __init__(
         self,

@@ -20,7 +20,6 @@ import {
   Trash2,
   Edit2,
   ChevronRight,
-  Sparkles,
   Layers,
   ExternalLink,
   ShieldAlert,
@@ -31,6 +30,8 @@ import {
   Clock,
   Compass,
 } from "lucide-react";
+import { DialogOverlay } from "../../components/ui/DialogOverlay";
+import { stripCitations } from "./citations";
 
 type StrategyOption = "auto" | "keyword" | "vector" | "hybrid" | "hybrid_rerank";
 
@@ -85,7 +86,7 @@ interface MessageUI {
   user_id: string;
   role: "user" | "assistant";
   content: string;
-  status: "complete" | "stopped" | "error";
+  status: "streaming" | "complete" | "stopped" | "error";
   route?: RouteUI | null;
   sources?: SourceUI[];
   citations?: CitationUI[];
@@ -142,7 +143,7 @@ export const chatMarkdownComponents = {
         href={href}
         target={isExternal ? "_blank" : undefined}
         rel={isExternal ? "noopener noreferrer nofollow" : undefined}
-        className="text-emerald-600 underline font-medium hover:text-emerald-700"
+        className="text-emerald-700 underline font-medium hover:text-emerald-700"
         {...props}
       >
         {children}
@@ -402,6 +403,11 @@ export const ChatPage: React.FC = () => {
           } else if (event.event === "citations") {
             const data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
             setStreamingCitations(data.valid || []);
+            // Tokens arrive before verification; drop citation tags that failed it.
+            const removed: string[] = data.removed || [];
+            if (removed.length > 0) {
+              setStreamingContent((prev) => stripCitations(prev, removed));
+            }
           } else if (event.event === "confidence") {
             const data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
             setStreamingConfidence(data);
@@ -476,28 +482,28 @@ export const ChatPage: React.FC = () => {
         {/* Header & New Chat button */}
         <div className="flex flex-col gap-3 p-3 border-b border-zinc-200">
           <div className="flex items-center justify-between">
-            <h2 className="text-xs font-semibold uppercase text-zinc-500 tracking-wider">
+            <h2 className="text-xs font-medium text-zinc-500">
               Conversations
             </h2>
             <button
               onClick={() => createConvMutation.mutate("New Conversation")}
               disabled={createConvMutation.isPending}
-              className="flex items-center gap-1.5 rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-emerald-700 cursor-pointer shadow-xs"
+              className="flex items-center gap-1.5 rounded-md bg-emerald-700 px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-emerald-800 cursor-pointer shadow-xs"
             >
               <Plus className="size-3.5" />
-              New Chat
+              New chat
             </button>
           </div>
 
           {/* Search bar */}
           <div className="relative">
-            <Search className="absolute left-2.5 top-2 size-3.5 text-zinc-400" />
-            <input
+            <Search className="absolute left-2.5 top-2 size-3.5 text-zinc-500" />
+            <input aria-label="Search conversations"
               type="text"
               placeholder="Search conversations..."
               value={searchFilter}
               onChange={(e) => setSearchFilter(e.target.value)}
-              className="w-full rounded-md border border-zinc-200 bg-white py-1.5 pl-8 pr-3 text-xs text-zinc-900 placeholder-zinc-400 focus:border-emerald-500 focus:outline-none shadow-xs"
+              className="w-full rounded-md border border-zinc-200 bg-white py-1.5 pl-8 pr-3 text-xs text-zinc-900 placeholder-zinc-500 focus:border-emerald-500 focus:outline-none shadow-xs"
             />
           </div>
         </div>
@@ -505,10 +511,10 @@ export const ChatPage: React.FC = () => {
         {/* Scrollable List */}
         <div className="flex-1 overflow-y-auto p-2 space-y-1">
           {isLoadingConvs ? (
-            <div className="p-4 text-center text-xs text-zinc-400">Loading chats...</div>
+            <div className="p-4 text-center text-xs text-zinc-500">Loading chats...</div>
           ) : filteredConversations.length === 0 ? (
-            <div className="p-6 text-center text-xs text-zinc-400">
-              No conversations found. Click "New Chat" to begin!
+            <div className="p-6 text-center text-xs text-zinc-500">
+              No conversations yet. Start one with New chat.
             </div>
           ) : (
             filteredConversations.map((c: ConversationUI) => {
@@ -526,11 +532,11 @@ export const ChatPage: React.FC = () => {
                   <div className="flex items-center gap-2 overflow-hidden pr-6">
                     <MessageSquare
                       className={`size-3.5 shrink-0 ${
-                        isActive ? "text-emerald-600" : "text-zinc-400"
+                        isActive ? "text-emerald-700" : "text-zinc-500"
                       }`}
                     />
                     {editingConvId === c.id ? (
-                      <input
+                      <input aria-label="Conversation title"
                         type="text"
                         value={editTitle}
                         onChange={(e) => setEditTitle(e.target.value)}
@@ -560,7 +566,7 @@ export const ChatPage: React.FC = () => {
                       }}
                       title="Rename"
                       aria-label="Rename conversation"
-                      className="rounded p-1 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-900"
+                      className="rounded p-1 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900"
                     >
                       <Edit2 className="size-3" />
                     </button>
@@ -571,7 +577,7 @@ export const ChatPage: React.FC = () => {
                       }}
                       title="Export Markdown"
                       aria-label="Export conversation as Markdown"
-                      className="rounded p-1 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-900"
+                      className="rounded p-1 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900"
                     >
                       <Download className="size-3" />
                     </button>
@@ -584,7 +590,7 @@ export const ChatPage: React.FC = () => {
                       }}
                       title="Delete"
                       aria-label="Delete conversation"
-                      className="rounded p-1 text-zinc-400 hover:bg-zinc-200 hover:text-rose-600"
+                      className="rounded p-1 text-zinc-500 hover:bg-zinc-200 hover:text-rose-700"
                     >
                       <Trash2 className="size-3" />
                     </button>
@@ -606,7 +612,7 @@ export const ChatPage: React.FC = () => {
             <span className="text-xs font-semibold text-zinc-900 truncate">
               {activeConvDetail?.conversation?.title || "RepoGPT Assistant"}
             </span>
-            <span className="rounded bg-zinc-100 border border-zinc-200 px-1.5 py-0.5 text-[10px] text-zinc-600 font-medium">
+            <span className="rounded bg-zinc-100 border border-zinc-200 px-1.5 py-0.5 text-[11px] text-zinc-600 font-medium">
               <span className="tabular-nums">{messages.length} messages</span>
             </span>
           </div>
@@ -615,7 +621,7 @@ export const ChatPage: React.FC = () => {
             {/* Strategy selector dropdown */}
             <div className="flex items-center gap-1.5">
               <SlidersHorizontal className="size-3.5 text-zinc-500" />
-              <select
+              <select aria-label="Retrieval strategy"
                 value={selectedStrategy}
                 onChange={(e) => setSelectedStrategy(e.target.value as StrategyOption)}
                 className="rounded-md border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-800 outline-none focus:border-emerald-500 shadow-xs cursor-pointer"
@@ -623,7 +629,7 @@ export const ChatPage: React.FC = () => {
                 <option value="auto">Auto (Router)</option>
                 <option value="hybrid_rerank">Hybrid + Rerank</option>
                 <option value="hybrid">Hybrid (RRF)</option>
-                <option value="vector">Vector Only</option>
+                <option value="vector">Vector only</option>
                 <option value="keyword">Keyword (BM25)</option>
               </select>
             </div>
@@ -644,42 +650,45 @@ export const ChatPage: React.FC = () => {
           </div>
         </header>
 
-        {/* Message Thread Body */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-6">
+        {/* Message Thread Body: announced when an answer finishes (aria-busy while streaming) */}
+        <div
+          role="log"
+          aria-live="polite"
+          aria-busy={isStreaming}
+          aria-label="Conversation"
+          className="flex-1 overflow-y-auto p-4 space-y-6"
+        >
           {isLoadingMessages ? (
-            <div className="flex h-full items-center justify-center text-xs text-zinc-400">
+            <div className="flex h-full items-center justify-center text-xs text-zinc-500">
               Loading messages...
             </div>
           ) : messages.length === 0 && !isStreaming ? (
             /* Empty State with Suggested Questions */
-            <div className="flex h-full flex-col items-center justify-center text-center p-6 max-w-xl mx-auto">
-              <div className="mb-4 rounded-full bg-emerald-50 p-3 text-emerald-600 ring-1 ring-emerald-200">
-                <Sparkles className="size-6" />
-              </div>
-              <h3 className="text-base font-semibold text-zinc-900 text-balance">
-                Ask RepoGPT about this Codebase
+            <div className="flex h-full flex-col justify-center p-6 max-w-xl mx-auto">
+              <h3 className="text-lg font-semibold tracking-tight text-zinc-950 text-balance">
+                Ask a question about this codebase
               </h3>
-              <p className="mt-1.5 text-xs text-zinc-600 leading-relaxed text-pretty">
-                RepoGPT uses an agentic RAG workflow with AST-aware code chunking, hybrid retrieval,
-                and verifiable inline citations.
+              <p className="mt-1.5 text-sm text-zinc-600 leading-relaxed text-pretty">
+                Answers cite the exact files and line ranges they came from, with a confidence score
+                that drops when the evidence is thin.
               </p>
 
-              <div className="mt-6 w-full space-y-2">
-                <span className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider">
-                  Suggested Questions
-                </span>
-                <div className="grid grid-cols-1 gap-2 pt-1">
+              <div className="mt-6 w-full">
+                <p className="text-xs font-medium text-zinc-500">Try one of these</p>
+                <ul className="mt-2 divide-y divide-zinc-200 border-y border-zinc-200">
                   {SAMPLE_QUESTIONS.map((q, idx) => (
-                    <button
-                      key={idx}
-                      onClick={() => handleSendMessage(q)}
-                      className="flex items-center justify-between rounded-lg border border-zinc-200 bg-white p-2.5 text-left text-xs text-zinc-800 transition-all hover:border-emerald-400 hover:bg-emerald-50/30 shadow-xs cursor-pointer"
-                    >
-                      <span>{q}</span>
-                      <ChevronRight className="size-3.5 text-zinc-400" />
-                    </button>
+                    <li key={idx}>
+                      <button
+                        type="button"
+                        onClick={() => handleSendMessage(q)}
+                        className="group flex w-full items-center justify-between gap-3 py-2.5 text-left text-sm text-zinc-800 transition-colors hover:text-emerald-800 cursor-pointer"
+                      >
+                        <span>{q}</span>
+                        <ChevronRight className="size-4 shrink-0 text-zinc-400 transition-transform group-hover:translate-x-0.5 group-hover:text-emerald-700" />
+                      </button>
+                    </li>
                   ))}
-                </div>
+                </ul>
               </div>
             </div>
           ) : (
@@ -700,9 +709,15 @@ export const ChatPage: React.FC = () => {
                     <span>•</span>
                     <span className="tabular-nums">{new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
                     {isAssistant && m.cached && (
-                      <span className="rounded bg-sky-50 border border-sky-200 px-1.5 py-0.2 text-[10px] text-sky-700 font-medium">
+                      <span className="rounded bg-sky-50 border border-sky-200 px-1.5 py-0.2 text-[11px] text-sky-700 font-medium">
                         Cached
                       </span>
+                    )}
+                    {isAssistant && m.status === "stopped" && (
+                      <span className="text-zinc-600">Stopped before finishing</span>
+                    )}
+                    {isAssistant && m.status === "error" && (
+                      <span className="text-red-700">Generation failed</span>
                     )}
                   </div>
 
@@ -711,19 +726,19 @@ export const ChatPage: React.FC = () => {
                     className={`max-w-2xl rounded-xl px-4 py-3 text-xs leading-relaxed ${
                       isAssistant
                         ? "border border-zinc-200 bg-white text-zinc-800 shadow-xs"
-                        : "bg-emerald-600 text-white shadow-xs"
+                        : "bg-emerald-700 text-white shadow-xs"
                     }`}
                   >
                     {/* Metadata Header for Assistant */}
                     {isAssistant && (
-                      <div className="mb-2 flex flex-wrap items-center gap-2 border-b border-zinc-100 pb-2 text-[10px]">
+                      <div className="mb-2 flex flex-wrap items-center gap-2 border-b border-zinc-100 pb-2 text-[11px]">
                         {/* Route Intent Badge */}
                         {m.route && (
                           <span
                             title={m.route.reason}
                             className="flex items-center gap-1 rounded bg-zinc-100 border border-zinc-200 px-2 py-0.5 font-mono text-zinc-700"
                           >
-                            <Compass className="size-3 text-emerald-600" />
+                            <Compass className="size-3 text-emerald-700" />
                             {m.route.intent}
                           </span>
                         )}
@@ -751,7 +766,7 @@ export const ChatPage: React.FC = () => {
                         {(!m.citations || m.citations.length === 0) &&
                           m.route?.intent !== "general" &&
                           m.route?.intent !== "out_of_scope" && (
-                            <span className="flex items-center gap-1 text-amber-600 font-medium">
+                            <span className="flex items-center gap-1 text-amber-700 font-medium">
                               <AlertTriangle className="h-3 w-3" />
                               No supporting citations
                             </span>
@@ -772,7 +787,7 @@ export const ChatPage: React.FC = () => {
 
                     {/* Assistant Action Bar */}
                     {isAssistant && (
-                      <div className="mt-3 flex items-center justify-between border-t border-zinc-100 pt-2 text-zinc-400">
+                      <div className="mt-3 flex items-center justify-between border-t border-zinc-100 pt-2 text-zinc-500">
                         <div className="flex items-center gap-2">
                           <button
                             onClick={() => {
@@ -805,7 +820,7 @@ export const ChatPage: React.FC = () => {
                             }}
                             aria-label="Mark answer as helpful"
                             className={`rounded p-1 hover:bg-zinc-100 cursor-pointer ${
-                              m.feedback?.rating === "up" ? "text-emerald-600" : "hover:text-zinc-800"
+                              m.feedback?.rating === "up" ? "text-emerald-700" : "hover:text-zinc-800"
                             }`}
                           >
                             <ThumbsUp className="size-3" />
@@ -817,7 +832,7 @@ export const ChatPage: React.FC = () => {
                             }}
                             aria-label="Mark answer as unhelpful"
                             className={`rounded p-1 hover:bg-zinc-100 cursor-pointer ${
-                              m.feedback?.rating === "down" ? "text-rose-600" : "hover:text-zinc-800"
+                              m.feedback?.rating === "down" ? "text-rose-700" : "hover:text-zinc-800"
                             }`}
                           >
                             <ThumbsDown className="size-3" />
@@ -837,7 +852,7 @@ export const ChatPage: React.FC = () => {
               <div className="flex items-center gap-2 text-[11px] text-zinc-500">
                 <span>RepoGPT</span>
                 <span>•</span>
-                <span className="flex items-center gap-1 text-emerald-600 font-medium animate-pulse">
+                <span className="flex items-center gap-1 text-emerald-700 font-medium animate-pulse">
                   <Activity className="size-3" />
                   {streamingStatus || "Processing..."}
                 </span>
@@ -845,9 +860,9 @@ export const ChatPage: React.FC = () => {
 
               <div className="max-w-2xl rounded-xl border border-zinc-200 bg-white px-4 py-3 text-xs leading-relaxed text-zinc-800 shadow-xs">
                 {streamingRoute && (
-                  <div className="mb-2 flex items-center gap-2 border-b border-zinc-100 pb-2 text-[10px]">
+                  <div className="mb-2 flex items-center gap-2 border-b border-zinc-100 pb-2 text-[11px]">
                     <span className="flex items-center gap-1 rounded bg-zinc-100 border border-zinc-200 px-2 py-0.5 font-mono text-zinc-700">
-                      <Compass className="size-3 text-emerald-600" />
+                      <Compass className="size-3 text-emerald-700" />
                       {streamingRoute.intent}
                     </span>
                     <span className="text-zinc-500 truncate">{streamingRoute.reason}</span>
@@ -866,11 +881,11 @@ export const ChatPage: React.FC = () => {
 
                 {streamingCitations.length > 0 && (
                   <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-zinc-100 pt-2">
-                    <span className="text-[10px] text-zinc-400">Citations:</span>
+                    <span className="text-[11px] text-zinc-500">Citations:</span>
                     {streamingCitations.map((c: CitationUI) => (
                       <span
                         key={c.source_id}
-                        className="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 font-mono text-[10px] text-emerald-700"
+                        className="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 font-mono text-[11px] text-emerald-700"
                       >
                         [{c.source_id}] {c.path}:{c.start_line}-{c.end_line}
                       </span>
@@ -887,7 +902,7 @@ export const ChatPage: React.FC = () => {
         {/* Composer Bar */}
         <div className="border-t border-zinc-200 bg-white p-3">
           <div className="relative flex flex-col rounded-xl border border-zinc-200 bg-zinc-50 focus-within:bg-white focus-within:border-emerald-500 transition-all shadow-xs">
-            <textarea
+            <textarea aria-label="Ask a question about this repository"
               value={inputMessage}
               onChange={(e) => setInputMessage(e.target.value)}
               onKeyDown={(e) => {
@@ -898,7 +913,7 @@ export const ChatPage: React.FC = () => {
               }}
               placeholder="Ask a question about this repository... (Enter to send, Shift+Enter for newline)"
               rows={2}
-              className="w-full resize-none bg-transparent p-3 text-xs text-zinc-900 placeholder-zinc-400 focus:outline-none"
+              className="w-full resize-none bg-transparent p-3 text-xs text-zinc-900 placeholder-zinc-500 focus:outline-none"
             />
 
             <div className="flex items-center justify-between border-t border-zinc-200/60 px-3 py-2 text-[11px] text-zinc-500">
@@ -908,7 +923,7 @@ export const ChatPage: React.FC = () => {
                 {isStreaming ? (
                   <button
                     onClick={handleStopStreaming}
-                    className="flex items-center gap-1.5 rounded-md bg-rose-600 px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-rose-700 cursor-pointer shadow-xs"
+                    className="flex items-center gap-1.5 rounded-md bg-rose-700 px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-rose-800 cursor-pointer shadow-xs"
                   >
                     <Square className="size-3 fill-white" />
                     Stop
@@ -917,7 +932,7 @@ export const ChatPage: React.FC = () => {
                   <button
                     onClick={() => handleSendMessage()}
                     disabled={!inputMessage.trim()}
-                    className="flex items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-emerald-700 disabled:opacity-40 disabled:hover:bg-emerald-600 cursor-pointer shadow-xs"
+                    className="flex items-center gap-1.5 rounded-md bg-emerald-700 px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-emerald-800 disabled:opacity-40 disabled:hover:bg-emerald-800 cursor-pointer shadow-xs"
                   >
                     <Send className="size-3" />
                     Send
@@ -971,7 +986,7 @@ export const ChatPage: React.FC = () => {
 
             <button
               onClick={() => setIsEvidenceOpen(false)}
-              className="rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 cursor-pointer"
+              className="rounded p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 cursor-pointer"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -983,7 +998,7 @@ export const ChatPage: React.FC = () => {
             {evidenceTab === "sources" && (
               <div className="space-y-3">
                 {displayedSources.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-zinc-400">
+                  <div className="p-6 text-center text-xs text-zinc-500">
                     No sources retrieved yet. Ask a question to view citations and evidence.
                   </div>
                 ) : (
@@ -993,14 +1008,14 @@ export const ChatPage: React.FC = () => {
                       className="rounded-lg border border-zinc-200 bg-zinc-50 p-2.5 text-xs space-y-2 shadow-xs"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-700">
+                        <span className="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 font-mono text-[11px] font-bold text-emerald-700">
                           {s.id}
                         </span>
                         <Link
                           to={`/app/repos/${repoId}/explorer?path=${encodeURIComponent(
                             s.path
                           )}#L${s.start_line}-L${s.end_line}`}
-                          className="flex items-center gap-1 text-[11px] text-emerald-600 hover:underline font-medium"
+                          className="flex items-center gap-1 text-[11px] text-emerald-700 hover:underline font-medium"
                         >
                           Explorer <ExternalLink className="size-3" />
                         </Link>
@@ -1011,13 +1026,13 @@ export const ChatPage: React.FC = () => {
                       </div>
 
                       {s.symbol && (
-                        <div className="text-[10px] text-zinc-500">
+                        <div className="text-[11px] text-zinc-500">
                           Symbol: <code className="text-zinc-800 bg-white px-1 py-0.5 rounded border border-zinc-200">{s.symbol}</code>
                         </div>
                       )}
 
                       {/* Snippet box */}
-                      <pre className="max-h-28 overflow-y-auto rounded bg-white border border-zinc-200 p-2 font-mono text-[10px] text-zinc-700 whitespace-pre-wrap">
+                      <pre className="max-h-28 overflow-y-auto rounded bg-white border border-zinc-200 p-2 font-mono text-[11px] text-zinc-700 whitespace-pre-wrap">
                         {s.snippet}
                       </pre>
                     </div>
@@ -1031,8 +1046,8 @@ export const ChatPage: React.FC = () => {
               <div className="space-y-4 text-xs">
                 {displayedRoute ? (
                   <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 space-y-2 shadow-xs">
-                    <div className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">
-                      Query Route Decision
+                    <div className="text-xs font-medium text-zinc-500">
+                      Query route decision
                     </div>
                     <div className="flex items-center justify-between">
                       <span className="text-zinc-500">Intent:</span>
@@ -1050,7 +1065,7 @@ export const ChatPage: React.FC = () => {
                     </div>
                   </div>
                 ) : (
-                  <div className="p-6 text-center text-xs text-zinc-400">
+                  <div className="p-6 text-center text-xs text-zinc-500">
                     No trace data available.
                   </div>
                 )}
@@ -1058,9 +1073,9 @@ export const ChatPage: React.FC = () => {
                 {/* Timing Breakdown */}
                 {Object.keys(displayedTimings).length > 0 && (
                   <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 space-y-2 shadow-xs">
-                    <div className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider flex items-center gap-1.5">
+                    <div className="text-xs font-medium text-zinc-500 flex items-center gap-1.5">
                       <Clock className="size-3.5" />
-                      Latency Breakdown
+                      Latency breakdown
                     </div>
                     {Object.entries(displayedTimings).map(([stage, ms]) => (
                       <div key={stage} className="flex items-center justify-between text-[11px]">
@@ -1079,8 +1094,8 @@ export const ChatPage: React.FC = () => {
                 {displayedConfidence ? (
                   <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 space-y-3 shadow-xs">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-semibold uppercase text-zinc-500 tracking-wider">
-                        Overall Score
+                      <span className="text-xs font-medium text-zinc-500">
+                        Overall score
                       </span>
                       <span className="font-mono text-sm font-bold text-zinc-900 tabular-nums">
                         {(displayedConfidence.score * 100).toFixed(0)}%
@@ -1090,33 +1105,33 @@ export const ChatPage: React.FC = () => {
                     {/* Factors Breakdown Progress Bars */}
                     <div className="space-y-2 pt-2 border-t border-zinc-200">
                       <div>
-                        <div className="flex justify-between text-[10px] text-zinc-600 mb-1">
+                        <div className="flex justify-between text-[11px] text-zinc-600 mb-1">
                           <span>Retrieval Relevance (R - 35%)</span>
                           <span className="tabular-nums font-mono font-medium">{(displayedConfidence.factors.r * 100).toFixed(0)}%</span>
                         </div>
                         <div className="h-1.5 w-full bg-zinc-200 rounded-full overflow-hidden">
                           <div
-                            className="h-full bg-emerald-500"
+                            className="h-full bg-emerald-700"
                             style={{ width: `${displayedConfidence.factors.r * 100}%` }}
                           />
                         </div>
                       </div>
 
                       <div>
-                        <div className="flex justify-between text-[10px] text-zinc-600 mb-1">
+                        <div className="flex justify-between text-[11px] text-zinc-600 mb-1">
                           <span>Citation Validity (C - 20%)</span>
                           <span className="tabular-nums font-mono font-medium">{(displayedConfidence.factors.c * 100).toFixed(0)}%</span>
                         </div>
                         <div className="h-1.5 w-full bg-zinc-200 rounded-full overflow-hidden">
                           <div
-                            className="h-full bg-emerald-600"
+                            className="h-full bg-emerald-700"
                             style={{ width: `${displayedConfidence.factors.c * 100}%` }}
                           />
                         </div>
                       </div>
 
                       <div>
-                        <div className="flex justify-between text-[10px] text-zinc-600 mb-1">
+                        <div className="flex justify-between text-[11px] text-zinc-600 mb-1">
                           <span>Citation Coverage (K - 15%)</span>
                           <span className="tabular-nums font-mono font-medium">{(displayedConfidence.factors.k * 100).toFixed(0)}%</span>
                         </div>
@@ -1130,7 +1145,7 @@ export const ChatPage: React.FC = () => {
 
                       {displayedConfidence.factors.g !== null && (
                         <div>
-                          <div className="flex justify-between text-[10px] text-zinc-600 mb-1">
+                          <div className="flex justify-between text-[11px] text-zinc-600 mb-1">
                             <span>Grounding Verification (G - 30%)</span>
                             <span className="tabular-nums font-mono font-medium">{(displayedConfidence.factors.g! * 100).toFixed(0)}%</span>
                           </div>
@@ -1145,7 +1160,7 @@ export const ChatPage: React.FC = () => {
                     </div>
                   </div>
                 ) : (
-                  <div className="p-6 text-center text-xs text-zinc-400">
+                  <div className="p-6 text-center text-xs text-zinc-500">
                     No confidence evaluation available.
                   </div>
                 )}
@@ -1157,19 +1172,19 @@ export const ChatPage: React.FC = () => {
 
       {/* Feedback Dialog Modal */}
       {feedbackMsgId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="w-full max-w-sm rounded-xl border border-zinc-200 bg-white p-4 text-xs space-y-3 shadow-xl">
-            <h4 className="font-semibold text-zinc-900">Provide Feedback</h4>
+        <DialogOverlay label="Answer feedback" onClose={() => setFeedbackMsgId(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
+          <div className="w-full max-w-sm rounded-xl border border-zinc-200 bg-white p-4 text-xs space-y-3 shadow-overlay">
+            <h4 className="font-semibold text-zinc-900">Provide feedback</h4>
             <p className="text-zinc-600">
               Help improve RepoGPT by sharing why this answer was {feedbackRating === "up" ? "helpful" : "unhelpful"}.
             </p>
 
-            <textarea
+            <textarea aria-label="Feedback comment"
               value={feedbackComment}
               onChange={(e) => setFeedbackComment(e.target.value)}
               placeholder="Optional comment..."
               rows={3}
-              className="w-full rounded-md border border-zinc-200 bg-zinc-50 p-2 text-xs text-zinc-900 placeholder-zinc-400 focus:border-emerald-500 focus:bg-white focus:outline-none"
+              className="w-full rounded-md border border-zinc-200 bg-zinc-50 p-2 text-xs text-zinc-900 placeholder-zinc-500 focus:border-emerald-500 focus:bg-white focus:outline-none"
             />
 
             <div className="flex justify-end gap-2">
@@ -1187,13 +1202,13 @@ export const ChatPage: React.FC = () => {
                     comment: feedbackComment,
                   })
                 }
-                className="rounded bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 cursor-pointer shadow-xs"
+                className="rounded bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800 cursor-pointer shadow-xs"
               >
-                Submit Feedback
+                Submit feedback
               </button>
             </div>
           </div>
-        </div>
+        </DialogOverlay>
       )}
     </div>
   );

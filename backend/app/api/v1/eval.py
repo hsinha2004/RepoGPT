@@ -6,7 +6,6 @@ metrics inspection, comparison, and exporting.
 
 from __future__ import annotations
 
-import asyncio
 from typing import Any
 
 import structlog
@@ -15,11 +14,12 @@ from fastapi import APIRouter, Depends, File, Query, Response, UploadFile, statu
 from fastapi.responses import PlainTextResponse
 
 from app.core.config import get_settings
-from app.core.deps import get_current_user
+from app.core.deps import get_accessible_repo, get_current_user
 from app.core.errors import NotFoundError, ValidationFailedError
 from app.db.repositories.benchmarks import BenchmarkRepository
 from app.db.repositories.eval_runs import EvalRunRepository
 from app.db.repositories.repos import RepositoryRepository
+from app.jobs.dispatch import enqueue
 from app.schemas.eval import (
     Benchmark,
     BenchmarkCreate,
@@ -53,6 +53,22 @@ def get_eval_repo() -> EvalRunRepository:
 
 def get_repo_repo() -> RepositoryRepository:
     return RepositoryRepository()
+
+
+async def get_run_for_user(
+    run_id: str, user: dict[str, Any], eval_repo: EvalRunRepository
+) -> dict[str, Any]:
+    """Load an evaluation run the user may see (their own, or one on a repo they can access)."""
+    run = await eval_repo.get_run(run_id)
+    if not run:
+        raise NotFoundError("Evaluation run not found.")
+    if str(run.get("user_id")) == str(user["_id"]) or user.get("role") == "admin":
+        return run
+    try:
+        await get_accessible_repo(str(run.get("repo_id")), user, "viewer")
+    except NotFoundError:
+        raise NotFoundError("Evaluation run not found.") from None
+    return run
 
 
 # -----------------------------------------------------------------------------
@@ -164,13 +180,10 @@ async def create_eval_run(
     current_user: dict[str, Any] = Depends(get_current_user),
     eval_repo: EvalRunRepository = Depends(get_eval_repo),
     benchmark_repo: BenchmarkRepository = Depends(get_benchmark_repo),
-    repo_repo: RepositoryRepository = Depends(get_repo_repo),
     runner: EvaluationRunner = Depends(get_eval_runner),
 ) -> dict[str, Any]:
     """Creates and starts an evaluation run across strategies (§14.3)."""
-    repo = await repo_repo.get_by_id(payload.repo_id)
-    if not repo:
-        raise NotFoundError(f"Repository '{payload.repo_id}' not found.")
+    repo = await get_accessible_repo(payload.repo_id, current_user, "viewer")
 
     benchmark = await benchmark_repo.get_benchmark(payload.benchmark_id)
     if not benchmark:
@@ -197,28 +210,19 @@ async def create_eval_run(
 
     run_id = str(run_doc["id"])
 
-    # Launch evaluation asynchronously
-    async def _run_bg() -> None:
+    from app.jobs.tasks import _async_eval_runner, eval_run_task
+
+    async def run_inline() -> None:
         try:
-            await runner.run_evaluation(
-                run_id=run_id,
-                repo_id=payload.repo_id,
-                benchmark_id=payload.benchmark_id,
-                strategies=payload.strategies,
-                router_mode=payload.router_mode,
-                k_values=payload.k_values,
-                generate_answers=payload.generate_answers,
-                llm_judge=payload.llm_judge,
-                vector_store=payload.vector_store,
-                embedding_model=payload.embedding_model,
-            )
+            await _async_eval_runner(run_id, runner)
         except Exception as e:
-            logger.error("background_eval_run_failed", run_id=run_id, error=str(e))
-            await eval_repo.fail_run(run_id, str(e))
+            logger.error("eval_run_failed", run_id=run_id, error=str(e))
 
-    asyncio.create_task(_run_bg())
+    async def mark_failed(message: str) -> None:
+        await eval_repo.fail_run(run_id, message)
 
-    return run_doc
+    await enqueue(eval_run_task, inline=run_inline, on_dispatch_failure=mark_failed, run_id=run_id)
+    return (await eval_repo.get_run(run_id)) or run_doc
 
 
 @router.get("/runs", response_model=list[EvalRunSummary])
@@ -235,26 +239,21 @@ async def list_eval_runs(
 @router.get("/runs/{run_id}", response_model=EvalRunSummary)
 async def get_eval_run_detail(
     run_id: str,
-    _current_user: dict[str, Any] = Depends(get_current_user),
+    current_user: dict[str, Any] = Depends(get_current_user),
     eval_repo: EvalRunRepository = Depends(get_eval_repo),
 ) -> dict[str, Any]:
     """Retrieves status and aggregate metrics of an evaluation run."""
-    run = await eval_repo.get_run(run_id)
-    if not run:
-        raise NotFoundError(f"Evaluation run '{run_id}' not found.")
-    return run
+    return await get_run_for_user(run_id, current_user, eval_repo)
 
 
 @router.get("/runs/{run_id}/results", response_model=list[EvalQuestionResult])
 async def get_eval_run_results(
     run_id: str,
-    _current_user: dict[str, Any] = Depends(get_current_user),
+    current_user: dict[str, Any] = Depends(get_current_user),
     eval_repo: EvalRunRepository = Depends(get_eval_repo),
 ) -> list[dict[str, Any]]:
     """Retrieves per-question evaluation drill-down results."""
-    run = await eval_repo.get_run(run_id)
-    if not run:
-        raise NotFoundError(f"Evaluation run '{run_id}' not found.")
+    await get_run_for_user(run_id, current_user, eval_repo)
     return await eval_repo.get_results_for_run(run_id)
 
 
@@ -262,13 +261,11 @@ async def get_eval_run_results(
 async def export_eval_run(
     run_id: str,
     format: str = Query("json", pattern="^(json|csv|md|markdown)$"),
-    _current_user: dict[str, Any] = Depends(get_current_user),
+    current_user: dict[str, Any] = Depends(get_current_user),
     eval_repo: EvalRunRepository = Depends(get_eval_repo),
 ) -> Response:
     """Exports evaluation run data as JSON, CSV, or Markdown (§14.3)."""
-    run = await eval_repo.get_run(run_id)
-    if not run:
-        raise NotFoundError(f"Evaluation run '{run_id}' not found.")
+    run = await get_run_for_user(run_id, current_user, eval_repo)
     results = await eval_repo.get_results_for_run(run_id)
 
     if format == "csv":
@@ -298,17 +295,12 @@ async def export_eval_run(
 async def compare_runs(
     run_a: str = Query(...),
     run_b: str = Query(...),
-    _current_user: dict[str, Any] = Depends(get_current_user),
+    current_user: dict[str, Any] = Depends(get_current_user),
     eval_repo: EvalRunRepository = Depends(get_eval_repo),
 ) -> dict[str, Any]:
     """Computes comparison deltas between two evaluation runs."""
-    doc_a = await eval_repo.get_run(run_a)
-    if not doc_a:
-        raise NotFoundError(f"Run {run_a} not found.")
-
-    doc_b = await eval_repo.get_run(run_b)
-    if not doc_b:
-        raise NotFoundError(f"Run {run_b} not found.")
+    doc_a = await get_run_for_user(run_a, current_user, eval_repo)
+    doc_b = await get_run_for_user(run_b, current_user, eval_repo)
 
     metrics_a = doc_a.get("strategy_metrics", {})
     metrics_b = doc_b.get("strategy_metrics", {})

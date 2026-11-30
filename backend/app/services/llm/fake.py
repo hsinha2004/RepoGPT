@@ -85,6 +85,29 @@ class FakeProvider:
                     latency_ms=latency,
                 )
 
+            if "faithfulness" in schema_fields:
+                # Offline judge: an answer that cites sources counts as faithful. Deterministic so
+                # CI exercises the judge path; real scores need a real model.
+                answer = messages[-1].content.rsplit("Generated answer:", 1)[-1]
+                cites = "[S" in answer
+                parsed = response_schema.model_validate(
+                    {
+                        "correctness": 3,
+                        "faithfulness": 4 if cites else 2,
+                        "rationale": "Offline judge (fake provider): rates citation use only.",
+                    }
+                )
+                return LLMResult(
+                    text=parsed.model_dump_json(),
+                    parsed=parsed,
+                    usage=LLMUsage(
+                        prompt_tokens=0, completion_tokens=0, total_tokens=0, cost_usd=0.0
+                    ),
+                    model=model,
+                    finish_reason="stop",
+                    latency_ms=round((time.perf_counter() - start_time) * 1000, 2),
+                )
+
             # Generic schema: attempt default instantiation
             try:
                 parsed = response_schema()

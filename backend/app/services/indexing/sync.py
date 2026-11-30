@@ -39,6 +39,7 @@ from app.services.ingestion.github_fetcher import GitHubFetcher
 from app.services.keyword.bm25_index import BM25Index, get_bm25_manager
 from app.services.parsing.registry import ParsedFile, ParserRegistry
 from app.services.redaction.redactor import SecretRedactor
+from app.services.retrieval.embedding_model import repo_embedding_model
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +63,12 @@ class RepoDeletionService:
     async def delete_repository_data(self, repo_id: str) -> None:
         """Completely purges all data belonging to repo_id."""
         logger.info("Purging repository data for repo_id=%s", repo_id)
+        repo_doc = await self.repo_repo.get_by_id(repo_id)
+        embedding_model = (
+            repo_embedding_model(repo_doc, self.settings)
+            if repo_doc
+            else self.settings.EMBEDDING_MODEL
+        )
 
         # 1. Mongo documents
         await self.chunk_repo.delete_for_repo(repo_id)
@@ -82,7 +89,7 @@ class RepoDeletionService:
             vector_store = get_vector_store(
                 store_type=self.settings.VECTOR_STORE,
                 repo_id=repo_id,
-                model_slug=self.settings.EMBEDDING_MODEL,
+                model_slug=embedding_model,
             )
             vector_store.drop()
         except Exception as e:
@@ -138,6 +145,7 @@ class IncrementalSyncService:
         repo_id: str,
         new_ref: str | None = None,
         archive_path: str | None = None,
+        github_pat: str | None = None,
     ) -> dict[str, Any]:
         """
         Synchronizes repository with a new commit ref or archive.
@@ -156,9 +164,10 @@ class IncrementalSyncService:
         # 1. Fetch / determine new commit SHA
         if source_type == "github":
             owner = source.get("owner", "")
-            repo_name = source.get("repo", "")
-            target_ref = new_ref or source.get("ref", "HEAD")
-            fetcher = GitHubFetcher()
+            # Repositories store the GitHub name under "name" (older documents used "repo").
+            repo_name = source.get("name") or source.get("repo", "")
+            target_ref = new_ref or source.get("ref") or "HEAD"
+            fetcher = GitHubFetcher(pat=github_pat)
 
             new_commit_sha = await fetcher.resolve_commit_sha(owner, repo_name, target_ref)
             if old_commit_sha and new_commit_sha == old_commit_sha:

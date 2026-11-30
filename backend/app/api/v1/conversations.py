@@ -7,8 +7,11 @@ from fastapi import APIRouter, Depends, Response, status
 from fastapi.responses import StreamingResponse
 
 from app.core.config import Settings, get_settings
-from app.core.deps import get_current_user
+from app.core.deps import get_accessible_repo, get_current_user
 from app.core.errors import NotFoundError
+from app.core.quotas import check_and_consume_quota
+from app.core.rate_limit import check_sliding_window_limit
+from app.core.sse import SSE_HEADERS, with_keepalive
 from app.db.repositories.conversations import ConversationRepository
 from app.db.repositories.messages import MessageRepository
 from app.db.repositories.repos import RepositoryRepository
@@ -98,12 +101,9 @@ async def list_conversations(
     repo_id: str,
     user: dict[str, Any] = Depends(get_current_user),
     conv_repo: ConversationRepository = Depends(get_conversation_repository),
-    repo_repo: RepositoryRepository = Depends(get_repo_repository),
 ) -> ConversationListResponse:
     user_id = str(user["_id"])
-    repo = await repo_repo.get_by_id(repo_id)
-    if not repo:
-        raise NotFoundError("Repository not found.")
+    await get_accessible_repo(repo_id, user, "viewer")
 
     docs = await conv_repo.list_by_repo_user(repo_id, user_id)
     return ConversationListResponse(items=[_format_conversation(d) for d in docs])
@@ -120,12 +120,9 @@ async def create_conversation(
     payload: ConversationCreate,
     user: dict[str, Any] = Depends(get_current_user),
     conv_repo: ConversationRepository = Depends(get_conversation_repository),
-    repo_repo: RepositoryRepository = Depends(get_repo_repository),
 ) -> ConversationResponse:
     user_id = str(user["_id"])
-    repo = await repo_repo.get_by_id(repo_id)
-    if not repo:
-        raise NotFoundError("Repository not found.")
+    await get_accessible_repo(repo_id, user, "viewer")
 
     title = payload.title or "New Conversation"
     doc = await conv_repo.create(repo_id=repo_id, user_id=user_id, title=title)
@@ -234,6 +231,16 @@ async def send_message(
     if not conv or conv["user_id"] != user_id:
         raise NotFoundError("Conversation not found.")
 
+    # Re-check repository access on every turn: membership may have been revoked
+    # since the conversation was created.
+    await get_accessible_repo(str(conv["repo_id"]), user, "viewer")
+
+    settings = get_settings()
+    await check_sliding_window_limit(
+        f"rl:chat:{user_id}", limit=settings.RATE_LIMIT_CHAT_PER_MINUTE, window_seconds=60
+    )
+    await check_and_consume_quota(user_id, "questions")
+
     async def event_generator() -> AsyncIterator[str]:
         async for event in chat_service.stream_message(
             conversation_id=conversation_id,
@@ -247,11 +254,5 @@ async def send_message(
             yield f"event: {event_name}\ndata: {data_str}\n\n"
 
     return StreamingResponse(
-        event_generator(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
+        with_keepalive(event_generator()), media_type="text/event-stream", headers=SSE_HEADERS
     )

@@ -1,8 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 import { streamSSE } from "./sse";
+import { setAccessToken } from "./client";
 
 describe("streamSSE parser", () => {
   it("parses single-line and multi-line SSE messages correctly", async () => {
+    setAccessToken("test-access-token");
     const mockEvents: { event: string; data: unknown }[] = [];
     const ssePayload = "event: status\ndata: {\"stage\": \"routing\"}\n\nevent: token\ndata: {\"text\": \"Hello\"}\n\n";
 

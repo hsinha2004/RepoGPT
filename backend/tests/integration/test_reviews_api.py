@@ -151,7 +151,8 @@ async def test_reviews_api_end_to_end_lifecycle(monkeypatch: pytest.MonkeyPatch)
             f"/api/v1/repos/{repo_id}/reviews",
             files={"file": ("patch_01.diff", SAMPLE_DIFF.encode("utf-8"), "text/plain")},
         )
-        assert upload_resp.status_code == 201, upload_resp.text
+        # Accepted for background processing; with JOBS_INLINE the review has already run.
+        assert upload_resp.status_code == 202, upload_resp.text
         review_data = upload_resp.json()
         review_id = review_data["id"]
         assert review_data["status"] == "completed"
@@ -197,6 +198,23 @@ async def test_reviews_api_end_to_end_lifecycle(monkeypatch: pytest.MonkeyPatch)
         assert updated_f["status"] == "accepted"
         assert updated_f["user_note"] == "Approved by security lead."
 
+        # 4b. Bulk reject, then bulk re-accept; unknown finding IDs are refused as a whole
+        bulk_resp = await client.post(
+            f"/api/v1/reviews/{review_id}/findings/bulk",
+            json={"finding_ids": [finding_id], "status": "rejected", "note": "False positive"},
+        )
+        assert bulk_resp.status_code == 200, bulk_resp.text
+        assert bulk_resp.json()["stats"]["rejected_count"] == 1
+        bad_bulk = await client.post(
+            f"/api/v1/reviews/{review_id}/findings/bulk",
+            json={"finding_ids": [finding_id, "missing"], "status": "accepted"},
+        )
+        assert bad_bulk.status_code == 404
+        await client.post(
+            f"/api/v1/reviews/{review_id}/findings/bulk",
+            json={"finding_ids": [finding_id], "status": "accepted"},
+        )
+
         # 5. Export Review as Markdown
         export_md = await client.get(f"/api/v1/reviews/{review_id}/export?format=markdown")
         assert export_md.status_code == 200
@@ -234,7 +252,7 @@ async def test_reviews_github_fetch_and_publish_flow(monkeypatch: pytest.MonkeyP
         "name": "Hello-World",
         "display_name": "Hello-World",
         "owner_id": user_id,
-        "last_synced_commit": "old_base_commit_111",
+        "commit_sha": "old_base_commit_111",
     }
 
     monkeypatch.setattr(mongo, "get_collection", mock_db.get_collection)
@@ -292,7 +310,7 @@ async def test_reviews_github_fetch_and_publish_flow(monkeypatch: pytest.MonkeyP
             f"/api/v1/repos/{repo_id}/reviews",
             json={"pr_url": "https://github.com/octocat/Hello-World/pull/42"},
         )
-        assert pr_resp.status_code == 201, pr_resp.text
+        assert pr_resp.status_code == 202, pr_resp.text
         review_data = pr_resp.json()
         review_id = review_data["id"]
         assert review_data["source"]["type"] == "github"
@@ -321,3 +339,10 @@ async def test_reviews_github_fetch_and_publish_flow(monkeypatch: pytest.MonkeyP
         assert published_data["published_to_github"] is True
         assert published_data["github_review_id"] == "98765432"
         assert "98765432" in published_data["github_review_url"]
+
+        # Publishing twice is refused (§10.5)
+        again = await client.post(
+            f"/api/v1/reviews/{review_id}/publish",
+            json={"github_token": "ghp_test_token"},
+        )
+        assert again.status_code == 409, again.text

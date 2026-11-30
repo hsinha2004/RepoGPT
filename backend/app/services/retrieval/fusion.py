@@ -10,6 +10,9 @@ from app.schemas.retrieval import RankScores
 class FusedCandidate:
     chunk_id: str
     rrf_score: float = 0.0
+    # rrf_score divided by the best score possible from the retrievers that ran:
+    # 1.0 = ranked first by every retriever, so it is comparable across strategies.
+    norm_score: float = 0.0
     ranks: RankScores = field(default_factory=RankScores)
     bm25_score: float | None = None
     vector_score: float | None = None
@@ -88,6 +91,21 @@ def reciprocal_rank_fusion(
             c.rrf_score += summary_weight / (rrf_k + rank)
             if len(item) > 2 and isinstance(item[2], dict) and c.raw_doc is None:
                 c.raw_doc = item[2]
+
+    active_weight = sum(
+        w
+        for results, w in (
+            (bm25_results, bm25_weight),
+            (vector_results, vector_weight),
+            (symbol_results, symbol_weight),
+            (graph_results, graph_weight),
+            (summary_results, summary_weight),
+        )
+        if results
+    )
+    best_possible = active_weight / (rrf_k + 1) if active_weight else 0.0
+    for c in candidates.values():
+        c.norm_score = min(1.0, c.rrf_score / best_possible) if best_possible else 0.0
 
     # Sort descending by fused score
     sorted_candidates = sorted(candidates.values(), key=lambda x: x.rrf_score, reverse=True)
