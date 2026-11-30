@@ -311,8 +311,6 @@ class IncrementalSyncService:
             new_chunks_to_upsert.extend(file_chunks)
             updated_files_to_upsert.append(file_doc)
 
-        if updated_files_to_upsert:
-            await self.file_repo.upsert_files(repo_id, updated_files_to_upsert)
         if new_symbols_to_upsert:
             await self.symbol_repo.bulk_upsert_symbols(repo_id, new_symbols_to_upsert)
         if new_chunks_to_upsert:
@@ -376,6 +374,12 @@ class IncrementalSyncService:
             vector_store.upsert(
                 ids=ids_to_upsert, vectors=vectors_to_upsert, metadatas=metas_to_upsert
             )
+
+        # File docs carry the new content hashes, so they are written only once the chunks and
+        # vectors are stored. If anything above fails, these files still look changed and the
+        # next sync redoes them instead of leaving them out of the index.
+        if updated_files_to_upsert:
+            await self.file_repo.upsert_files(repo_id, updated_files_to_upsert)
 
         # 8. Rebuild BM25 index across all current chunks
         all_chunks = await self.chunk_repo.get_all_chunks(repo_id)

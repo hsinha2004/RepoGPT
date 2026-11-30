@@ -57,6 +57,9 @@ logger = structlog.get_logger(__name__)
 
 router = APIRouter(prefix="/repos", tags=["repos"])
 
+# Symbols and import edges outnumber files; MAX_FILES (8000) files can have tens of thousands.
+GRAPH_LIST_LIMIT = 100_000
+
 
 def get_repo_repository() -> RepositoryRepository:
     return RepositoryRepository()
@@ -690,7 +693,7 @@ async def _build_and_save_overview(
     graph_repo: GraphRepository,
     overview_repo: OverviewRepository,
 ) -> dict[str, Any]:
-    files = await file_repo.list_files(repo_id, limit=5000)
+    files = await file_repo.list_files(repo_id, limit=get_settings().MAX_FILES)
     all_paths = [f["path"] for f in files]
     readme_file = next(
         (f for f in files if f.get("path", "").lower() == "readme.md"),
@@ -698,12 +701,12 @@ async def _build_and_save_overview(
     )
     readme_text = readme_file.get("content") or readme_file.get("text", "") if readme_file else ""
 
-    symbols = await symbol_repo.list_for_repo(repo_id, limit=5000)
+    symbols = await symbol_repo.list_for_repo(repo_id, limit=GRAPH_LIST_LIMIT)
     symbols_by_file: dict[str, list[dict[str, Any]]] = {}
     for s in symbols:
         symbols_by_file.setdefault(s.get("path", ""), []).append(s)
 
-    edges = await graph_repo.list_for_repo(repo_id, limit=5000)
+    edges = await graph_repo.list_for_repo(repo_id, limit=GRAPH_LIST_LIMIT)
     if not edges:
         edges = GraphBuilder().build_edges(files, symbols_by_file)
         if edges:
@@ -848,12 +851,12 @@ async def get_repository_graph(
 ) -> GraphResponse:
     await get_accessible_repo(repo_id, user, "viewer")
 
-    files = await file_repo.list_files(repo_id, limit=5000)
+    files = await file_repo.list_files(repo_id, limit=get_settings().MAX_FILES)
     all_paths = [f["path"] for f in files]
-    edges = await graph_repo.list_for_repo(repo_id, limit=5000)
+    edges = await graph_repo.list_for_repo(repo_id, limit=GRAPH_LIST_LIMIT)
 
     if not edges:
-        symbols = await symbol_repo.list_for_repo(repo_id, limit=5000)
+        symbols = await symbol_repo.list_for_repo(repo_id, limit=GRAPH_LIST_LIMIT)
         symbols_by_file: dict[str, list[dict[str, Any]]] = {}
         for s in symbols:
             symbols_by_file.setdefault(s.get("path", ""), []).append(s)
@@ -887,7 +890,7 @@ async def get_repository_stats(
 ) -> RepoStatsResponse:
     repo_doc = await get_accessible_repo(repo_id, user, "viewer")
 
-    files = await file_repo.list_files(repo_id, limit=5000)
+    files = await file_repo.list_files(repo_id, limit=get_settings().MAX_FILES)
     total_loc = sum(f.get("loc", 0) for f in files)
     total_redactions = sum(f.get("redaction_count", 0) for f in files)
 

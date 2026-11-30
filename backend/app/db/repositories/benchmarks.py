@@ -98,38 +98,39 @@ class BenchmarkRepository:
         except Exception:
             return builtins
 
-    async def get_benchmark(self, benchmark_id: str) -> dict[str, Any] | None:
-        """Retrieves a benchmark by ID or name (supporting built-ins)."""
-        builtins = self._get_builtin_benchmarks_from_disk()
-        for b in builtins:
-            if b["id"] == benchmark_id or b["name"] == benchmark_id or b["_id"] == benchmark_id:
+    async def get_benchmark(
+        self, benchmark_id: str, owner_id: str | None = None
+    ) -> dict[str, Any] | None:
+        """A built-in benchmark (by id or name) or an uploaded one by its id.
+
+        With ``owner_id`` an uploaded benchmark is returned only to its owner. Uploaded
+        benchmarks are never looked up by name: names are guessable and not unique.
+        """
+        for b in self._get_builtin_benchmarks_from_disk():
+            if benchmark_id in (b["id"], b["name"]):
                 return b
 
         if self._col is None:
-            return _MEMORY_BENCHMARKS.get(benchmark_id)
+            bench = _MEMORY_BENCHMARKS.get(benchmark_id)
+            if bench and owner_id is not None and bench.get("owner_id") != owner_id:
+                return None
+            return bench
 
+        query: dict[str, Any] = (
+            {"_id": ObjectId(benchmark_id)}
+            if ObjectId.is_valid(benchmark_id)
+            else {"id": benchmark_id}
+        )
+        if owner_id is not None:
+            query = {"$and": [query, {"$or": [{"is_builtin": True}, {"owner_id": owner_id}]}]}
         try:
-            query: dict[str, Any] = {}
-            if ObjectId.is_valid(benchmark_id):
-                query = {
-                    "$or": [
-                        {"_id": ObjectId(benchmark_id)},
-                        {"id": benchmark_id},
-                        {"name": benchmark_id},
-                    ]
-                }
-            else:
-                query = {"$or": [{"id": benchmark_id}, {"name": benchmark_id}]}
-
             doc = await self._col.find_one(query)
-            if doc:
-                doc["id"] = str(doc["_id"])
-                doc["question_count"] = len(doc.get("questions", []))
-                return doc
         except Exception:
-            pass
-
-        return None
+            return None
+        if doc:
+            doc["id"] = str(doc["_id"])
+            doc["question_count"] = len(doc.get("questions", []))
+        return doc
 
     async def create_benchmark(
         self,
