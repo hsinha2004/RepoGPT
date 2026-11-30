@@ -18,20 +18,22 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useAuthStore } from "../../stores/authStore";
-import { getAccessToken, getCsrfTokenFromCookie, authFetch, setAccessToken } from "../../api/client";
+import {
+  getAccessToken,
+  getCsrfTokenFromCookie,
+  authFetch,
+  setAccessToken,
+  readApiError,
+} from "../../api/client";
 
 interface UserProfile {
   id: string;
   email: string;
   name: string;
-  avatar_url?: string;
   role: string;
   is_active: boolean;
-  github?: {
-    id?: number;
-    login?: string;
-    avatar_url?: string;
-  };
+  has_pat?: boolean;
+  pat_last4?: string | null;
   created_at?: string;
 }
 
@@ -53,12 +55,13 @@ interface UsageData {
 export const SettingsPage: React.FC = () => {
   const navigate = useNavigate();
   const { user: authUser, setUser, logout } = useAuthStore();
+  const [deleteConfirm, setDeleteConfirm] = useState("");
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const [activeTab, setActiveTab] = useState<"profile" | "github" | "security" | "usage">("profile");
 
   // Profile State
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [profileName, setProfileName] = useState("");
-  const [avatarUrl, setAvatarUrl] = useState("");
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [profileMessage, setProfileMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
@@ -98,13 +101,11 @@ export const SettingsPage: React.FC = () => {
         const data: UserProfile = await res.json();
         setProfile(data);
         setProfileName(data.name || "");
-        setAvatarUrl(data.avatar_url || "");
         if (authUser) {
           setUser({
             ...authUser,
             name: data.name,
             role: data.role as "user" | "admin",
-            github: data.github,
           });
         }
       }
@@ -144,7 +145,7 @@ export const SettingsPage: React.FC = () => {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ name: profileName, avatar_url: avatarUrl || null }),
+        body: JSON.stringify({ name: profileName }),
       });
       if (res.ok) {
         const updated = await res.json();
@@ -428,19 +429,6 @@ export const SettingsPage: React.FC = () => {
               <span className="text-[11px] text-zinc-500">Email cannot be changed directly.</span>
             </div>
 
-            <div>
-              <label htmlFor="settings-avatar-url" className="block text-xs font-semibold text-zinc-700 mb-1">
-                Avatar URL
-              </label>
-              <input id="settings-avatar-url"
-                type="url"
-                value={avatarUrl}
-                onChange={(e) => setAvatarUrl(e.target.value)}
-                placeholder="https://example.com/avatar.png"
-                className="w-full bg-white border border-zinc-200 rounded-lg px-3 py-2 text-zinc-900 text-sm focus:outline-none focus:border-emerald-500 shadow-xs"
-              />
-            </div>
-
             <div className="pt-2 flex items-center gap-4">
               <button
                 type="submit"
@@ -503,18 +491,22 @@ export const SettingsPage: React.FC = () => {
               </div>
               <div>
                 <p className="text-sm font-medium text-zinc-900">
-                  {profile?.github?.login ? (
-                    <>Connected as <span className="text-emerald-700 font-semibold">@{profile.github.login}</span></>
+                  {profile?.has_pat ? (
+                    <>
+                      Token saved, ending in <span className="font-mono">{profile.pat_last4 || "····"}</span>
+                    </>
                   ) : (
-                    "No GitHub Account Connected"
+                    "No GitHub token saved"
                   )}
                 </p>
                 <p className="text-xs text-zinc-500">
-                  {profile?.github?.login ? "Tokens are encrypted using AES-128 Fernet at rest." : "Add a PAT below to enable repository syncing."}
+                  {profile?.has_pat
+                    ? "Stored encrypted. It is used for private repositories and publishing reviews."
+                    : "Add a token below to index private repositories and publish reviews."}
                 </p>
               </div>
             </div>
-            {profile?.github?.login && (
+            {profile?.has_pat && (
               <button
                 onClick={handleRevokePat}
                 disabled={isRevokingPat}
@@ -677,6 +669,52 @@ export const SettingsPage: React.FC = () => {
                 Log out of all devices
               </button>
             </div>
+          </div>
+
+          <div className="border-t border-zinc-200 pt-6 space-y-3">
+            <div>
+              <h2 className="text-lg font-semibold text-red-800">Delete account</h2>
+              <p className="text-sm text-zinc-600 text-pretty">
+                Deletes your account, the repositories you own (with their code, index, chats and reviews), your
+                chats on shared repositories, and your uploaded benchmarks. This cannot be undone.
+              </p>
+            </div>
+            <form
+              className="max-w-md space-y-3"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (deleteConfirm !== "DELETE") return;
+                setIsDeletingAccount(true);
+                try {
+                  const res = await authFetch("/api/v1/users/me", { method: "DELETE" });
+                  if (!res.ok) throw new Error(await readApiError(res, "Could not delete the account"));
+                  logout();
+                  navigate("/", { replace: true });
+                } catch (err) {
+                  setSecurityMessage({ type: "error", text: (err as Error).message });
+                  setIsDeletingAccount(false);
+                }
+              }}
+            >
+              <label htmlFor="settings-delete-confirm" className="block text-xs text-zinc-700">
+                Type <span className="font-mono font-medium text-zinc-900">DELETE</span> to confirm
+              </label>
+              <input
+                id="settings-delete-confirm"
+                value={deleteConfirm}
+                onChange={(e) => setDeleteConfirm(e.target.value)}
+                autoComplete="off"
+                className="w-full bg-white border border-zinc-200 rounded-lg px-3 py-2 text-zinc-900 text-sm focus:outline-none focus:border-red-600 shadow-xs"
+              />
+              <button
+                type="submit"
+                disabled={deleteConfirm !== "DELETE" || isDeletingAccount}
+                className="inline-flex items-center gap-1.5 px-3 py-2 bg-red-700 hover:bg-red-800 text-white rounded-lg text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                {isDeletingAccount ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
+                Delete my account
+              </button>
+            </form>
           </div>
         </div>
       )}

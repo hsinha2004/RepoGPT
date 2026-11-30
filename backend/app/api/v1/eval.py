@@ -15,7 +15,7 @@ from fastapi.responses import PlainTextResponse
 
 from app.core.config import get_settings
 from app.core.deps import get_accessible_repo, get_current_user
-from app.core.errors import ForbiddenError, NotFoundError, ValidationFailedError
+from app.core.errors import ForbiddenError, NotFoundError, UpstreamError, ValidationFailedError
 from app.db.repositories.benchmarks import BenchmarkRepository
 from app.db.repositories.eval_runs import EvalRunRepository
 from app.db.repositories.repos import RepositoryRepository
@@ -33,6 +33,7 @@ from app.schemas.eval import (
 from app.schemas.review import ReviewEvalMetrics
 from app.services.eval.report import EvalReportExporter
 from app.services.eval.runner import EvaluationRunner
+from app.services.llm.retry import describe_llm_error
 
 logger = structlog.get_logger(__name__)
 
@@ -393,7 +394,14 @@ async def get_review_eval_metrics(
         if cached:
             return ReviewEvalMetrics.model_validate_json(cached)
 
-    metrics = await ReviewEvaluator().evaluate_suite()
+    try:
+        metrics = await ReviewEvaluator().evaluate_suite()
+    except Exception as exc:
+        # Never cache (or show) metrics from a run where the LLM could not review the patches.
+        described = describe_llm_error(exc)
+        if described is None:
+            raise
+        raise UpstreamError(described[1], code=described[0]) from exc
     if redis is not None:
         try:
             await redis.set(key, metrics.model_dump_json(), ex=REVIEW_EVAL_CACHE_SECONDS)

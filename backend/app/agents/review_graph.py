@@ -358,20 +358,21 @@ class ReviewGraphRunner:
             ChatMessage(role="user", content=user_content),
         ]
 
+        # Provider errors (rate limit, outage) propagate: a file that was never reviewed must
+        # fail the review, not report "no findings". Only unreadable output is skipped.
+        resp = await self.llm.complete(messages, model=self.model, temperature=0.1)
+        raw = (resp.text or "").strip()
+        match = re.search(r"\[\s*\{.*\}\s*\]", raw, re.DOTALL)
+        if not match:
+            return []
         try:
-            resp = await self.llm.complete(messages, model=self.model, temperature=0.1)
-            raw = (resp.text or "").strip()
-            # Extract JSON array
-            match = re.search(r"\[\s*\{.*\}\s*\]", raw, re.DOTALL)
-            if match:
-                parsed = json.loads(match.group(0))
-                for p in parsed:
-                    p["path"] = path
-                return parsed
-        except Exception as exc:
-            logger.warning("llm_review_file_failed", path=path, error=str(exc))
-
-        return []
+            parsed = json.loads(match.group(0))
+        except json.JSONDecodeError:
+            logger.warning("llm_review_unparseable", path=path)
+            return []
+        for p in parsed:
+            p["path"] = path
+        return parsed
 
     # 3. Node: Cross-File Analysis
     async def node_cross_file(self, state: ReviewGraphState) -> dict[str, Any]:
