@@ -111,7 +111,26 @@ class UserService:
         """
         Delete user account and all owned assets (§7.4).
         """
+        from app.db.mongo import get_collection
+        from app.services.indexing.sync import RepoDeletionService, delete_owned_children
+
         await self.session_repo.revoke_all_for_user(user_id)
+        owned = (
+            await get_collection("repositories")
+            .find({"owner_id": user_id}, {"_id": 1})
+            .to_list(None)
+        )
+        deleter = RepoDeletionService()
+        for repo in owned:
+            await deleter.delete_repository_data(str(repo["_id"]))
+        # Chats on repositories shared with the user, memberships and uploads.
+        await delete_owned_children(
+            "conversations", {"user_id": user_id}, "messages", "conversation_id"
+        )
+        await delete_owned_children("eval_runs", {"user_id": user_id}, "eval_results", "run_id")
+        for col_name in ("repo_members", "messages"):
+            await get_collection(col_name).delete_many({"user_id": user_id})
+        await get_collection("benchmarks").delete_many({"owner_id": user_id})
         await self.user_repo.delete_user(user_id)
         await self.audit_repo.record_event(
             actor_id=user_id,

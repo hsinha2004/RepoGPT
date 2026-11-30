@@ -194,7 +194,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Change user password */
+        /**
+         * Change user password
+         * @description Change the password, sign out every other session and keep this device signed in.
+         */
         post: operations["change_password_api_v1_users_me_password_post"];
         delete?: never;
         options?: never;
@@ -461,7 +464,9 @@ export interface paths {
         put?: never;
         /**
          * Incrementally sync repository to latest commit (§8.10)
-         * @description Incrementally syncs repository changes against the latest commit or ref.
+         * @description Queue an incremental sync against the latest commit of the stored ref (or ``ref``).
+         *
+         *     Poll ``GET /jobs/{job_id}`` (or stream ``/jobs/{job_id}/events``) for the outcome.
          */
         post: operations["sync_repository_api_v1_repos__repo_id__sync_post"];
         delete?: never;
@@ -891,7 +896,7 @@ export interface paths {
         };
         /**
          * Get Live Eval Metrics
-         * @description Returns telemetry and satisfaction rates from production chat usage (§14.2).
+         * @description Telemetry and satisfaction from real chats: your own, or everyone's for admins.
          */
         get: operations["get_live_eval_metrics_api_v1_eval_live_get"];
         put?: never;
@@ -911,7 +916,10 @@ export interface paths {
         };
         /**
          * Get Review Eval Metrics
-         * @description Evaluates automated code review against seeded patches (§10.6).
+         * @description Seeded-patch review metrics (§10.6), cached per provider, model and prompt version.
+         *
+         *     Computing them runs six full reviews through the LLM, so it happens at most once a day
+         *     unless an administrator forces a fresh run with ``refresh=true``.
          */
         get: operations["get_review_eval_metrics_api_v1_eval_reviews_get"];
         put?: never;
@@ -1013,7 +1021,7 @@ export interface paths {
         put?: never;
         /**
          * Retry Job
-         * @description Retries a failed background job (§12).
+         * @description Re-queue a failed or cancelled ingestion or sync job (§12).
          */
         post: operations["retry_job_api_v1_admin_jobs__job_id__retry_post"];
         delete?: never;
@@ -1076,8 +1084,11 @@ export interface paths {
         get: operations["list_reviews_api_v1_repos__repo_id__reviews_get"];
         put?: never;
         /**
-         * Trigger code review from PR URL or diff upload
-         * @description Triggers automated code review via PR URL or uploaded .diff/.patch file.
+         * Start a code review from a PR URL or diff upload
+         * @description Validate the input, store a pending review and queue it (§10.1).
+         *
+         *     The response is the pending review; poll ``GET /reviews/{review_id}`` until its status is
+         *     ``completed`` or ``failed``.
          */
         post: operations["create_review_api_v1_repos__repo_id__reviews_post"];
         delete?: never;
@@ -1124,6 +1135,26 @@ export interface paths {
          * @description Updates finding acceptance status or modifies title, severity, or notes.
          */
         patch: operations["update_finding_api_v1_reviews__review_id__findings__finding_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/reviews/{review_id}/findings/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept or reject several findings at once
+         * @description Apply one status (and optional note) to a set of findings in a single write (§10.5).
+         */
+        post: operations["bulk_update_findings_api_v1_reviews__review_id__findings_bulk_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/reviews/{review_id}/publish": {
@@ -1427,7 +1458,7 @@ export interface components {
             /** Estimated Tokens */
             estimated_tokens: number;
             /** Estimated Cost Usd */
-            estimated_cost_usd: number;
+            estimated_cost_usd: number | null;
             /** Estimated Duration Seconds */
             estimated_duration_seconds: number;
             /** Question Count */
@@ -1452,16 +1483,10 @@ export interface components {
             tokens_and_cost?: {
                 [key: string]: unknown;
             }[];
-            /**
-             * Feedback Satisfaction Ratio
-             * @default 0
-             */
-            feedback_satisfaction_ratio: number;
-            /**
-             * Total Feedback Count
-             * @default 0
-             */
-            total_feedback_count: number;
+            /** Satisfaction Gauge */
+            satisfaction_gauge?: {
+                [key: string]: unknown;
+            };
             /** Confidence Distribution */
             confidence_distribution?: {
                 [key: string]: unknown;
@@ -1549,7 +1574,13 @@ export interface components {
              * Cost Usd
              * @default 0
              */
-            cost_usd: number;
+            cost_usd: number | null;
+            /** Judge Correctness */
+            judge_correctness?: number | null;
+            /** Judge Faithfulness */
+            judge_faithfulness?: number | null;
+            /** Judge Rationale */
+            judge_rationale?: string | null;
             /** Timings */
             timings?: {
                 [key: string]: number;
@@ -1566,11 +1597,6 @@ export interface components {
             benchmark_id: string;
             /** Strategies */
             strategies?: string[];
-            /**
-             * Router Mode
-             * @default hybrid
-             */
-            router_mode: string;
             /** K Values */
             k_values?: number[];
             /**
@@ -1583,13 +1609,6 @@ export interface components {
              * @default false
              */
             llm_judge: boolean;
-            /**
-             * Vector Store
-             * @default chroma
-             */
-            vector_store: string;
-            /** Embedding Model */
-            embedding_model?: string | null;
         };
         /**
          * EvalRunSummary
@@ -1641,13 +1660,6 @@ export interface components {
              * @default false
              */
             llm_judge: boolean;
-            /**
-             * Vector Store
-             * @default chroma
-             */
-            vector_store: string;
-            /** Embedding Model */
-            embedding_model?: string | null;
             /** Created At */
             created_at: string;
             /** Completed At */
@@ -1982,7 +1994,7 @@ export interface components {
              * @default complete
              * @enum {string}
              */
-            status: "complete" | "stopped" | "error";
+            status: "streaming" | "complete" | "stopped" | "error";
             route?: components["schemas"]["RouteResult"] | null;
             /** Sources */
             sources?: {
@@ -2138,10 +2150,10 @@ export interface components {
             email: string;
             /**
              * Role
-             * @description 'viewer' | 'editor' | 'owner'
              * @default viewer
+             * @enum {string}
              */
-            role: string;
+            role: "viewer" | "editor";
         };
         /** RepoMemberResponse */
         RepoMemberResponse: {
@@ -2311,32 +2323,15 @@ export interface components {
         };
         /** RepoSyncResponse */
         RepoSyncResponse: {
+            /** Job Id */
+            job_id: string;
             /** Status */
             status: string;
-            /** Commit Sha */
-            commit_sha: string;
-            /** Message */
+            /**
+             * Message
+             * @default
+             */
             message: string;
-            /**
-             * Added Files
-             * @default 0
-             */
-            added_files: number;
-            /**
-             * Changed Files
-             * @default 0
-             */
-            changed_files: number;
-            /**
-             * Removed Files
-             * @default 0
-             */
-            removed_files: number;
-            /**
-             * Total Files
-             * @default 0
-             */
-            total_files: number;
         };
         /** RepoUpdateSettingsRequest */
         RepoUpdateSettingsRequest: {
@@ -2480,6 +2475,18 @@ export interface components {
             /** User Note */
             user_note?: string | null;
         };
+        /** ReviewFindingBulkUpdate */
+        ReviewFindingBulkUpdate: {
+            /** Finding Ids */
+            finding_ids: string[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "accepted" | "rejected";
+            /** Note */
+            note?: string | null;
+        };
         /** ReviewFindingUpdate */
         ReviewFindingUpdate: {
             /** Status */
@@ -2571,6 +2578,10 @@ export interface components {
             head_sha?: string | null;
             /** Patch Filename */
             patch_filename?: string | null;
+            /** Title */
+            title?: string | null;
+            /** Author */
+            author?: string | null;
         };
         /** ReviewStats */
         ReviewStats: {
@@ -2840,11 +2851,10 @@ export interface components {
              * @default 0
              */
             answer_correctness: number;
-            /**
-             * Faithfulness
-             * @default 0
-             */
-            faithfulness: number;
+            /** Faithfulness */
+            faithfulness?: number | null;
+            /** Judge Correctness */
+            judge_correctness?: number | null;
             /**
              * Latency P50 Ms
              * @default 0
@@ -2864,12 +2874,12 @@ export interface components {
              * Total Cost Usd
              * @default 0
              */
-            total_cost_usd: number;
+            total_cost_usd: number | null;
             /**
              * Avg Cost Usd
              * @default 0
              */
-            avg_cost_usd: number;
+            avg_cost_usd: number | null;
             /**
              * Brier Score
              * @default 0
@@ -3918,7 +3928,7 @@ export interface operations {
         };
         responses: {
             /** @description Successful Response */
-            200: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4819,7 +4829,9 @@ export interface operations {
     };
     get_review_eval_metrics_api_v1_eval_reviews_get: {
         parameters: {
-            query?: never;
+            query?: {
+                refresh?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4833,6 +4845,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReviewEvalMetrics"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -5114,7 +5135,7 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Successful Response */
-            201: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5177,6 +5198,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ReviewFindingUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bulk_update_findings_api_v1_reviews__review_id__findings_bulk_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewFindingBulkUpdate"];
             };
         };
         responses: {

@@ -18,7 +18,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useAuthStore } from "../../stores/authStore";
-import { getAccessToken, getCsrfTokenFromCookie, authFetch } from "../../api/client";
+import { getAccessToken, getCsrfTokenFromCookie, authFetch, setAccessToken } from "../../api/client";
 
 interface UserProfile {
   id: string;
@@ -280,7 +280,10 @@ export const SettingsPage: React.FC = () => {
         }),
       });
       if (res.ok) {
-        setSecurityMessage({ type: "success", text: "Password changed successfully! Other sessions revoked." });
+        // The server signed out every session and started a new one for this tab.
+        const body = await res.json();
+        if (body.access_token) setAccessToken(body.access_token);
+        setSecurityMessage({ type: "success", text: "Password changed. Other devices were signed out." });
         setCurrentPassword("");
         setNewPassword("");
         setConfirmPassword("");

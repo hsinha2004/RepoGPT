@@ -9,7 +9,7 @@ from fastapi.responses import StreamingResponse
 from app.core.config import Settings, get_settings
 from app.core.deps import get_accessible_repo, get_current_user
 from app.core.errors import NotFoundError
-from app.core.quotas import check_and_consume_quota
+from app.core.quotas import check_and_consume_quota, ensure_quota_left
 from app.core.rate_limit import check_sliding_window_limit
 from app.core.sse import SSE_HEADERS, with_keepalive
 from app.db.repositories.conversations import ConversationRepository
@@ -239,6 +239,7 @@ async def send_message(
     await check_sliding_window_limit(
         f"rl:chat:{user_id}", limit=settings.RATE_LIMIT_CHAT_PER_MINUTE, window_seconds=60
     )
+    await ensure_quota_left(user_id, "tokens")
     await check_and_consume_quota(user_id, "questions")
 
     async def event_generator() -> AsyncIterator[str]:

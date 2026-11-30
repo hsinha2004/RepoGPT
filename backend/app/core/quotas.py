@@ -48,6 +48,16 @@ async def get_quota_usage(user_id: str) -> dict[str, int]:
     return usage
 
 
+async def ensure_quota_left(user_id: str, kind: str) -> None:
+    """Refuse work when today's ``kind`` quota is already used up (tokens are only known
+    after an answer, so they are counted afterwards and checked before the next one)."""
+    used = (await get_quota_usage(user_id)).get(kind, 0)
+    if used >= quota_limit(kind):
+        raise QuotaExceededError(
+            message=f"Daily {kind} quota used up (Limit: {quota_limit(kind)}). Resets at 00:00 UTC."
+        )
+
+
 async def check_and_consume_quota(
     user_id: str,
     kind: str,

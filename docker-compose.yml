@@ -37,8 +37,9 @@ services:
       dockerfile: Dockerfile
     image: repogpt-worker:latest
     restart: unless-stopped
-    # One worker serves every queue and runs the embedded beat schedule (§8.12).
-    command: ["celery", "-A", "app.jobs.celery_app", "worker", "-B", "-Q", "ingest,eval,review", "--concurrency", "2", "--schedule", "/tmp/celerybeat-schedule"]
+    # Ingestion, sync and reviews, plus the embedded beat schedule (§8.12). Evaluation runs
+    # (up to 2 h each) have their own worker below so they never block these queues.
+    command: ["celery", "-A", "app.jobs.celery_app", "worker", "-B", "-Q", "ingest,review", "--concurrency", "2", "--schedule", "/tmp/celerybeat-schedule"]
     env_file:
       - .env
     environment:
@@ -68,6 +69,11 @@ services:
       timeout: 10s
       retries: 3
       start_period: 15s
+
+  worker-eval:
+    extends:
+      service: worker
+    command: ["celery", "-A", "app.jobs.celery_app", "worker", "-Q", "eval", "--concurrency", "1", "-n", "eval@%h"]
 
   mongo:
     image: mongo:8

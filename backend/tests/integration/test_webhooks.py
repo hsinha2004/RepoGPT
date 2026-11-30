@@ -166,3 +166,44 @@ async def test_github_webhook_starts_auto_review(monkeypatch: pytest.MonkeyPatch
     assert res.json()["reviews_started"] == 1
     assert seen_names == ["octocat/Hello-World"]
     assert started == [(repo, "https://github.com/octocat/Hello-World/pull/7")]
+
+
+@pytest.mark.asyncio
+async def test_github_webhook_ignores_pr_from_another_repository(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A signed payload naming one repo but pointing at another repo's PR starts nothing."""
+    settings = Settings(DATA_DIR=".", GITHUB_WEBHOOK_SECRET=WEBHOOK_SECRET)
+    monkeypatch.setattr("app.api.v1.webhooks.get_settings", lambda: settings)
+    started: list[str] = []
+
+    async def fake_find(full_name: str) -> list[dict]:
+        return [{"_id": "repo-1", "owner_id": "user-1"}]
+
+    async def fake_run(r: dict, pr_url: str) -> None:
+        started.append(pr_url)
+
+    monkeypatch.setattr("app.api.v1.webhooks.find_auto_review_repos", fake_find)
+    monkeypatch.setattr("app.api.v1.webhooks.run_auto_review", fake_run)
+
+    payload = {
+        "action": "opened",
+        "repository": {"full_name": "octocat/Hello-World"},
+        "pull_request": {"html_url": "https://github.com/someone/private-repo/pull/1"},
+    }
+    body = json.dumps(payload).encode("utf-8")
+    app = create_app()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        res = await client.post(
+            "/api/v1/webhooks/github",
+            content=body,
+            headers={
+                "Content-Type": "application/json",
+                "X-Hub-Signature-256": _calc_signature(WEBHOOK_SECRET, body),
+                "X-GitHub-Event": "pull_request",
+                "X-GitHub-Delivery": "delivery-cross-repo",
+            },
+        )
+    assert res.status_code == 200
+    assert res.json()["reviews_started"] == 0
+    assert started == []

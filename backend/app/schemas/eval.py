@@ -79,12 +79,9 @@ class EvalRunCreate(BaseModel):
     strategies: list[str] = Field(
         default_factory=lambda: ["keyword", "vector", "hybrid", "hybrid_rerank", "auto"]
     )
-    router_mode: str = "hybrid"  # heuristic | llm | hybrid
     k_values: list[int] = Field(default_factory=lambda: [1, 3, 5, 10])
     generate_answers: bool = True
     llm_judge: bool = False
-    vector_store: str = "chroma"  # chroma | faiss
-    embedding_model: str | None = None
 
 
 class CalibrationBin(BaseModel):
@@ -151,8 +148,6 @@ class EvalRunSummary(BaseModel):
     k_values: list[int] = Field(default_factory=lambda: [1, 3, 5, 10])
     generate_answers: bool = True
     llm_judge: bool = False
-    vector_store: str = "chroma"
-    embedding_model: str | None = None
     created_at: str
     completed_at: str | None = None
     error: str | None = None
@@ -208,6 +203,8 @@ class EvalLiveMetrics(BaseModel):
     questions_per_day: list[dict[str, Any]] = Field(default_factory=list)
     latency_p50_p95: list[dict[str, Any]] = Field(default_factory=list)
     tokens_and_cost: list[dict[str, Any]] = Field(default_factory=list)
-    feedback_satisfaction_ratio: float = 0.0
-    total_feedback_count: int = 0
+    # ratio is None until someone has rated an answer.
+    satisfaction_gauge: dict[str, Any] = Field(
+        default_factory=lambda: {"positive_ratings": 0, "negative_ratings": 0, "ratio": None}
+    )
     confidence_distribution: list[dict[str, Any]] = Field(default_factory=list)

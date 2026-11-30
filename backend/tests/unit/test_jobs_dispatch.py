@@ -73,6 +73,7 @@ async def test_dead_broker_marks_the_record_failed_and_returns_503(celery_mode: 
 
 
 def test_celery_routes_every_queue_with_time_limits_and_beat() -> None:
+    # Evaluation runs are served by their own worker (docker-compose.yml: worker-eval).
     conf = celery_app.conf
     assert set(conf.task_queues) == {"ingest", "eval", "review"}
     assert conf.task_serializer == "json" and conf.accept_content == ["json"]
@@ -111,10 +112,13 @@ async def test_reaper_fails_work_older_than_its_hard_limit(monkeypatch: pytest.M
 
     assert counts == {"jobs": 1, "eval_runs": 1, "reviews": 1, "repositories": 1}
     job_query, job_update = cols["jobs"].calls[0]
-    cutoff = job_query["created_at"]["$lt"]
+    # Only work that is running is reaped; queued work may simply be waiting its turn.
+    assert job_query["status"] == "running"
+    cutoff = job_query["started_at"]["$lt"]
     expected = datetime.now(UTC) - timedelta(seconds=TIME_LIMITS["ingest"][1])
     assert abs((cutoff - expected).total_seconds()) < 5
     assert job_update["$set"]["status"] == "failed"
     assert job_update["$set"]["error"]["code"] == "JOB_TIMEOUT"
     review_query, _ = cols["reviews"].calls[0]
-    assert review_query["status"] == {"$in": ["pending", "running"]}
+    assert review_query["status"] == "running"
+    assert "$lt" in review_query["updated_at"]

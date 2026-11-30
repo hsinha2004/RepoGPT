@@ -84,7 +84,9 @@ class GraphAnalyzer:
                 if not tgt.startswith("ext:") and src in self.all_files and tgt in self.all_files:
                     self.internal_import_graph.add_edge(src, tgt)
 
-    def compute_file_metrics(self) -> dict[str, dict[str, Any]]:
+    def compute_file_metrics(
+        self, cycles: list[list[str]] | None = None
+    ) -> dict[str, dict[str, Any]]:
         """Calculates PageRank, fan-in, fan-out, cycles, and orphan status per internal file.
 
         Returns:
@@ -98,8 +100,9 @@ class GraphAnalyzer:
         """
         pagerank_scores = pagerank(self.internal_import_graph, alpha=0.85)
 
-        # Cycles detection (bounded search, max 50 simple cycles)
-        cycles = self.detect_cycles(max_cycles=50)
+        # Cycles detection (bounded search); callers that already have them pass them in.
+        if cycles is None:
+            cycles = self.detect_cycles(max_cycles=50)
         cycle_nodes: set[str] = set()
         for c in cycles:
             cycle_nodes.update(c)
@@ -242,8 +245,8 @@ class GraphAnalyzer:
             )
 
         # Prepare Nodes and Edges
-        file_metrics = self.compute_file_metrics()
         cycles = self.detect_cycles(max_cycles=30)
+        file_metrics = self.compute_file_metrics(cycles)
         cycle_node_set = {n for c in cycles for n in c}
 
         nodes_list: list[dict[str, Any]] = []

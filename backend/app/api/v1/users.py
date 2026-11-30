@@ -5,8 +5,9 @@ User account management endpoints (profile, password, PAT, deletion, usage).
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
 
+from app.api.v1.auth import set_auth_cookies
 from app.core.config import get_settings
 from app.core.deps import get_current_user
 from app.core.quotas import (
@@ -15,6 +16,7 @@ from app.core.quotas import (
     get_seconds_until_midnight_utc,
     quota_limit,
 )
+from app.core.rate_limit import get_client_ip
 from app.schemas.auth import (
     ChangePasswordRequest,
     PatStatusResponse,
@@ -24,6 +26,7 @@ from app.schemas.auth import (
     UserResponse,
     UserUsageResponse,
 )
+from app.services.auth.service import AuthService
 from app.services.users.service import UserService, get_user_service
 
 router = APIRouter(prefix="/users", tags=["Users"])
@@ -56,11 +59,25 @@ async def update_profile(
 @router.post("/me/password", summary="Change user password")
 async def change_password(
     req: ChangePasswordRequest,
+    request: Request,
+    response: Response,
     user: dict[str, Any] = Depends(get_current_user),
     user_service: UserService = Depends(get_user_service),
 ) -> dict[str, str]:
-    await user_service.change_password(str(user["_id"]), req.current_password, req.new_password)
-    return {"message": "Password updated successfully"}
+    """Change the password, sign out every other session and keep this device signed in."""
+    user_id = str(user["_id"])
+    await user_service.change_password(user_id, req.current_password, req.new_password)
+    access_token, refresh_token, csrf_token = await AuthService().replace_all_sessions(
+        user_id,
+        user.get("role", "user"),
+        ip=get_client_ip(request),
+        user_agent=request.headers.get("user-agent", ""),
+    )
+    set_auth_cookies(response, refresh_token, csrf_token)
+    return {
+        "message": "Password updated. Other sessions were signed out.",
+        "access_token": access_token,
+    }
 
 
 @router.delete("/me", summary="Delete user account and all owned assets")

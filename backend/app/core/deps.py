@@ -54,18 +54,6 @@ async def get_current_user(
     return dict(user)
 
 
-async def get_optional_current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(security_bearer),
-) -> dict[str, Any] | None:
-    """Optional user authentication; returns None if not authenticated."""
-    if not credentials or not credentials.credentials:
-        return None
-    try:
-        return await get_current_user(credentials)
-    except Exception:
-        return None
-
-
 def require_role(required_role: str) -> Callable[..., Any]:
     """Ensure user has at least the specified global role (user or admin)."""
 
