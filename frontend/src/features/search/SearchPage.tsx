@@ -13,6 +13,15 @@ import {
   Code2,
   Filter,
 } from "lucide-react";
+import { STRATEGIES, StrategyId, questionTypeLabel, stepLabel, strategyLabel } from "../../components/plainLanguage";
+
+const SNIPPET_KIND: Record<string, string> = {
+  code: "Code",
+  doc: "Docs",
+  docs: "Docs",
+  config: "Config",
+  summary: "File summary",
+};
 
 type StrategyOption = "auto" | "keyword" | "vector" | "hybrid" | "hybrid_rerank";
 
@@ -163,8 +172,8 @@ export const SearchPage: React.FC = () => {
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-zinc-950 text-balance">Search</h1>
             <p className="text-sm text-zinc-600 mt-1 max-w-2xl text-pretty">
-              Run a query against each index (keyword, vector, symbol, graph) and see which route the
-              router picks and why.
+              Type a question or a function name to find the matching code. Under the results you
+              can see how RepoGPT searched.
             </p>
           </div>
           <Link
@@ -172,7 +181,7 @@ export const SearchPage: React.FC = () => {
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-zinc-200 text-xs font-medium text-zinc-700 hover:text-zinc-950 hover:bg-zinc-50 transition-colors shadow-xs"
           >
             <Code2 className="size-4" />
-            Open code explorer
+            Browse files
           </Link>
         </div>
       </div>
@@ -183,39 +192,40 @@ export const SearchPage: React.FC = () => {
           <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center">
             <div className="relative flex-1">
               <Search className="absolute left-3.5 top-3 size-5 text-zinc-500" />
-              <input aria-label="Search query or symbol name"
+              <input aria-label="Question or function name"
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Enter query or symbol name (e.g. 'Where is auth implemented?', 'AuthService.login')..."
+                placeholder="e.g. Where is login handled?  or  AuthService.login"
                 className="w-full pl-11 pr-4 py-2.5 rounded-lg bg-white border border-zinc-200 text-zinc-900 placeholder-zinc-500 text-sm focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors shadow-xs"
               />
             </div>
 
             {/* Strategy Picker */}
             <div className="flex items-center gap-2">
-              <select aria-label="Retrieval strategy"
+              <select aria-label="Search method"
+                title={STRATEGIES[strategy as StrategyId].help}
                 value={strategy}
                 onChange={(e) => setStrategy(e.target.value as StrategyOption)}
                 className="px-3 py-2.5 rounded-lg bg-white border border-zinc-200 text-zinc-800 text-sm focus:outline-none focus:border-emerald-500 transition-colors cursor-pointer shadow-xs"
               >
-                <option value="auto">Strategy: Auto (Router)</option>
-                <option value="hybrid_rerank">Hybrid + Rerank</option>
-                <option value="hybrid">Hybrid (RRF)</option>
-                <option value="vector">Vector only</option>
-                <option value="keyword">Keyword (BM25)</option>
+                {(["auto", "hybrid_rerank", "hybrid", "vector", "keyword"] as StrategyId[]).map((id) => (
+                  <option key={id} value={id}>
+                    {id === "auto" ? "Automatic (recommended)" : STRATEGIES[id].label}
+                  </option>
+                ))}
               </select>
 
               <button
                 type="button"
                 onClick={() => setShowFilters(!showFilters)}
-                aria-label="Toggle query filters"
+                aria-label="Show filters"
                 className={`p-2.5 rounded-lg border transition-colors cursor-pointer shadow-xs ${
                   showFilters
                     ? "bg-emerald-50 border-emerald-300 text-emerald-700"
                     : "bg-white border-zinc-200 text-zinc-500 hover:text-zinc-800 hover:bg-zinc-50"
                 }`}
-                title="Toggle Filters"
+                title="Filter by file or language"
               >
                 <Filter className="size-4" />
               </button>
@@ -244,8 +254,8 @@ export const SearchPage: React.FC = () => {
           {showFilters && (
             <div className="pt-3 border-t border-zinc-200 flex flex-wrap gap-4 items-center text-xs">
               <div className="flex items-center gap-2">
-                <span className="text-zinc-500 font-mono">File Pattern:</span>
-                <input aria-label="File pattern filter"
+                <span className="text-zinc-600">Only files matching</span>
+                <input aria-label="Only files matching"
                   type="text"
                   value={filePattern}
                   onChange={(e) => setFilePattern(e.target.value)}
@@ -255,7 +265,7 @@ export const SearchPage: React.FC = () => {
               </div>
 
               <div className="flex items-center gap-2">
-                <span className="text-zinc-500 font-mono">Language:</span>
+                <span className="text-zinc-600">Language</span>
                 <input aria-label="Language filter"
                   type="text"
                   value={language}
@@ -285,7 +295,7 @@ export const SearchPage: React.FC = () => {
         {!data && (
           <div className="mt-4 pt-3 border-t border-zinc-100">
             <div className="flex items-center gap-1.5 text-xs text-zinc-500 mb-2">
-              <span>Try a sample query</span>
+              <span>Try an example</span>
             </div>
             <div className="flex flex-wrap gap-2">
               {SAMPLE_QUERIES.map((sq) => (
@@ -306,7 +316,7 @@ export const SearchPage: React.FC = () => {
       {/* Error Banner */}
       {searchMutation.isError && (
         <div role="alert" className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm text-pretty shadow-xs">
-          Failed to perform search. Ensure the repository has been indexed.
+          The search didn't work. Make sure this repository has finished importing, then try again.
         </div>
       )}
 
@@ -318,7 +328,7 @@ export const SearchPage: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-3">
               <div className="flex items-center gap-2">
                 <Compass className="size-5 text-emerald-700" />
-                <h3 className="text-sm font-semibold text-zinc-900 text-balance">Router decision &amp; telemetry</h3>
+                <h3 className="text-sm font-semibold text-zinc-900 text-balance">How RepoGPT searched</h3>
               </div>
               <div className="flex items-center gap-2">
                 <span
@@ -326,10 +336,13 @@ export const SearchPage: React.FC = () => {
                     data.route.intent
                   )}`}
                 >
-                  {data.route.intent}
+                  {questionTypeLabel(data.route.intent)}
                 </span>
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono">
-                  {data.route.strategy}
+                <span
+                  title={STRATEGIES[data.route.strategy as StrategyId]?.help}
+                  className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200"
+                >
+                  {strategyLabel(data.route.strategy)}
                 </span>
               </div>
             </div>
@@ -341,7 +354,7 @@ export const SearchPage: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1 text-xs">
               {/* Identifiers */}
               <div className="space-y-1.5">
-                <span className="text-zinc-500 font-medium">Extracted Identifiers:</span>
+                <span className="text-zinc-500 font-medium">Code names in your question</span>
                 <div className="flex flex-wrap gap-1.5">
                   {data.route.identifiers.length > 0 ? (
                     data.route.identifiers.map((ident) => (
@@ -353,32 +366,35 @@ export const SearchPage: React.FC = () => {
                       </span>
                     ))
                   ) : (
-                    <span className="text-zinc-500 italic">None extracted</span>
+                    <span className="text-zinc-500">None</span>
                   )}
                 </div>
               </div>
 
               {/* Enrichments & Weights */}
               <div className="space-y-1.5">
-                <span className="text-zinc-500 font-medium">Enrichments &amp; Weights:</span>
+                <span className="text-zinc-500 font-medium">Extra steps</span>
                 <div className="flex flex-wrap gap-1.5 text-[11px] tabular-nums">
                   {data.route.enrich.symbol_lookup && (
                     <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700">
-                      Symbol lookup
+                      Looked up function names
                     </span>
                   )}
                   {data.route.enrich.graph_expand && (
                     <span className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-300 text-zinc-700">
-                      Graph expand
+                      Followed imports
                     </span>
                   )}
                   {data.route.enrich.summary_scope && (
                     <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700">
-                      Summary scope
+                      Used file summaries
                     </span>
                   )}
-                  <span className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-600 font-mono">
-                    BM25: {Math.round(data.route.weights.bm25 * 100)}% / Vector:{" "}
+                  <span
+                    title="How much each method counted when combining results"
+                    className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-600"
+                  >
+                    Exact words {Math.round(data.route.weights.bm25 * 100)}% · Meaning{" "}
                     {Math.round(data.route.weights.vector * 100)}%
                   </span>
                 </div>
@@ -388,12 +404,12 @@ export const SearchPage: React.FC = () => {
               <div className="space-y-1.5">
                 <span className="text-zinc-500 font-medium flex items-center gap-1">
                   <Clock className="size-3.5 text-zinc-500" />
-                  Latency Breakdown:
+                  Time taken
                 </span>
-                <div className="flex flex-wrap gap-1.5 text-[11px] text-zinc-700 font-mono tabular-nums">
+                <div className="flex flex-wrap gap-1.5 text-[11px] text-zinc-700 tabular-nums">
                   {Object.entries(data.latency_ms).map(([k, v]) => (
                     <span key={k} className="px-1.5 py-0.5 rounded bg-zinc-50 border border-zinc-200">
-                      {k}: {v}ms
+                      {stepLabel(k)}: {Math.round(v)} ms
                     </span>
                   ))}
                 </div>
@@ -413,7 +429,7 @@ export const SearchPage: React.FC = () => {
                     : "text-zinc-500 hover:text-zinc-800"
                 }`}
               >
-                Retrieved Chunks ({data.results.length})
+                Matching code ({data.results.length})
               </button>
               <button
                 type="button"
@@ -424,11 +440,11 @@ export const SearchPage: React.FC = () => {
                     : "text-zinc-500 hover:text-zinc-800"
                 }`}
               >
-                Formatted LLM Context (XML)
+                What the AI would see
               </button>
             </div>
-            <span className="text-xs text-zinc-500 font-mono tabular-nums">
-              Total candidate pool: {data.total_candidates} chunks
+            <span className="text-xs text-zinc-500 tabular-nums">
+              Checked {data.total_candidates} code snippets
             </span>
           </div>
 
@@ -437,7 +453,7 @@ export const SearchPage: React.FC = () => {
             <div className="space-y-4">
               {data.results.length === 0 ? (
                 <div className="p-12 text-center text-zinc-500 border border-dashed border-zinc-200 rounded-xl text-pretty bg-white">
-                  No matching chunks retrieved for this query.
+                  No code matched. Try other words, or switch the search method to Automatic.
                 </div>
               ) : (
                 data.results.map((chunk, idx) => (
@@ -462,7 +478,7 @@ export const SearchPage: React.FC = () => {
                           </span>
                         )}
                         <span className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-600 text-xs">
-                          {chunk.chunk_type}
+                          {SNIPPET_KIND[chunk.chunk_type] ?? chunk.chunk_type}
                         </span>
                       </div>
 
@@ -473,38 +489,38 @@ export const SearchPage: React.FC = () => {
                         )}#L${chunk.start_line}-L${chunk.end_line}`}
                         className="flex items-center gap-1 text-xs text-emerald-700 hover:text-emerald-700 font-medium transition-colors"
                       >
-                        <span>Open in explorer</span>
+                        <span>Open file</span>
                         <ExternalLink className="size-3" />
                       </Link>
                     </div>
 
                     {/* Rank pills & Scores */}
                     <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="text-zinc-500 font-medium">Score:</span>
+                      <span className="text-zinc-500 font-medium">Match score</span>
                       <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono font-medium tabular-nums">
                         {chunk.rerank_score !== null && chunk.rerank_score !== undefined
-                          ? `Rerank: ${chunk.rerank_score.toFixed(4)}`
-                          : `RRF: ${chunk.score.toFixed(4)}`}
+                          ? `${chunk.rerank_score.toFixed(2)} (double-checked)`
+                          : chunk.score.toFixed(3)}
                       </span>
 
                       {chunk.ranks.bm25 && (
-                        <span className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-700 font-mono text-[11px] tabular-nums">
-                          BM25 #{chunk.ranks.bm25}
+                        <span title="Position in the exact-word search" className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-700 text-[11px] tabular-nums">
+                          Words #{chunk.ranks.bm25}
                         </span>
                       )}
                       {chunk.ranks.vector && (
-                        <span className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-700 font-mono text-[11px] tabular-nums">
-                          Vector #{chunk.ranks.vector}
+                        <span title="Position in the similar-meaning search" className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-700 text-[11px] tabular-nums">
+                          Meaning #{chunk.ranks.vector}
                         </span>
                       )}
                       {chunk.ranks.symbol && (
-                        <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono text-[11px] tabular-nums">
-                          Symbol #{chunk.ranks.symbol}
+                        <span title="Position in the function-name lookup" className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] tabular-nums">
+                          Name #{chunk.ranks.symbol}
                         </span>
                       )}
                       {chunk.ranks.graph && (
-                        <span className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-300 text-zinc-700 font-mono text-[11px] tabular-nums">
-                          Graph #{chunk.ranks.graph}
+                        <span title="Found by following imports" className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-300 text-zinc-700 text-[11px] tabular-nums">
+                          Imports #{chunk.ranks.graph}
                         </span>
                       )}
                     </div>
@@ -536,12 +552,12 @@ export const SearchPage: React.FC = () => {
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs text-zinc-600 text-pretty">
-                  Exact context packed with original line numbers for LLM prompts:
+                  This is the code, with its line numbers, that RepoGPT gives the AI when you ask this question in Chat.
                 </span>
                 <button
                   type="button"
                   onClick={() => handleCopyContext(data.context)}
-                  aria-label="Copy context XML"
+                  aria-label="Copy this text"
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-zinc-200 hover:bg-zinc-50 text-xs text-zinc-700 hover:text-zinc-950 transition-colors cursor-pointer shadow-xs"
                 >
                   {copiedContext ? (
@@ -552,7 +568,7 @@ export const SearchPage: React.FC = () => {
                   ) : (
                     <>
                       <Copy className="size-3.5" />
-                      <span>Copy context</span>
+                      <span>Copy</span>
                     </>
                   )}
                 </button>

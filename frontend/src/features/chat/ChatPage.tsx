@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { DialogOverlay } from "../../components/ui/DialogOverlay";
 import { stripCitations } from "./citations";
+import { STRATEGIES, StrategyId, questionTypeLabel, stepLabel, strategyLabel } from "../../components/plainLanguage";
 
 type StrategyOption = "auto" | "keyword" | "vector" | "hybrid" | "hybrid_rerank";
 
@@ -366,7 +367,7 @@ export const ChatPage: React.FC = () => {
     setInputMessage("");
     setIsStreaming(true);
     setStreamingContent("");
-    setStreamingStatus("Contextualizing question...");
+    setStreamingStatus("Reading your question…");
     setStreamingSources([]);
     setStreamingRoute(null);
     setStreamingCitations([]);
@@ -453,7 +454,7 @@ export const ChatPage: React.FC = () => {
       abortControllerRef.current = null;
       setIsStreaming(false);
       setStreamingStatus(null);
-      toast.info("Generation stopped");
+      toast.info("Stopped. The answer so far was saved.");
       queryClient.invalidateQueries({ queryKey: ["conversation", conversationId] });
     }
   };
@@ -621,23 +622,24 @@ export const ChatPage: React.FC = () => {
             {/* Strategy selector dropdown */}
             <div className="flex items-center gap-1.5">
               <SlidersHorizontal className="size-3.5 text-zinc-500" />
-              <select aria-label="Retrieval strategy"
+              <select aria-label="Search method"
+                title={STRATEGIES[selectedStrategy as StrategyId].help}
                 value={selectedStrategy}
                 onChange={(e) => setSelectedStrategy(e.target.value as StrategyOption)}
                 className="rounded-md border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-800 outline-none focus:border-emerald-500 shadow-xs cursor-pointer"
               >
-                <option value="auto">Auto (Router)</option>
-                <option value="hybrid_rerank">Hybrid + Rerank</option>
-                <option value="hybrid">Hybrid (RRF)</option>
-                <option value="vector">Vector only</option>
-                <option value="keyword">Keyword (BM25)</option>
+                {(["auto", "hybrid_rerank", "hybrid", "vector", "keyword"] as StrategyId[]).map((id) => (
+                  <option key={id} value={id}>
+                    {id === "auto" ? "Automatic search" : STRATEGIES[id].label}
+                  </option>
+                ))}
               </select>
             </div>
 
             {/* Toggle Evidence panel button */}
             <button
               onClick={() => setIsEvidenceOpen(!isEvidenceOpen)}
-              title={isEvidenceOpen ? "Hide Evidence Panel" : "Show Evidence Panel"}
+              title={isEvidenceOpen ? "Hide the code behind the answer" : "Show the code behind the answer"}
               className={`flex items-center gap-1 rounded-md border border-zinc-200 px-2.5 py-1 text-xs transition-colors cursor-pointer shadow-xs ${
                 isEvidenceOpen
                   ? "bg-zinc-100 text-zinc-900 font-medium"
@@ -709,8 +711,11 @@ export const ChatPage: React.FC = () => {
                     <span>•</span>
                     <span className="tabular-nums">{new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
                     {isAssistant && m.cached && (
-                      <span className="rounded bg-sky-50 border border-sky-200 px-1.5 py-0.2 text-[11px] text-sky-700 font-medium">
-                        Cached
+                      <span
+                        title="Someone asked this exact question before, so the saved answer was reused instantly."
+                        className="rounded bg-zinc-100 border border-zinc-200 px-1.5 py-0.5 text-[11px] text-zinc-700 font-medium"
+                      >
+                        Reused answer
                       </span>
                     )}
                     {isAssistant && m.status === "stopped" && (
@@ -739,14 +744,14 @@ export const ChatPage: React.FC = () => {
                             className="flex items-center gap-1 rounded bg-zinc-100 border border-zinc-200 px-2 py-0.5 font-mono text-zinc-700"
                           >
                             <Compass className="size-3 text-emerald-700" />
-                            {m.route.intent}
+                            {questionTypeLabel(m.route.intent)}
                           </span>
                         )}
 
                         {/* Confidence Badge */}
                         {m.confidence && (
                           <span
-                            title={`Relevance: ${(m.confidence.factors.r * 100).toFixed(0)}% | Validity: ${(m.confidence.factors.c * 100).toFixed(0)}%`}
+                            title="How sure RepoGPT is that this answer matches the code. Open Evidence → Confidence for details."
                             className={`flex items-center gap-1 rounded px-2 py-0.5 font-semibold border ${
                               m.confidence.label === "High"
                                 ? "bg-emerald-50 text-emerald-700 border-emerald-200"
@@ -758,7 +763,7 @@ export const ChatPage: React.FC = () => {
                             }`}
                           >
                             <ShieldAlert className="h-3 w-3" />
-                            {m.confidence.label} Confidence ({(m.confidence.score * 100).toFixed(0)}%)
+                            {m.confidence.label === "N/A" ? "Confidence not rated" : `${m.confidence.label} confidence (${(m.confidence.score * 100).toFixed(0)}%)`}
                           </span>
                         )}
 
@@ -795,7 +800,7 @@ export const ChatPage: React.FC = () => {
                               navigator.clipboard.writeText(m.content);
                               toast.success("Answer copied to clipboard");
                             }}
-                            title="Copy Answer"
+                            title="Copy answer"
                             aria-label="Copy answer to clipboard"
                             className="rounded p-1 hover:bg-zinc-100 hover:text-zinc-800 cursor-pointer"
                           >
@@ -882,7 +887,7 @@ export const ChatPage: React.FC = () => {
 
                 {streamingCitations.length > 0 && (
                   <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-zinc-100 pt-2">
-                    <span className="text-[11px] text-zinc-500">Citations:</span>
+                    <span className="text-[11px] text-zinc-500">Sources:</span>
                     {streamingCitations.map((c: CitationUI) => (
                       <span
                         key={c.source_id}
@@ -1000,7 +1005,7 @@ export const ChatPage: React.FC = () => {
               <div className="space-y-3">
                 {displayedSources.length === 0 ? (
                   <div className="p-6 text-center text-xs text-zinc-500">
-                    No sources retrieved yet. Ask a question to view citations and evidence.
+                    Ask a question. The code snippets the answer is based on will show up here.
                   </div>
                 ) : (
                   displayedSources.map((s: SourceUI, idx: number) => (
@@ -1018,7 +1023,7 @@ export const ChatPage: React.FC = () => {
                           )}#L${s.start_line}-L${s.end_line}`}
                           className="flex items-center gap-1 text-[11px] text-emerald-700 hover:underline font-medium"
                         >
-                          Explorer <ExternalLink className="size-3" />
+                          Open file <ExternalLink className="size-3" />
                         </Link>
                       </div>
 
@@ -1028,7 +1033,7 @@ export const ChatPage: React.FC = () => {
 
                       {s.symbol && (
                         <div className="text-[11px] text-zinc-500">
-                          Symbol: <code className="text-zinc-800 bg-white px-1 py-0.5 rounded border border-zinc-200">{s.symbol}</code>
+                          In: <code className="text-zinc-800 bg-white px-1 py-0.5 rounded border border-zinc-200">{s.symbol}</code>
                         </div>
                       )}
 
@@ -1048,18 +1053,18 @@ export const ChatPage: React.FC = () => {
                 {displayedRoute ? (
                   <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 space-y-2 shadow-xs">
                     <div className="text-xs font-medium text-zinc-500">
-                      Query route decision
+                      How RepoGPT handled your question
                     </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-zinc-500">Intent:</span>
-                      <span className="font-mono text-zinc-900 font-medium">{displayedRoute.intent}</span>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-zinc-500">Question type</span>
+                      <span className="text-zinc-900 font-medium text-right">{questionTypeLabel(displayedRoute.intent)}</span>
                     </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-zinc-500">Strategy:</span>
-                      <span className="font-mono text-zinc-900 font-medium">{displayedRoute.strategy}</span>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-zinc-500">Search method</span>
+                      <span className="text-zinc-900 font-medium text-right">{strategyLabel(displayedRoute.strategy)}</span>
                     </div>
                     <div className="flex flex-col gap-1 pt-1 border-t border-zinc-200">
-                      <span className="text-zinc-500">Rationale:</span>
+                      <span className="text-zinc-500">Why</span>
                       <span className="text-zinc-700 text-[11px] leading-relaxed">
                         {displayedRoute.reason}
                       </span>
@@ -1067,7 +1072,7 @@ export const ChatPage: React.FC = () => {
                   </div>
                 ) : (
                   <div className="p-6 text-center text-xs text-zinc-500">
-                    No trace data available.
+                    Ask a question to see how it was answered.
                   </div>
                 )}
 
@@ -1076,12 +1081,12 @@ export const ChatPage: React.FC = () => {
                   <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 space-y-2 shadow-xs">
                     <div className="text-xs font-medium text-zinc-500 flex items-center gap-1.5">
                       <Clock className="size-3.5" />
-                      Latency breakdown
+                      Time taken
                     </div>
                     {Object.entries(displayedTimings).map(([stage, ms]) => (
                       <div key={stage} className="flex items-center justify-between text-[11px]">
-                        <span className="text-zinc-500 capitalize">{stage}:</span>
-                        <span className="font-mono text-zinc-900 tabular-nums">{String(ms)} ms</span>
+                        <span className="text-zinc-500">{stepLabel(stage)}</span>
+                        <span className="font-mono text-zinc-900 tabular-nums">{Math.round(Number(ms))} ms</span>
                       </div>
                     ))}
                   </div>
@@ -1096,7 +1101,7 @@ export const ChatPage: React.FC = () => {
                   <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 space-y-3 shadow-xs">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-medium text-zinc-500">
-                        Overall score
+                        How sure RepoGPT is
                       </span>
                       <span className="font-mono text-sm font-bold text-zinc-900 tabular-nums">
                         {(displayedConfidence.score * 100).toFixed(0)}%
@@ -1107,7 +1112,7 @@ export const ChatPage: React.FC = () => {
                     <div className="space-y-2 pt-2 border-t border-zinc-200">
                       <div>
                         <div className="flex justify-between text-[11px] text-zinc-600 mb-1">
-                          <span>Retrieval Relevance (R - 35%)</span>
+                          <span title="Retrieval relevance (R), 35% of the score">Found code matches the question</span>
                           <span className="tabular-nums font-mono font-medium">{(displayedConfidence.factors.r * 100).toFixed(0)}%</span>
                         </div>
                         <div className="h-1.5 w-full bg-zinc-200 rounded-full overflow-hidden">
@@ -1120,7 +1125,7 @@ export const ChatPage: React.FC = () => {
 
                       <div>
                         <div className="flex justify-between text-[11px] text-zinc-600 mb-1">
-                          <span>Citation Validity (C - 20%)</span>
+                          <span title="Citation validity (C), 20% of the score">Citations point to real code</span>
                           <span className="tabular-nums font-mono font-medium">{(displayedConfidence.factors.c * 100).toFixed(0)}%</span>
                         </div>
                         <div className="h-1.5 w-full bg-zinc-200 rounded-full overflow-hidden">
@@ -1133,7 +1138,7 @@ export const ChatPage: React.FC = () => {
 
                       <div>
                         <div className="flex justify-between text-[11px] text-zinc-600 mb-1">
-                          <span>Citation Coverage (K - 15%)</span>
+                          <span title="Citation coverage (K), 15% of the score">Sentences backed by a citation</span>
                           <span className="tabular-nums font-mono font-medium">{(displayedConfidence.factors.k * 100).toFixed(0)}%</span>
                         </div>
                         <div className="h-1.5 w-full bg-zinc-200 rounded-full overflow-hidden">
@@ -1147,7 +1152,7 @@ export const ChatPage: React.FC = () => {
                       {displayedConfidence.factors.g !== null && (
                         <div>
                           <div className="flex justify-between text-[11px] text-zinc-600 mb-1">
-                            <span>Grounding Verification (G - 30%)</span>
+                            <span title="Grounding check (G), 30% of the score">Answer agrees with the code</span>
                             <span className="tabular-nums font-mono font-medium">{(displayedConfidence.factors.g! * 100).toFixed(0)}%</span>
                           </div>
                           <div className="h-1.5 w-full bg-zinc-200 rounded-full overflow-hidden">
@@ -1162,7 +1167,7 @@ export const ChatPage: React.FC = () => {
                   </div>
                 ) : (
                   <div className="p-6 text-center text-xs text-zinc-500">
-                    No confidence evaluation available.
+                    Ask a question to see how sure RepoGPT is about the answer.
                   </div>
                 )}
               </div>
@@ -1183,7 +1188,7 @@ export const ChatPage: React.FC = () => {
             <textarea aria-label="Feedback comment"
               value={feedbackComment}
               onChange={(e) => setFeedbackComment(e.target.value)}
-              placeholder="Optional comment..."
+              placeholder="What was wrong or helpful? (optional)"
               rows={3}
               className="w-full rounded-md border border-zinc-200 bg-zinc-50 p-2 text-xs text-zinc-900 placeholder-zinc-500 focus:border-emerald-500 focus:bg-white focus:outline-none"
             />

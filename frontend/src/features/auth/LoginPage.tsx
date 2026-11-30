@@ -49,7 +49,7 @@ export const LoginPage: React.FC = () => {
       setUser(resData.user);
       navigate(returnTo, { replace: true });
     } catch {
-      setServerError("Unable to connect to server. Please try again.");
+      setServerError("Can't reach RepoGPT right now. Check your connection and try again.");
     }
   };
 
@@ -69,7 +69,7 @@ export const LoginPage: React.FC = () => {
           </Link>
           <h1 className="text-2xl font-bold tracking-tight text-zinc-950 text-balance">Sign in to your account</h1>
           <p className="text-sm text-zinc-600 mt-1 text-pretty">
-            Access your indexed codebases and reviews
+            Pick up where you left off with your repositories
           </p>
         </div>
 
@@ -124,7 +124,7 @@ export const LoginPage: React.FC = () => {
               {isSubmitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  Signing in...
+                  Signing in…
                 </>
               ) : (
                 "Sign in"

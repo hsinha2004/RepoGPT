@@ -227,7 +227,7 @@ export const AdminPage: React.FC = () => {
             <h1 className="text-2xl font-bold tracking-tight text-zinc-950 text-balance">Administration</h1>
           </div>
           <p className="text-xs text-zinc-500 mt-1 text-pretty">
-            System administration, user access control, background jobs, and compliance audit logs.
+            Manage users, watch background jobs, check system health and see who did what.
           </p>
         </div>
 
@@ -282,7 +282,7 @@ export const AdminPage: React.FC = () => {
           }`}
         >
           <Server className="size-4" />
-          System telemetry
+          System health
         </button>
 
         <button
@@ -294,7 +294,7 @@ export const AdminPage: React.FC = () => {
           }`}
         >
           <FileText className="size-4" />
-          Security audit logs
+          Activity log
         </button>
       </div>
 
@@ -336,7 +336,7 @@ export const AdminPage: React.FC = () => {
                     <td className="py-2.5 px-4">
                       <button
                         onClick={() => handleToggleUserRole(u)}
-                        title="Click to toggle role"
+                        title="Click to switch between user and admin"
                         className={`px-2 py-0.5 rounded-full text-xs  font-semibold border cursor-pointer ${
                           u.role === "admin"
                             ? "bg-rose-50 text-rose-700 border-rose-200"
@@ -349,7 +349,7 @@ export const AdminPage: React.FC = () => {
                     <td className="py-2.5 px-4">
                       <button
                         onClick={() => handleToggleUserActive(u)}
-                        title="Click to toggle status"
+                        title="Click to turn this account on or off"
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border cursor-pointer ${
                           u.is_active
                             ? "bg-emerald-50 text-emerald-700 border-emerald-200"
@@ -371,7 +371,7 @@ export const AdminPage: React.FC = () => {
                         className="p-1 rounded bg-white hover:bg-zinc-50 text-zinc-700 hover:text-zinc-900 border border-zinc-200 text-xs inline-flex items-center gap-1 px-2 py-1 shadow-xs cursor-pointer transition-colors"
                       >
                         <KeyRound className="size-3.5 text-amber-700" />
-                        Reset pass
+                        Reset password
                       </button>
                     </td>
                   </tr>
@@ -406,7 +406,7 @@ export const AdminPage: React.FC = () => {
                 <tr>
                   <th className="py-2.5 px-4 font-semibold">Job type</th>
                   <th className="py-2.5 px-4 font-semibold">Status</th>
-                  <th className="py-2.5 px-4 font-semibold">Progress / Stage</th>
+                  <th className="py-2.5 px-4 font-semibold">Progress</th>
                   <th className="py-2.5 px-4 font-semibold">Message</th>
                   <th className="py-2.5 px-4 text-right font-semibold">Actions</th>
                 </tr>
@@ -462,7 +462,7 @@ export const AdminPage: React.FC = () => {
               <Users className="size-4 text-emerald-700" />
             </div>
             <div className="text-3xl font-bold text-zinc-900 tabular-nums">{stats.total_users}</div>
-            <p className="text-[11px] text-zinc-500">Registered users in database</p>
+            <p className="text-[11px] text-zinc-500">People who signed up</p>
           </div>
 
           <div className="bg-white border border-zinc-200 rounded-xl p-5 space-y-2 shadow-xs">
@@ -471,16 +471,16 @@ export const AdminPage: React.FC = () => {
               <FolderGit2 className="size-4 text-emerald-700" />
             </div>
             <div className="text-3xl font-bold text-zinc-900 tabular-nums">{stats.total_repositories}</div>
-            <p className="text-[11px] text-zinc-500">Indexed codebases</p>
+            <p className="text-[11px] text-zinc-500">Projects added</p>
           </div>
 
           <div className="bg-white border border-zinc-200 rounded-xl p-5 space-y-2 shadow-xs">
             <div className="text-xs text-zinc-500 flex items-center justify-between">
-              <span>Background tasks</span>
+              <span>Background jobs</span>
               <Cpu className="size-4 text-amber-700" />
             </div>
             <div className="text-3xl font-bold text-zinc-900 tabular-nums">{stats.total_jobs}</div>
-            <p className="text-[11px] text-zinc-500">Ingestion and sync jobs</p>
+            <p className="text-[11px] text-zinc-500">Importing and syncing</p>
           </div>
         </div>
       )}
@@ -489,15 +489,15 @@ export const AdminPage: React.FC = () => {
       {activeTab === "audit" && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <select aria-label="Filter audit logs by action"
+            <select aria-label="Filter the activity log"
               value={auditActionFilter}
               onChange={(e) => setAuditActionFilter(e.target.value)}
               className="bg-white border border-zinc-200 rounded-lg px-2.5 py-1.5 text-xs text-zinc-800 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 shadow-xs"
             >
-              <option value="all">All audit actions</option>
+              <option value="all">All activity</option>
               <option value="login">Login</option>
               <option value="admin">Admin operations</option>
-              <option value="repo">Repo lifecycle</option>
+              <option value="repo">Repository changes</option>
             </select>
             <span className="text-xs text-zinc-500 tabular-nums">{filteredAuditLogs.length} audit entries</span>
           </div>
@@ -507,9 +507,9 @@ export const AdminPage: React.FC = () => {
               <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-500 text-xs">
                 <tr>
                   <th className="py-2.5 px-4 font-semibold">Action</th>
-                  <th className="py-2.5 px-4 font-semibold">Actor ID</th>
-                  <th className="py-2.5 px-4 font-semibold">Target Type / ID</th>
-                  <th className="py-2.5 px-4 font-semibold">Timestamp</th>
+                  <th className="py-2.5 px-4 font-semibold">Done by</th>
+                  <th className="py-2.5 px-4 font-semibold">On</th>
+                  <th className="py-2.5 px-4 font-semibold">When</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-200">
@@ -551,7 +551,7 @@ export const AdminPage: React.FC = () => {
             <form onSubmit={handleResetPassword} className="space-y-3">
               <div>
                 <label htmlFor="admin-new-password" className="block text-xs font-medium text-zinc-700 mb-1">
-                  New Password (min 10 chars)
+                  New password (at least 10 characters)
                 </label>
                 <input id="admin-new-password"
                   type="password"
@@ -559,7 +559,7 @@ export const AdminPage: React.FC = () => {
                   onChange={(e) => setNewPassword(e.target.value)}
                   minLength={10}
                   required
-                  placeholder="Enter temporary password..."
+                  placeholder="A temporary password for this person"
                   className="w-full bg-white border border-zinc-200 rounded-lg px-3 py-1.5 text-xs text-zinc-800 placeholder:text-zinc-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 shadow-xs"
                 />
               </div>

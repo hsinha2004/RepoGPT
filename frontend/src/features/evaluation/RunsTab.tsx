@@ -13,6 +13,7 @@ import {
 import { Benchmark, EvalEstimateResponse, EvalRunSummary } from "./types";
 import { getAccessToken, authFetch, readApiError } from "../../api/client";
 import { toast } from "sonner";
+import { STRATEGIES, StrategyId, strategyLabel } from "../../components/plainLanguage";
 import { DialogOverlay } from "../../components/ui/DialogOverlay";
 
 interface RunsTabProps {
@@ -25,13 +26,9 @@ interface RunsTabProps {
   onClearPresetBenchmark?: () => void;
 }
 
-const AVAILABLE_STRATEGIES = [
-  { id: "keyword", label: "BM25 Keyword", desc: "Sparse inverted-index search" },
-  { id: "vector", label: "Vector Dense", desc: "Embedding similarity search" },
-  { id: "hybrid", label: "Hybrid RRF", desc: "Reciprocal Rank Fusion (BM25 + Vector)" },
-  { id: "hybrid_rerank", label: "Hybrid + Reranker", desc: "Cross-encoder neural reranking" },
-  { id: "auto", label: "Auto / Router", desc: "Dynamic heuristic / LLM query router" },
-];
+const AVAILABLE_STRATEGIES = (["keyword", "vector", "hybrid", "hybrid_rerank", "auto"] as StrategyId[]).map(
+  (id) => ({ id, label: STRATEGIES[id].label, desc: `${STRATEGIES[id].help} (${STRATEGIES[id].technical})` })
+);
 
 export const RunsTab: React.FC<RunsTabProps> = ({
   runs,
@@ -209,7 +206,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
         <div>
           <h2 className="text-base font-semibold text-zinc-900 text-balance">Evaluation runs</h2>
           <p className="text-xs text-zinc-500 text-pretty">
-            Inspect quantitative retrieval metrics, confidence reliability diagrams, and question traces.
+            Each run asks every question in a test set and scores how well RepoGPT found the right code and answered.
           </p>
         </div>
 
@@ -228,15 +225,15 @@ export const RunsTab: React.FC<RunsTabProps> = ({
       ) : runs.length === 0 ? (
         <div className="py-16 text-center border border-dashed border-zinc-200 rounded-xl bg-white shadow-xs">
           <TrendingUp className="size-10 text-zinc-500 mx-auto mb-3" />
-          <p className="text-zinc-900 font-medium">No evaluation runs recorded yet</p>
+          <p className="text-zinc-900 font-medium">No test runs yet</p>
           <p className="text-xs text-zinc-500 mt-1 mb-4 text-pretty">
-            Launch your first multi-strategy run against a built-in or custom benchmark.
+            Start a run to see how well each search method finds the right code.
           </p>
           <button
             onClick={() => setIsNewRunOpen(true)}
             className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-medium transition-colors shadow-xs cursor-pointer"
           >
-            Launch run now
+            Start a test run
           </button>
         </div>
       ) : (
@@ -245,12 +242,12 @@ export const RunsTab: React.FC<RunsTabProps> = ({
             <table className="w-full text-left text-xs">
               <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-500 text-xs">
                 <tr>
-                  <th className="py-3 px-4">Run details</th>
-                  <th className="py-3 px-4">Strategies</th>
-                  <th className="py-3 px-4">Hit@5</th>
-                  <th className="py-3 px-4">MRR</th>
-                  <th className="py-3 px-4">Accuracy</th>
-                  <th className="py-3 px-4">Duration</th>
+                  <th className="py-3 px-4">Test set</th>
+                  <th className="py-3 px-4">Search methods</th>
+                  <th className="py-3 px-4" title="Hit@5: how often the right file was in the top 5 results (best method)">Right file in top 5</th>
+                  <th className="py-3 px-4" title="MRR: 1.0 means the right file is always ranked first">How high it ranks</th>
+                  <th className="py-3 px-4">Correct answers</th>
+                  <th className="py-3 px-4">Time taken</th>
                   <th className="py-3 px-4">Status</th>
                   <th className="py-3 px-4 text-right">Action</th>
                 </tr>
@@ -281,9 +278,9 @@ export const RunsTab: React.FC<RunsTabProps> = ({
                           {r.strategies?.map((strat) => (
                             <span
                               key={strat}
-                              className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-[11px] font-mono text-zinc-700"
+                              className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-[11px] text-zinc-700"
                             >
-                              {strat}
+                              {strategyLabel(strat)}
                             </span>
                           ))}
                         </div>
@@ -338,7 +335,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
               <div>
                 <h3 className="text-base font-semibold text-zinc-900">Start evaluation run</h3>
                 <p className="text-xs text-zinc-500">
-                  Select benchmark and retrieval strategies to benchmark.
+                  Pick a repository, a set of test questions and the search methods to compare.
                 </p>
               </div>
               <button
@@ -383,7 +380,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
               {/* Benchmark Picker */}
               <div>
                 <label htmlFor="runs-benchmark-suite" className="block text-xs font-medium text-zinc-700 mb-1.5">
-                  Benchmark suite
+                  Test questions
                 </label>
                 <select id="runs-benchmark-suite"
                   value={selectedBenchmarkId}
@@ -401,7 +398,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
               {/* Strategy Checkboxes */}
               <div>
                 <label className="block text-xs font-medium text-zinc-700 mb-1.5">
-                  Strategies to benchmark
+                  Search methods to compare
                 </label>
                 <div className="space-y-2">
                   {AVAILABLE_STRATEGIES.map((strat) => {
@@ -436,15 +433,15 @@ export const RunsTab: React.FC<RunsTabProps> = ({
               <div className="flex items-center justify-between p-3 rounded-lg border border-zinc-200 bg-zinc-50">
                 <div>
                   <div className="text-xs font-medium text-zinc-900 flex items-center gap-1.5">
-                    Generate and score LLM answers
+                    Also write and score answers
                   </div>
                   <div className="text-[11px] text-zinc-500">
-                    Produces answers, citation verification, and calibrated confidence scores.
+                    Uses the AI model to answer every question and checks the citations. Slower, and uses AI credits.
                   </div>
                 </div>
                 <input
                   type="checkbox"
-                  aria-label="Generate and score LLM answers"
+                  aria-label="Also write and score answers"
                   checked={generateAnswers}
                   onChange={(e) => setGenerateAnswers(e.target.checked)}
                   className="size-4 accent-emerald-600 rounded cursor-pointer"
@@ -455,14 +452,14 @@ export const RunsTab: React.FC<RunsTabProps> = ({
               {generateAnswers && (
                 <div className="flex items-center justify-between p-3 rounded-lg border border-zinc-200 bg-zinc-50">
                   <div>
-                    <div className="text-xs font-medium text-zinc-900">Score answers with an LLM judge</div>
+                    <div className="text-xs font-medium text-zinc-900">Let the AI grade each answer</div>
                     <div className="text-[11px] text-zinc-500">
-                      Rates correctness and faithfulness from 1 to 5. Doubles the LLM calls.
+                      A second AI call rates each answer from 1 to 5 for being correct and sticking to the code. Doubles AI usage.
                     </div>
                   </div>
                   <input
                     type="checkbox"
-                    aria-label="Score answers with an LLM judge"
+                    aria-label="Let the AI grade each answer"
                     checked={llmJudge}
                     onChange={(e) => setLlmJudge(e.target.checked)}
                     className="size-4 accent-emerald-600 rounded cursor-pointer"
@@ -475,7 +472,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-emerald-800 flex items-center gap-1.5">
                     <Cpu className="size-3.5" />
-                    Pre-flight run estimate
+                    Before you start
                   </span>
                   {isEstimating && <Loader2 className="size-3.5 text-emerald-700 animate-spin" />}
                 </div>
@@ -483,19 +480,19 @@ export const RunsTab: React.FC<RunsTabProps> = ({
                 {estimate ? (
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
                     <div className="p-2 rounded bg-white border border-emerald-100 shadow-2xs">
-                      <div className="text-xs text-zinc-500">LLM calls</div>
+                      <div className="text-xs text-zinc-500">AI calls</div>
                       <div className="text-sm font-bold text-zinc-900 mt-0.5 tabular-nums">
                         {estimate.estimated_llm_calls}
                       </div>
                     </div>
                     <div className="p-2 rounded bg-white border border-emerald-100 shadow-2xs">
-                      <div className="text-xs text-zinc-500">Est. Tokens</div>
+                      <div className="text-xs text-zinc-500">AI tokens</div>
                       <div className="text-sm font-bold text-zinc-900 mt-0.5 tabular-nums">
                         {estimate.estimated_tokens.toLocaleString()}
                       </div>
                     </div>
                     <div className="p-2 rounded bg-white border border-emerald-100 shadow-2xs">
-                      <div className="text-xs text-zinc-500">Est. Cost</div>
+                      <div className="text-xs text-zinc-500">Cost</div>
                       <div className="text-sm font-bold text-emerald-700 mt-0.5 tabular-nums">
                         {estimate.estimated_cost_usd === null
                           ? "Unknown"
@@ -503,7 +500,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
                       </div>
                     </div>
                     <div className="p-2 rounded bg-white border border-emerald-100 shadow-2xs">
-                      <div className="text-xs text-zinc-500">Est. Time</div>
+                      <div className="text-xs text-zinc-500">Time</div>
                       <div className="text-sm font-bold text-emerald-700 mt-0.5 tabular-nums">
                         ~{estimate.estimated_duration_seconds}s
                       </div>
@@ -511,7 +508,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
                   </div>
                 ) : (
                   <div className="text-xs text-zinc-500 text-center py-2">
-                    Calculating estimate...
+                    Working out the estimate…
                   </div>
                 )}
               </div>
@@ -537,7 +534,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
                 {isStarting ? (
                   <>
                     <Loader2 className="size-4 animate-spin" />
-                    Launching...
+                    Starting…
                   </>
                 ) : (
                   <>

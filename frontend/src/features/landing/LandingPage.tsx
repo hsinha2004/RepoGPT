@@ -293,20 +293,20 @@ const BenchmarkPreview: React.FC = () => (
     <div className="p-5 sm:p-6">
       <p className="text-base font-medium text-zinc-950">Where is the JWT access token created?</p>
       <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2.5 text-sm">
-        <dt className="text-zinc-500">Must retrieve</dt>
+        <dt className="text-zinc-500">Must find the file</dt>
         <dd className="font-mono text-xs leading-5 text-zinc-800 [overflow-wrap:anywhere]">backend/app/auth/security.py</dd>
-        <dt className="text-zinc-500">Must find symbol</dt>
+        <dt className="text-zinc-500">Must find the function</dt>
         <dd className="font-mono text-xs leading-5 text-zinc-800">create_access_token</dd>
         <dt className="text-zinc-500">Answer must mention</dt>
         <dd className="font-mono text-xs leading-5 text-zinc-800">create_access_token, expire</dd>
-        <dt className="text-zinc-500">Expected route</dt>
-        <dd className="font-mono text-xs leading-5 text-zinc-800">locate</dd>
+        <dt className="text-zinc-500">Question type</dt>
+        <dd className="text-xs leading-5 text-zinc-800">Where is something</dd>
       </dl>
     </div>
     <div className="border-t border-zinc-200 px-5 py-3 sm:px-6">
       <p className="text-xs text-zinc-600">
-        Scored with <span className="font-medium text-zinc-800">Precision@k, Recall@k, MRR, nDCG@k</span>, latency
-        and confidence calibration (ECE).
+        Scored on whether the right file shows up and how high, how fast the answer comes, and whether
+        the confidence score is honest. <span className="font-mono text-zinc-500">Recall@k · MRR · nDCG · ECE</span>
       </p>
     </div>
   </figure>
@@ -314,23 +314,23 @@ const BenchmarkPreview: React.FC = () => (
 
 const STEPS = [
   {
-    title: "Ingest",
-    body: "Paste a GitHub URL or upload a ZIP. Binaries and ignored files are skipped, and secrets are redacted before anything is indexed.",
+    title: "Add",
+    body: "Paste a GitHub link or upload a ZIP. Images and build files are skipped, and passwords or keys are hidden first.",
     tech: ".gitignore rules · secret detectors",
   },
   {
-    title: "Index",
-    body: "Code is parsed into functions, classes and imports, then indexed three ways: by meaning, by keyword and by dependency graph.",
+    title: "Read",
+    body: "RepoGPT finds every function, class and import, then makes the code searchable by words, by meaning and by which files use which.",
     tech: "tree-sitter · embeddings · BM25 · NetworkX",
   },
   {
-    title: "Retrieve",
-    body: "Each question is routed to the right search. Results are merged, expanded along the graph and reranked.",
+    title: "Search",
+    body: "Your question decides how to search. The best matching code is collected, related files are added, and the list is double-checked.",
     tech: "reciprocal rank fusion · cross-encoder",
   },
   {
     title: "Answer",
-    body: "Every claim cites a file and line range. The confidence score drops when the evidence is thin, and says so.",
+    body: "Every sentence points to a file and line range. When the evidence is weak, the confidence score goes down and the answer says so.",
     tech: "LangGraph · grounding check",
   },
 ];
@@ -338,11 +338,11 @@ const STEPS = [
 const FACTS = [
   {
     term: "Languages",
-    detail: "Python, TypeScript, JavaScript, Java and Go are parsed into symbols. Other text files are still chunked and searchable.",
+    detail: "Python, TypeScript, JavaScript, Java and Go are understood down to each function. Other text files can still be searched.",
   },
   {
     term: "Your code",
-    detail: "Known secret formats are redacted before indexing and before anything reaches a model. Detection is pattern-based, so unusual formats can slip through.",
+    detail: "Common passwords, keys and tokens are hidden before the code is stored or sent to an AI model. Unusual formats can still slip through.",
   },
   {
     term: "Models",
@@ -467,8 +467,9 @@ export const LandingPage: React.FC = () => {
                     See which files hold the project together
                   </h3>
                   <p className="mt-4 leading-relaxed text-zinc-600 text-pretty">
-                    Every import becomes an edge in a dependency graph, and files are ranked by PageRank so you know
-                    where to start reading. Import cycles and files nothing depends on are flagged.
+                    RepoGPT draws a map of which files import which, and ranks files by how much of the
+                    project depends on them, so you know where to start reading. Files that import each other
+                    in a loop, and files nothing uses, are pointed out.
                   </p>
                   <p className="mt-4 text-sm text-zinc-500">tree-sitter · NetworkX · ELK layout</p>
                 </div>
@@ -482,7 +483,7 @@ export const LandingPage: React.FC = () => {
                   </div>
                   <div className="grid gap-x-8 gap-y-3 border-t border-zinc-200 px-4 py-4 text-sm sm:grid-cols-2 sm:px-5">
                     <div>
-                      <p className="text-xs font-medium text-zinc-500">Highest PageRank</p>
+                      <p className="text-xs font-medium text-zinc-500">Most important files <span className="font-mono">(PageRank)</span></p>
                       <ol className="mt-1.5 space-y-1">
                         {[
                           ["backend/app/config.py", "0.097"],
@@ -497,7 +498,7 @@ export const LandingPage: React.FC = () => {
                       </ol>
                     </div>
                     <div>
-                      <p className="text-xs font-medium text-zinc-500">Orphan</p>
+                      <p className="text-xs font-medium text-zinc-500">Not connected</p>
                       <p className="mt-1.5 font-mono text-xs text-zinc-800">app/notifications/email.py</p>
                       <p className="mt-1 text-xs text-zinc-600">Nothing imports it and it imports nothing.</p>
                     </div>
@@ -511,12 +512,12 @@ export const LandingPage: React.FC = () => {
                     Catch the risky line before it merges
                   </h3>
                   <p className="mt-4 leading-relaxed text-zinc-600 text-pretty">
-                    Paste a diff or point RepoGPT at a GitHub pull request. Each hunk is mapped to the function it
-                    changes, the callers and tests are pulled in, and findings come back with a severity and a line
-                    range.
+                    Give RepoGPT a GitHub pull request or a patch file. It finds the functions each change touches,
+                    reads the code that uses them, and lists possible bugs with how serious they are and the exact
+                    lines.
                   </p>
                   <p className="mt-4 text-sm text-zinc-500">
-                    Shown: seeded patch 2 of 6 in the review benchmark, with its expected finding.
+                    Shown: test patch 2 of 6, which adds a known bug, and the issue a review should report.
                   </p>
                 </div>
                 <div className="lg:order-1">
@@ -527,11 +528,11 @@ export const LandingPage: React.FC = () => {
               <article className="grid grid-cols-[minmax(0,1fr)] items-center gap-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-16">
                 <div className="max-w-md">
                   <h3 className="text-2xl font-semibold tracking-tight text-zinc-950 text-balance">
-                    Measure retrieval instead of trusting it
+                    Check the answers instead of trusting them
                   </h3>
                   <p className="mt-4 leading-relaxed text-zinc-600 text-pretty">
-                    The evaluation suite asks questions with known answers and checks whether the right files came
-                    back, how high they ranked, and whether the confidence score matched reality.
+                    RepoGPT can test itself: it asks questions whose right answers are known and checks whether
+                    it found the right files, how high it ranked them, and whether its confidence was honest.
                   </p>
                   <dl className="mt-6 flex flex-wrap gap-x-8 gap-y-3 text-sm">
                     <div>

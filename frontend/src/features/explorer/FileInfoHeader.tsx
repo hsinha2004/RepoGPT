@@ -62,18 +62,18 @@ export const FileInfoHeader: React.FC<FileInfoHeaderProps> = ({
         {redactionCount > 0 ? (
           <span className="flex items-center gap-1 px-2 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 rounded text-[11px] tabular-nums font-mono">
             <ShieldAlert className="size-3 text-amber-700" />
-            <span>{redactionCount} secret{redactionCount === 1 ? "" : "s"} redacted</span>
+            <span title="Passwords, keys and tokens found in this file are hidden before anyone sees them">{redactionCount} secret{redactionCount === 1 ? "" : "s"} hidden</span>
           </span>
         ) : (
           <span className="flex items-center gap-1 text-[11px] text-zinc-500">
             <ShieldCheck className="size-3 text-emerald-700" />
-            <span>0 secrets redacted</span>
+            <span>No secrets found</span>
           </span>
         )}
 
         {imports.length > 0 && (
           <div className="flex items-center gap-1 ml-auto overflow-hidden max-w-[40%]">
-            <span className="text-zinc-500 text-[11px] shrink-0">Imports:</span>
+            <span className="text-zinc-500 text-[11px] shrink-0">Uses:</span>
             <div className="flex items-center gap-1 overflow-x-auto custom-scrollbar">
               {imports.slice(0, 5).map((imp) => (
                 <span

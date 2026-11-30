@@ -60,15 +60,15 @@ export const SymbolOutline: React.FC<SymbolOutlineProps> = ({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-800">
             <Layers className="size-3.5 text-emerald-700" />
-            <span>Outline ({symbols.length})</span>
+            <span title="Functions, classes and other named parts of this file">In this file ({symbols.length})</span>
           </div>
         </div>
 
         <div className="relative">
           <Search className="size-3.5 absolute left-2.5 top-2.5 text-zinc-500 pointer-events-none" />
-          <input aria-label="Filter symbols"
+          <input aria-label="Find a function or class"
             type="text"
-            placeholder="Filter symbols..."
+            placeholder="Find a function or class…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full bg-white border border-zinc-200 text-zinc-900 text-xs rounded pl-8 pr-2.5 py-1.5 focus:outline-none focus:border-emerald-500 transition-colors shadow-xs"

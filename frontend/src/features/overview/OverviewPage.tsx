@@ -186,9 +186,9 @@ export const OverviewPage: React.FC = () => {
     return (
       <div className="flex flex-col items-center justify-center min-h-[450px] text-center">
         <RefreshCw className="size-7 text-emerald-700 animate-spin mb-3" />
-        <h3 className="text-base font-medium text-zinc-900 text-balance">Synthesizing Architecture Overview...</h3>
+        <h3 className="text-base font-medium text-zinc-900 text-balance">Writing a summary of this repository…</h3>
         <p className="text-xs text-zinc-500 max-w-sm mt-1 text-pretty">
-          Extracting AST symbols, mapping dependencies, and generating verified reading paths.
+          Finding the main parts of the code, how they connect, and where to start reading.
         </p>
       </div>
     );
@@ -263,7 +263,7 @@ export const OverviewPage: React.FC = () => {
               )}
             </div>
             <p className="text-sm text-zinc-600 mt-1 text-pretty">
-              Architecture tour, entry points, technology stack and a suggested reading order
+              What this code does, what it is built with, where it starts, and which files to read first.
             </p>
           </div>
         </div>
@@ -288,7 +288,7 @@ export const OverviewPage: React.FC = () => {
       {/* Architecture Metrics Rail */}
       <div className="rounded-xl bg-white border border-zinc-200 shadow-xs p-4 divide-y divide-zinc-200 sm:divide-y-0 sm:divide-x sm:divide-zinc-200 grid grid-cols-2 sm:grid-cols-5 gap-3 sm:gap-0">
         <div className="px-3 sm:px-4 py-1.5">
-          <span className="text-[11px] text-zinc-500 block font-medium">Indexed files</span>
+          <span className="text-[11px] text-zinc-500 block font-medium">Files</span>
           <span className="text-base font-semibold font-mono text-zinc-900 tabular-nums block mt-0.5">
             {totalFiles}
           </span>
@@ -298,36 +298,36 @@ export const OverviewPage: React.FC = () => {
         </div>
 
         <div className="px-3 sm:px-4 py-1.5">
-          <span className="text-[11px] text-zinc-500 block font-medium">Total lines</span>
+          <span className="text-[11px] text-zinc-500 block font-medium">Lines of code</span>
           <span className="text-base font-semibold font-mono text-zinc-900 tabular-nums block mt-0.5">
             {totalLoc.toLocaleString()}
           </span>
-          <span className="text-[11px] text-zinc-500 block">across repository</span>
+          <span className="text-[11px] text-zinc-500 block">in all files</span>
         </div>
 
         <div className="px-3 sm:px-4 py-1.5">
-          <span className="text-[11px] text-zinc-500 block font-medium">AST symbols</span>
+          <span className="text-[11px] text-zinc-500 block font-medium">Functions and classes</span>
           <span className="text-base font-semibold font-mono text-emerald-700 tabular-nums block mt-0.5">
             {totalSymbols}
           </span>
-          <span className="text-[11px] text-zinc-500 block">functions &amp; classes</span>
+          <span className="text-[11px] text-zinc-500 block">found in the code</span>
         </div>
 
         <div className="px-3 sm:px-4 py-1.5">
-          <span className="text-[11px] text-zinc-500 block font-medium">Semantic chunks</span>
+          <span className="text-[11px] text-zinc-500 block font-medium">Searchable pieces</span>
           <span className="text-base font-semibold font-mono text-zinc-900 tabular-nums block mt-0.5">
             {totalChunks}
           </span>
-          <span className="text-[11px] text-zinc-500 block">indexed for retrieval</span>
+          <span className="text-[11px] text-zinc-500 block">small parts of code used to answer questions</span>
         </div>
 
         <div className="px-3 sm:px-4 py-1.5">
-          <span className="text-[11px] text-zinc-500 block font-medium">Secret redaction</span>
+          <span className="text-[11px] text-zinc-500 block font-medium">Secrets hidden</span>
           <span className="text-base font-semibold font-mono text-emerald-700 tabular-nums block mt-0.5 flex items-center gap-1.5">
             <ShieldCheck className="size-3.5 shrink-0" />
-            <span>{totalRedactions === 0 ? "Clean" : `${totalRedactions} redacted`}</span>
+            <span>{totalRedactions === 0 ? "None found" : totalRedactions}</span>
           </span>
-          <span className="text-[11px] text-zinc-500 block">zero secrets exposed</span>
+          <span className="text-[11px] text-zinc-500 block">passwords and keys are never shown</span>
         </div>
       </div>
 
@@ -337,7 +337,7 @@ export const OverviewPage: React.FC = () => {
           <div className="flex items-center justify-between text-xs text-zinc-600">
             <span className="flex items-center gap-1.5 font-medium text-zinc-900">
               <Code2 className="size-3.5 text-emerald-700" />
-              <span>Language distribution</span>
+              <span>Languages</span>
             </span>
             <span className="font-mono text-[11px] text-zinc-500 tabular-nums">
               {totalLoc.toLocaleString()} LOC
@@ -350,7 +350,7 @@ export const OverviewPage: React.FC = () => {
                 key={lang.name}
                 style={{ width: `${lang.pct}%`, backgroundColor: lang.color }}
                 className="h-full transition-all"
-                title={`${lang.name}: ${lang.pct}% (${lang.loc.toLocaleString()} LOC)`}
+                title={`${lang.name}: ${lang.pct}% (${lang.loc.toLocaleString()} lines)`}
               />
             ))}
           </div>
@@ -473,10 +473,10 @@ export const OverviewPage: React.FC = () => {
               <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
                 <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900 text-balance">
                   <Compass className="size-4 text-emerald-700" />
-                  <span>Onboarding reading order</span>
+                  <span>Read these files first</span>
                 </div>
                 <span className="text-[11px] text-zinc-500 font-mono tabular-nums">
-                  {overview.reading_order.length} sequential milestones
+                  {overview.reading_order.length} steps
                 </span>
               </div>
 
@@ -518,11 +518,11 @@ export const OverviewPage: React.FC = () => {
           <div className="p-5 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-4">
             <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900 border-b border-zinc-200 pb-3 text-balance">
               <Boxes className="size-4 text-emerald-700" />
-              <span>Technology stack</span>
+              <span>Built with</span>
             </div>
 
             {Object.keys(techByCategory).length === 0 ? (
-              <p className="text-xs text-zinc-500 text-pretty">No technology stack detected.</p>
+              <p className="text-xs text-zinc-500 text-pretty">No frameworks or tools detected.</p>
             ) : (
               <div className="space-y-3.5">
                 {Object.entries(techByCategory).map(([cat, items]) => (
@@ -552,11 +552,11 @@ export const OverviewPage: React.FC = () => {
           <div className="p-5 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-4">
             <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900 border-b border-zinc-200 pb-3 text-balance">
               <Terminal className="size-4 text-zinc-700" />
-              <span>Application entry points</span>
+              <span>Where the app starts</span>
             </div>
 
             {!overview?.entry_points || overview.entry_points.length === 0 ? (
-              <p className="text-xs text-zinc-500 text-pretty">No explicit entry points identified.</p>
+              <p className="text-xs text-zinc-500 text-pretty">No starting file found.</p>
             ) : (
               <div className="space-y-2.5">
                 {overview.entry_points.map((ep, idx) => (
@@ -590,7 +590,7 @@ export const OverviewPage: React.FC = () => {
 
       {/* Interactive Citation Snippet Drawer Modal */}
       {activeSource && (
-        <DialogOverlay label="Cited source" onClose={() => setActiveSource(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
+        <DialogOverlay label="Source code" onClose={() => setActiveSource(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
           <div className="relative w-full max-w-2xl bg-white border border-zinc-200 rounded-xl shadow-overlay p-5 text-zinc-900 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-start justify-between pb-3 border-b border-zinc-200">
               <div>
@@ -623,7 +623,7 @@ export const OverviewPage: React.FC = () => {
                 </pre>
               ) : (
                 <p className="text-xs text-zinc-500 italic">
-                  Snippet content mapped from AST symbol table.
+                  The code this part of the summary is based on.
                 </p>
               )}
             </div>
@@ -635,7 +635,7 @@ export const OverviewPage: React.FC = () => {
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-700 text-white hover:bg-emerald-800 transition-colors shadow-xs"
               >
                 <FileText className="size-3.5" />
-                <span>Open in explorer</span>
+                <span>Open file</span>
               </Link>
               <button
                 onClick={() => setActiveSource(null)}

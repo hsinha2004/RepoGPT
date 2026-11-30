@@ -36,12 +36,14 @@ import {
   StrategyMetrics,
 } from "./types";
 import { getAccessToken, authFetch } from "../../api/client";
+import { questionTypeLabel, strategyLabel } from "../../components/plainLanguage";
+import { normalizeQuestion, normalizeRun } from "./adapters";
 
 interface RunDetailViewProps {
   runId: string;
   allRuns: EvalRunSummary[];
   onBack: () => void;
-  onRerun: (benchmarkId: string, strategies: string[]) => void;
+  onRerun: (run: EvalRunSummary) => void;
 }
 
 export const RunDetailView: React.FC<RunDetailViewProps> = ({
@@ -75,7 +77,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
       });
       if (res.ok) {
         const data = await res.json();
-        setRun(data);
+        setRun(normalizeRun(data));
       }
     } catch {
       // Handle network error
@@ -94,7 +96,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
       });
       if (res.ok) {
         const data = await res.json();
-        setQuestions(data);
+        setQuestions((data as Record<string, unknown>[]).map(normalizeQuestion));
       }
     } catch {
       // Handle network error
@@ -142,23 +144,21 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
   // Strategy comparison bar chart data
   const comparisonBarData = Object.entries(run.strategy_metrics || {}).map(
     ([strat, m]) => ({
-      strategy: strat,
-      "Hit@5 (%)": Number((m.hit_5 * 100).toFixed(1)),
-      "MRR (x100)": Number((m.mrr * 100).toFixed(1)),
-      "Answer Acc (%)": Number((m.answer_correctness * 100).toFixed(1)),
-      "Symbol Recall (%)": Number((m.symbol_recall_5 * 100).toFixed(1)),
+      strategy: strategyLabel(strat),
+      "Right file in top 5 (%)": Number((m.hit_5 * 100).toFixed(1)),
+      "Rank score ×100 (MRR)": Number((m.mrr * 100).toFixed(1)),
+      "Correct answers (%)": Number((m.answer_correctness * 100).toFixed(1)),
     })
   );
 
   // Latency breakdown stacked bar chart data
   const latencyStackedData = Object.entries(run.strategy_metrics || {}).map(
     ([strat, m]) => ({
-      strategy: strat,
-      Route: Number(m.latency_route_p50.toFixed(1)),
-      Retrieve: Number(m.latency_retrieve_p50.toFixed(1)),
-      Rerank: Number(m.latency_rerank_p50.toFixed(1)),
-      Generate: Number(m.latency_generate_p50.toFixed(1)),
-      Total: Number(m.latency_p50.toFixed(1)),
+      strategy: strategyLabel(strat),
+      "Understanding the question": Number(m.latency_route_p50.toFixed(1)),
+      "Searching the code": Number(m.latency_retrieve_p50.toFixed(1)),
+      "Double-checking results": Number(m.latency_rerank_p50.toFixed(1)),
+      "Writing the answer": Number(m.latency_generate_p50.toFixed(1)),
     })
   );
 
@@ -215,7 +215,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
             className="flex items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-900 transition-colors mb-2 cursor-pointer"
           >
             <ArrowLeft className="size-3.5" />
-            Back to evaluation runs
+            Back to all runs
           </button>
           <div className="flex items-center gap-3">
             <h1 className="text-xl font-bold text-zinc-900 text-balance">
@@ -226,7 +226,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
             </span>
           </div>
           <p className="text-xs text-zinc-500 mt-1 font-mono tabular-nums">
-            Run ID: {run.id} • Completed in {run.duration_seconds.toFixed(1)}s •{" "}
+            Took {run.duration_seconds.toFixed(1)} s •{" "}
             {new Date(run.created_at).toLocaleString()}
           </p>
         </div>
@@ -241,7 +241,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
               onChange={(e) => setCompareRunId(e.target.value)}
               className="bg-transparent text-zinc-800 focus:outline-none"
             >
-              <option value="">Compare with another run...</option>
+              <option value="">Compare with another run…</option>
               {allRuns
                 .filter((r) => r.id !== run.id)
                 .map((r) => (
@@ -256,7 +256,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
           <div className="flex items-center gap-1 bg-white border border-zinc-200 rounded-lg p-1 shadow-xs">
             <button
               onClick={() => handleExport("csv")}
-              title="Export CSV"
+              title="Download as a spreadsheet (CSV)"
               className="px-2.5 py-1 rounded text-xs text-zinc-700 hover:text-zinc-900 hover:bg-zinc-50 transition-colors flex items-center gap-1 cursor-pointer"
             >
               <FileSpreadsheet className="size-3.5 text-emerald-700" />
@@ -264,7 +264,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
             </button>
             <button
               onClick={() => handleExport("markdown")}
-              title="Export Markdown Report"
+              title="Download as a Markdown report"
               className="px-2.5 py-1 rounded text-xs text-zinc-700 hover:text-zinc-900 hover:bg-zinc-50 transition-colors flex items-center gap-1 cursor-pointer"
             >
               <FileText className="size-3.5 text-blue-600" />
@@ -272,7 +272,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
             </button>
             <button
               onClick={() => handleExport("json")}
-              title="Export JSON"
+              title="Download raw data (JSON)"
               className="px-2.5 py-1 rounded text-xs text-zinc-700 hover:text-zinc-900 hover:bg-zinc-50 transition-colors flex items-center gap-1 cursor-pointer"
             >
               <FileCode className="size-3.5 text-amber-700" />
@@ -281,10 +281,10 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
           </div>
 
           <button
-            onClick={() => onRerun(run.benchmark_id, run.strategies)}
+            onClick={() => onRerun(run)}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-medium transition-colors shadow-xs cursor-pointer"
           >
-            Rerun benchmark
+            Run again
           </button>
         </div>
       </div>
@@ -292,7 +292,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
       {/* Strategy Pills Selector */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
         <span className="text-xs font-medium text-zinc-500 mr-1">
-          Strategy:
+          Search method
         </span>
         <button
           onClick={() => setSelectedStrategy("all")}
@@ -302,7 +302,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
               : "bg-white border border-zinc-200 text-zinc-600 hover:text-zinc-900 shadow-xs"
           }`}
         >
-          All Strategies (Best View)
+          Best of all methods
         </button>
         {run.strategies?.map((strat) => (
           <button
@@ -314,7 +314,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                 : "bg-white border border-zinc-200 text-zinc-600 hover:text-zinc-900 shadow-xs"
             }`}
           >
-            {strat}
+            {strategyLabel(strat)}
           </button>
         ))}
       </div>
@@ -325,78 +325,85 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
           <div className="bg-white border border-zinc-200 rounded-xl p-3.5 shadow-xs">
             <div className="text-xs text-zinc-500 flex items-center gap-1">
               <Target className="w-3.5 h-3.5 text-emerald-700" />
-              Hit@5
+              Right file in top 5
             </div>
             <div className="text-2xl font-bold text-zinc-900 mt-1">
               {(activeMetrics.hit_5 * 100).toFixed(1)}%
             </div>
             <div className="text-[11px] text-zinc-500 mt-0.5">
-              Hit@1: {(activeMetrics.hit_1 * 100).toFixed(0)}% • Hit@10:{" "}
+              First place {(activeMetrics.hit_1 * 100).toFixed(0)}% · top 10{" "}
               {(activeMetrics.hit_10 * 100).toFixed(0)}%
             </div>
+            <div className="text-[11px] text-zinc-500 font-mono">Hit@5</div>
           </div>
 
           <div className="bg-white border border-zinc-200 rounded-xl p-3.5 shadow-xs">
             <div className="text-xs text-zinc-500 flex items-center gap-1">
               <TrendingUp className="w-3.5 h-3.5 text-indigo-600" />
-              MRR
+              How high it ranks
             </div>
             <div className="text-2xl font-bold text-zinc-900 mt-1">
               {activeMetrics.mrr.toFixed(3)}
             </div>
-            <div className="text-[11px] text-zinc-500 mt-0.5">Mean reciprocal rank</div>
+            <div className="text-[11px] text-zinc-500 mt-0.5">1.0 means the right file is always first</div>
+            <div className="text-[11px] text-zinc-500 font-mono">MRR</div>
           </div>
 
           <div className="bg-white border border-zinc-200 rounded-xl p-3.5 shadow-xs">
             <div className="text-xs text-zinc-500 flex items-center gap-1">
               <Percent className="w-3.5 h-3.5 text-purple-600" />
-              nDCG@5
+              Order of results
             </div>
             <div className="text-2xl font-bold text-zinc-900 mt-1">
               {activeMetrics.ndcg_5.toFixed(3)}
             </div>
             <div className="text-[11px] text-zinc-500 mt-0.5">
-              nDCG@10: {activeMetrics.ndcg_10.toFixed(3)} (graded)
+              1.0 means best files come first · top 10: {activeMetrics.ndcg_10.toFixed(3)}
             </div>
+            <div className="text-[11px] text-zinc-500 font-mono">nDCG@5</div>
           </div>
 
           <div className="bg-white border border-zinc-200 rounded-xl p-3.5 shadow-xs">
             <div className="text-xs text-zinc-500 flex items-center gap-1">
               <ShieldCheck className="w-3.5 h-3.5 text-cyan-700" />
-              Citation valid
+              Citations point to real code
             </div>
             <div className="text-2xl font-bold text-zinc-900 mt-1">
               {(activeMetrics.citation_validity * 100).toFixed(1)}%
             </div>
             <div className="text-[11px] text-zinc-500 mt-0.5">
-              Prec: {(activeMetrics.citation_precision * 100).toFixed(0)}% • Rec:{" "}
+              Right files cited {(activeMetrics.citation_precision * 100).toFixed(0)}% · needed files cited{" "}
               {(activeMetrics.citation_recall * 100).toFixed(0)}%
             </div>
+            <div className="text-[11px] text-zinc-500 font-mono">Citation validity, precision, recall</div>
           </div>
 
           <div className="bg-white border border-zinc-200 rounded-xl p-3.5 shadow-xs">
             <div className="text-xs text-zinc-500 flex items-center gap-1">
-              Answer accuracy
+              Correct answers
             </div>
             <div className="text-2xl font-bold text-zinc-900 mt-1">
               {(activeMetrics.answer_correctness * 100).toFixed(1)}%
             </div>
             <div className="text-[11px] text-zinc-500 mt-0.5">
-              Coverage: {(activeMetrics.must_mention_coverage * 100).toFixed(0)}%
+              Key facts mentioned {(activeMetrics.must_mention_coverage * 100).toFixed(0)}%
             </div>
+            <div className="text-[11px] text-zinc-500 font-mono">Answer accuracy</div>
           </div>
 
           <div className="bg-white border border-zinc-200 rounded-xl p-3.5 shadow-xs">
             <div className="text-xs text-zinc-500 flex items-center gap-1">
               <Timer className="w-3.5 h-3.5 text-rose-700" />
-              ECE / Latency
+              Confidence error
             </div>
             <div className="text-2xl font-bold text-zinc-900 mt-1">
               {activeMetrics.ece.toFixed(3)}
             </div>
-            <div className="text-[11px] text-zinc-500 mt-0.5 font-mono">
-              p50: {activeMetrics.latency_p50.toFixed(0)}ms • Brier:{" "}
-              {activeMetrics.brier_score.toFixed(3)}
+            <div className="text-[11px] text-zinc-500 mt-0.5">
+              Lower is better · usual time {activeMetrics.latency_p50.toFixed(0)} ms
+            </div>
+            <div className="text-[11px] text-zinc-500 font-mono">
+              ECE · Brier {activeMetrics.brier_score.toFixed(3)} · p50 latency
             </div>
           </div>
         </div>
@@ -408,7 +415,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-semibold text-emerald-800 flex items-center gap-1.5">
               <GitCompare className="size-3.5" />
-              Run Delta: {run.benchmark_name} vs {compareRun.benchmark_name}
+              Compared with {compareRun.benchmark_name}
             </h3>
             <button
               onClick={() => setCompareRunId("")}
@@ -423,9 +430,9 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
               <thead className="text-zinc-600 border-b border-emerald-200">
                 <tr>
                   <th className="py-2 px-3">Metric</th>
-                  <th className="py-2 px-3">Current run</th>
-                  <th className="py-2 px-3">Comparison run</th>
-                  <th className="py-2 px-3">Delta</th>
+                  <th className="py-2 px-3">This run</th>
+                  <th className="py-2 px-3">Other run</th>
+                  <th className="py-2 px-3">Change</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-emerald-100">
@@ -458,7 +465,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                       return (
                         <>
                           <tr>
-                            <td className="py-2 px-3 font-medium text-zinc-900">Hit@5 rate</td>
+                            <td className="py-2 px-3 font-medium text-zinc-900">Right file in top 5 <span className="font-mono font-normal text-zinc-500">Hit@5</span></td>
                             <td className="py-2 px-3 text-zinc-800 font-mono">
                               {(activeMetrics.hit_5 * 100).toFixed(1)}%
                             </td>
@@ -470,7 +477,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                             </td>
                           </tr>
                           <tr>
-                            <td className="py-2 px-3 font-medium text-zinc-900">MRR</td>
+                            <td className="py-2 px-3 font-medium text-zinc-900">How high it ranks <span className="font-mono font-normal text-zinc-500">MRR</span></td>
                             <td className="py-2 px-3 text-zinc-800 font-mono">
                               {activeMetrics.mrr.toFixed(3)}
                             </td>
@@ -482,7 +489,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                             </td>
                           </tr>
                           <tr>
-                            <td className="py-2 px-3 font-medium text-zinc-900">Answer accuracy</td>
+                            <td className="py-2 px-3 font-medium text-zinc-900">Correct answers</td>
                             <td className="py-2 px-3 text-zinc-800 font-mono">
                               {(activeMetrics.answer_correctness * 100).toFixed(1)}%
                             </td>
@@ -494,7 +501,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                             </td>
                           </tr>
                           <tr>
-                            <td className="py-2 px-3 font-medium text-zinc-900">Expected calibration error</td>
+                            <td className="py-2 px-3 font-medium text-zinc-900">Confidence error, lower is better <span className="font-mono font-normal text-zinc-500">ECE</span></td>
                             <td className="py-2 px-3 text-zinc-800 font-mono">
                               {activeMetrics.ece.toFixed(3)}
                             </td>
@@ -521,8 +528,8 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
         {/* Strategy Performance Comparison Bar Chart */}
         <div className="bg-white border border-zinc-200 rounded-xl p-5 space-y-4 shadow-xs">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-zinc-900">Strategy metrics comparison</h3>
-            <span className="text-[11px] text-zinc-500">All tested retrieval strategies</span>
+            <h3 className="text-sm font-semibold text-zinc-900">Search methods compared</h3>
+            <span className="text-[11px] text-zinc-500">Higher is better</span>
           </div>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
@@ -534,9 +541,9 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                   contentStyle={{ backgroundColor: "#ffffff", borderColor: "#e4e4e7", color: "#18181b", fontSize: "12px", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }}
                 />
                 <Legend wrapperStyle={{ fontSize: "11px" }} />
-                <Bar dataKey="Hit@5 (%)" fill="#10b981" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="MRR (x100)" fill="#6366f1" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="Answer Acc (%)" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Right file in top 5 (%)" fill="#10b981" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Rank score ×100 (MRR)" fill="#6366f1" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Correct answers (%)" fill="#f59e0b" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -545,8 +552,8 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
         {/* Stage Latency Breakdown Stacked Bar Chart */}
         <div className="bg-white border border-zinc-200 rounded-xl p-5 space-y-4 shadow-xs">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-zinc-900">Stage Latency Breakdown (p50 ms)</h3>
-            <span className="text-[11px] text-zinc-500">Route + Retrieve + Rerank + Generate</span>
+            <h3 className="text-sm font-semibold text-zinc-900">Where the time goes</h3>
+            <span className="text-[11px] text-zinc-500">Usual time per question, in milliseconds</span>
           </div>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
@@ -558,10 +565,10 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                   contentStyle={{ backgroundColor: "#ffffff", borderColor: "#e4e4e7", color: "#18181b", fontSize: "12px", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }}
                 />
                 <Legend wrapperStyle={{ fontSize: "11px" }} />
-                <Bar dataKey="Route" stackId="a" fill="#0284c7" />
-                <Bar dataKey="Retrieve" stackId="a" fill="#6366f1" />
-                <Bar dataKey="Rerank" stackId="a" fill="#a855f7" />
-                <Bar dataKey="Generate" stackId="a" fill="#f43f5e" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Understanding the question" stackId="a" fill="#0284c7" />
+                <Bar dataKey="Searching the code" stackId="a" fill="#6366f1" />
+                <Bar dataKey="Double-checking results" stackId="a" fill="#a855f7" />
+                <Bar dataKey="Writing the answer" stackId="a" fill="#f43f5e" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -572,14 +579,16 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-sm font-semibold text-zinc-900">
-                Reliability Diagram (Confidence Calibration)
+                Is the confidence score honest?
               </h3>
-              <p className="text-xs text-zinc-500">
-                10-bin distribution comparing mean predicted confidence against actual empirical accuracy.
+              <p className="text-xs text-zinc-500 max-w-2xl text-pretty">
+                Answers are grouped by how confident RepoGPT was. When the score is honest, the
+                green line (how many were actually correct) follows the dotted line.
+                <span className="font-mono"> Reliability diagram</span>
               </p>
             </div>
             <div className="text-xs font-mono text-zinc-500">
-              ECE: {activeMetrics?.ece.toFixed(3)} • Brier: {activeMetrics?.brier_score.toFixed(3)}
+              ECE {activeMetrics?.ece.toFixed(3)} · Brier {activeMetrics?.brier_score.toFixed(3)}
             </div>
           </div>
           <div className="h-64">
@@ -598,7 +607,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                   dataKey="Ideal"
                   stroke="#a1a1aa"
                   strokeDasharray="4 4"
-                  name="Perfect Calibration (y = x)"
+                  name="Perfectly honest"
                   dot={false}
                 />
                 <Line
@@ -606,7 +615,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                   dataKey="Accuracy"
                   stroke="#10b981"
                   strokeWidth={2}
-                  name="Empirical Accuracy (%)"
+                  name="Actually correct (%)"
                   dot={{ r: 4, fill: "#10b981" }}
                 />
                 <Line
@@ -614,7 +623,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                   dataKey="Confidence"
                   stroke="#6366f1"
                   strokeWidth={2}
-                  name="Mean Confidence (%)"
+                  name="Average confidence (%)"
                   dot={{ r: 4, fill: "#6366f1" }}
                 />
               </LineChart>
@@ -626,9 +635,9 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
       {/* Per-Category Performance Table */}
       <div className="bg-white border border-zinc-200 rounded-xl overflow-hidden space-y-0 shadow-xs">
         <div className="px-5 py-3 border-b border-zinc-200 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-zinc-900">Performance by question category</h3>
+          <h3 className="text-sm font-semibold text-zinc-900">Results by question type</h3>
           <span className="text-xs text-zinc-500">
-            {Object.keys(categorySummary).length} categories detected
+            {Object.keys(categorySummary).length} types
           </span>
         </div>
         <div className="overflow-x-auto">
@@ -637,8 +646,8 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
               <tr>
                 <th className="py-2.5 px-4">Category</th>
                 <th className="py-2.5 px-4">Questions</th>
-                <th className="py-2.5 px-4">Hit@5 rate</th>
-                <th className="py-2.5 px-4">Answer accuracy</th>
+                <th className="py-2.5 px-4">Right file in top 5</th>
+                <th className="py-2.5 px-4">Correct answers</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-200">
@@ -667,9 +676,9 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
       <div className="bg-white border border-zinc-200 rounded-xl overflow-hidden space-y-0 shadow-xs">
         <div className="p-4 border-b border-zinc-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-zinc-900 text-balance">Question-Level Drill-Down</h3>
+            <h3 className="text-sm font-semibold text-zinc-900 text-balance">Every question</h3>
             <p className="text-xs text-zinc-500 text-pretty">
-              Inspect retrieval results, citations, and answers for each benchmark question.
+              Click a row to see what was found and how it was answered.
             </p>
           </div>
 
@@ -678,7 +687,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
               <Search className="size-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
               <input aria-label="Search questions"
                 type="text"
-                placeholder="Search questions..."
+                placeholder="Search questions…"
                 value={searchQuestion}
                 onChange={(e) => setSearchQuestion(e.target.value)}
                 className="w-full bg-white border border-zinc-200 rounded-lg pl-8 pr-3 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-500 focus:outline-none focus:border-emerald-500 shadow-xs"
@@ -690,7 +699,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
               onChange={(e) => setFilterCategory(e.target.value)}
               className="bg-white border border-zinc-200 rounded-lg px-2.5 py-1.5 text-xs text-zinc-800 focus:outline-none focus:border-emerald-500 shadow-xs"
             >
-              <option value="all">All categories</option>
+              <option value="all">All types</option>
               {Object.keys(categorySummary).map((c) => (
                 <option key={c} value={c}>
                   {c}
@@ -704,15 +713,15 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
           <table className="w-full text-left text-xs">
             <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-500 text-xs">
               <tr>
-                <th className="py-2.5 px-4">Q ID</th>
-                <th className="py-2.5 px-4">Category</th>
-                <th className="py-2.5 px-4">Question query</th>
-                <th className="py-2.5 px-4">Strategy</th>
-                <th className="py-2.5 px-4">Hit@5</th>
+                <th className="py-2.5 px-4">ID</th>
+                <th className="py-2.5 px-4">Type</th>
+                <th className="py-2.5 px-4">Question</th>
+                <th className="py-2.5 px-4">Method</th>
+                <th className="py-2.5 px-4">Right file in top 5</th>
                 <th className="py-2.5 px-4">Citations</th>
                 <th className="py-2.5 px-4">Correct</th>
                 <th className="py-2.5 px-4">Confidence</th>
-                <th className="py-2.5 px-4">Latency</th>
+                <th className="py-2.5 px-4">Time</th>
                 <th className="py-2.5 px-4 text-right">Details</th>
               </tr>
             </thead>
@@ -736,12 +745,12 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                       <td className="py-2.5 px-4 max-w-xs truncate font-medium text-zinc-900">
                         {q.query}
                       </td>
-                      <td className="py-2.5 px-4 font-mono text-zinc-600">{q.strategy}</td>
+                      <td className="py-2.5 px-4 text-zinc-600">{strategyLabel(q.strategy)}</td>
                       <td className="py-2.5 px-4 font-mono">
                         {q.hit_5 > 0 ? (
-                          <span className="text-emerald-700 font-semibold">HIT</span>
+                          <span className="text-emerald-700 font-semibold">Yes</span>
                         ) : (
-                          <span className="text-rose-700 font-semibold">MISS</span>
+                          <span className="text-rose-700 font-semibold">No</span>
                         )}
                       </td>
                       <td className="py-2.5 px-4 font-mono">
@@ -766,7 +775,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                         {(q.confidence_score * 100).toFixed(0)}%
                       </td>
                       <td className="py-2.5 px-4 font-mono text-zinc-500 tabular-nums">
-                        {q.latency_ms.toFixed(0)}ms
+                        {q.latency_ms.toFixed(0)} ms
                       </td>
                       <td className="py-2.5 px-4 text-right">
                         {isExpanded ? (
@@ -784,35 +793,35 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div>
                               <div className="text-xs font-semibold text-zinc-700 mb-1">
-                                Generated Answer:
+                                Answer
                               </div>
                               <div className="p-3 bg-white border border-zinc-200 rounded-lg text-xs text-zinc-800 leading-relaxed font-sans shadow-2xs">
-                                {q.answer || "No answer generated."}
+                                {q.answer || "This run did not generate answers."}
                               </div>
                             </div>
                             <div className="space-y-2">
                               <div className="text-xs font-semibold text-zinc-700">
-                                Trace & Citations:
+                                How it was answered
                               </div>
                               <div className="p-3 bg-white border border-zinc-200 rounded-lg text-xs space-y-1.5 font-mono shadow-2xs">
                                 <div>
-                                  <span className="text-zinc-500">Predicted Intent:</span>{" "}
-                                  <span className="text-zinc-900">{q.predicted_intent}</span>
+                                  <span className="text-zinc-500">Question type:</span>{" "}
+                                  <span className="text-zinc-900">{questionTypeLabel(q.predicted_intent)}</span>
                                 </div>
                                 <div>
-                                  <span className="text-zinc-500">Citations:</span>{" "}
+                                  <span className="text-zinc-500">Sources cited:</span>{" "}
                                   <span className="text-blue-600">
                                     {q.citations?.join(", ") || "None"}
                                   </span>
                                 </div>
                                 <div>
-                                  <span className="text-zinc-500">Citation Validity:</span>{" "}
+                                  <span className="text-zinc-500">Citations valid:</span>{" "}
                                   <span className="text-emerald-700">
                                     {(q.citation_validity * 100).toFixed(1)}%
                                   </span>
                                 </div>
                                 <div>
-                                  <span className="text-zinc-500">Must-Mention Coverage:</span>{" "}
+                                  <span className="text-zinc-500">Key facts mentioned:</span>{" "}
                                   <span className="text-amber-700">
                                     {(q.must_mention_coverage * 100).toFixed(1)}%
                                   </span>

@@ -13,7 +13,9 @@ import { RunsTab } from "./RunsTab";
 import { RunDetailView } from "./RunDetailView";
 import { LiveMetricsTab } from "./LiveMetricsTab";
 import { CodeReviewTab } from "./CodeReviewTab";
-import { getAccessToken, authFetch } from "../../api/client";
+import { getAccessToken, authFetch, readApiError } from "../../api/client";
+import { toast } from "sonner";
+import { normalizeRun } from "./adapters";
 
 export const EvaluationPage: React.FC = () => {
   const { runId } = useParams<{ runId?: string }>();
@@ -48,7 +50,7 @@ export const EvaluationPage: React.FC = () => {
       }
       if (runsRes.ok) {
         const rData = await runsRes.json();
-        setRuns(rData);
+        setRuns((rData as Record<string, unknown>[]).map(normalizeRun));
       }
     } catch {
       // Handle error gracefully
@@ -71,7 +73,8 @@ export const EvaluationPage: React.FC = () => {
     setActiveTab("runs");
   };
 
-  const handleRerun = async (benchmarkId: string, strategies: string[]) => {
+  // Start the same run again: same repository, test set, methods and answer setting.
+  const handleRerun = async (run: EvalRunSummary) => {
     try {
       const token = getAccessToken();
       const res = await authFetch("/api/v1/eval/runs", {
@@ -81,18 +84,18 @@ export const EvaluationPage: React.FC = () => {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
-          benchmark_id: benchmarkId,
-          strategies,
-          generate_answers: true,
+          repo_id: run.repo_id,
+          benchmark_id: run.benchmark_id,
+          strategies: run.strategies,
+          generate_answers: run.generate_answers,
         }),
       });
 
-      if (res.ok) {
-        const newRun: EvalRunSummary = await res.json();
-        navigate(`/app/evaluation/runs/${newRun.id}`);
-      }
-    } catch {
-      alert("Failed to start rerun.");
+      if (!res.ok) throw new Error(await readApiError(res, "Could not start the run again"));
+      const newRun = await res.json();
+      navigate(`/app/evaluation/runs/${newRun.id}`);
+    } catch (e) {
+      toast.error((e as Error).message);
     }
   };
 
@@ -117,8 +120,8 @@ export const EvaluationPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-zinc-950 text-balance">Evaluation</h1>
           <p className="text-sm text-zinc-600 mt-1 max-w-2xl text-pretty">
-            Measure retrieval and answer quality against questions with known answers, compare
-            strategies, and watch live chat signals.
+            Check how good RepoGPT is: ask it test questions whose right answers are known, compare
+            search methods, and see how real chats are going.
           </p>
         </div>
 
@@ -142,7 +145,7 @@ export const EvaluationPage: React.FC = () => {
           }`}
         >
           <BarChart3 className="size-4" />
-          Evaluation runs
+          Test runs
           {runs.length > 0 && (
             <span className="px-1.5 py-0.2 rounded-full text-[11px] bg-zinc-100 text-zinc-600 tabular-nums">
               {runs.length}
@@ -159,7 +162,7 @@ export const EvaluationPage: React.FC = () => {
           }`}
         >
           <BookOpen className="size-4" />
-          Benchmark suites
+          Test questions
           {benchmarks.length > 0 && (
             <span className="px-1.5 py-0.2 rounded-full text-[11px] bg-zinc-100 text-zinc-600 tabular-nums">
               {benchmarks.length}
@@ -176,7 +179,7 @@ export const EvaluationPage: React.FC = () => {
           }`}
         >
           <Activity className="size-4" />
-          Live chat metrics
+          Real chats
         </button>
 
         <button
@@ -188,7 +191,7 @@ export const EvaluationPage: React.FC = () => {
           }`}
         >
           <GitPullRequest className="size-4" />
-          Code review
+          Review accuracy
         </button>
       </div>
 

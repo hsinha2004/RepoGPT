@@ -57,6 +57,32 @@ Don't use teal, violet or blue as second accents, gradients, or tinted glows.
 - Tool names (tree-sitter, BM25, LangGraph) go on a secondary line in `text-zinc-500`, if anywhere.
 - Never show spec section numbers (§), milestones or internal phase labels in the UI.
 - Example content must be true: the landing page cites real lines in `eval/fixtures/sample-repo`, and its numbers come from real computations or dataset sizes.
+- Write for a fresher who has never heard of retrieval or RAG. Use the plain word in the UI and keep the technical term only as a secondary label or tooltip (it still matters for the project report). Shared labels for search methods, question types and timing steps live in `frontend/src/components/plainLanguage.ts`; reuse them instead of writing new ones.
+- Never show a placeholder number when data is missing or failed to load; show "—" and say why.
+
+### Glossary
+
+| Say this | Not this (technical term, secondary only) |
+|---|---|
+| Import / reading the code | ingestion, indexing |
+| Code snippet, searchable piece | chunk |
+| Function or class | symbol, AST symbol |
+| Exact words · Similar meaning · Words + meaning · double-checked | BM25 · vector · hybrid (RRF) · rerank |
+| Automatic search | router, auto strategy |
+| Question type | intent |
+| Importance | PageRank |
+| Used by · Uses | fan-in · fan-out |
+| Import loop | cycle |
+| File map | dependency graph |
+| Files | explorer |
+| Hidden secrets | redaction |
+| Issue | finding |
+| Time taken, usual time, slowest 5% | latency, p50, p95 |
+| Test questions, test set, test run | benchmark, evaluation run |
+| Right file in top 5 · How high it ranks · Order of results | Hit@5 · MRR · nDCG |
+| Confidence error, "is the confidence honest?" | ECE, Brier, calibration |
+| AI model, AI tokens | LLM, tokens (alone) |
+| GitHub access token | PAT |
 
 ## Development notes
 

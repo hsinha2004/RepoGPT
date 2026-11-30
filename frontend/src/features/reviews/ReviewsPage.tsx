@@ -221,7 +221,7 @@ export const ReviewsPage: React.FC = () => {
   // Trigger Review from Diff Upload
   const uploadReviewMutation = useMutation({
     mutationFn: async () => {
-      if (!selectedFile) throw new Error("Please select a .diff or .patch file");
+      if (!selectedFile) throw new Error("Choose a .diff or .patch file first");
       const formData = new FormData();
       formData.append("file", selectedFile);
 
@@ -406,8 +406,8 @@ export const ReviewsPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-zinc-950 text-balance">Reviews</h1>
           <p className="text-sm text-zinc-600 mt-1 max-w-2xl text-pretty">
-            Review a pull request or patch against this repository's code, callers and tests, then
-            publish the findings to GitHub.
+            Get an AI review of a pull request or a patch file, then post the issues you agree with
+            to GitHub.
           </p>
         </div>
       </div>
@@ -424,7 +424,7 @@ export const ReviewsPage: React.FC = () => {
                   Review a pull request
                 </h2>
                 <p className="text-xs text-zinc-500 text-pretty">
-                  Analyze pull request changes against symbol graph, callers, and test conventions.
+                  RepoGPT reads the changes together with the code that uses them and lists possible bugs for you to accept or reject.
                 </p>
               </div>
 
@@ -483,7 +483,7 @@ export const ReviewsPage: React.FC = () => {
                     </label>
                     <input id="reviews-github-pat-optional"
                       type="password"
-                      placeholder="ghp_... (uses your saved token if blank)"
+                      placeholder="Leave empty to use your saved token"
                       value={patToken}
                       onChange={(e) => setPatToken(e.target.value)}
                       className="w-full px-3.5 py-2 rounded-xl bg-white border border-zinc-200 text-sm text-zinc-900 placeholder-zinc-500 focus:outline-none focus:border-emerald-500 shadow-xs"
@@ -501,7 +501,7 @@ export const ReviewsPage: React.FC = () => {
                 <div className="flex items-center justify-between pt-2">
                   <div className="text-[11px] text-zinc-500 flex items-center gap-1.5">
                     <ShieldAlert className="w-3.5 h-3.5 text-emerald-700" />
-                    Large diffs are capped, and findings without supporting evidence are dropped.
+                    Very large changes are cut short, and issues RepoGPT can't back up with code are left out.
                   </div>
                   <button
                     type="submit"
@@ -511,7 +511,7 @@ export const ReviewsPage: React.FC = () => {
                     {prReviewMutation.isPending ? (
                       <>
                         <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                        <span>Analyzing PR...</span>
+                        <span>Starting review…</span>
                       </>
                     ) : (
                       <>
@@ -569,12 +569,12 @@ export const ReviewsPage: React.FC = () => {
                     {uploadReviewMutation.isPending ? (
                       <>
                         <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                        <span>Parsing Patch...</span>
+                        <span>Starting review…</span>
                       </>
                     ) : (
                       <>
                         <Upload className="w-3.5 h-3.5" />
-                        <span>Upload & review</span>
+                        <span>Upload and review</span>
                       </>
                     )}
                   </button>
@@ -603,7 +603,7 @@ export const ReviewsPage: React.FC = () => {
             {listLoading ? (
               <div className="p-12 text-center text-xs text-zinc-500 flex items-center justify-center gap-2 bg-white rounded-xl border border-zinc-200">
                 <RefreshCw className="w-4 h-4 animate-spin text-emerald-700" />
-                <span>Loading past reviews...</span>
+                <span>Loading past reviews…</span>
               </div>
             ) : reviews.length === 0 ? (
               <div className="p-12 text-center rounded-xl bg-white border border-zinc-200 shadow-xs space-y-2">
@@ -654,13 +654,13 @@ export const ReviewsPage: React.FC = () => {
 
                           {rev.published_to_github && (
                             <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              Published
+                              Posted to GitHub
                             </span>
                           )}
 
                           {rev.indexed_commit_mismatch && (
                             <span className="px-1.5 py-0.5 rounded text-[11px] font-mono bg-amber-50 text-amber-700 border border-amber-200">
-                              Commit mismatch
+                              Code may be out of date
                             </span>
                           )}
                         </div>
@@ -798,7 +798,7 @@ export const ReviewsPage: React.FC = () => {
                   <div className="flex items-center gap-2.5">
                     <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
                     <span>
-                      <strong>Indexed commit mismatch:</strong> The base commit of this pull request differs from the repository snapshot currently indexed in RepoGPT. Context citations may reference shifted lines.
+                      <strong>Code may be out of date:</strong> this pull request is based on a newer version than the one RepoGPT read, so some line numbers may be off. Sync the repository to fix it.
                     </span>
                   </div>
                   <Link
@@ -855,7 +855,7 @@ export const ReviewsPage: React.FC = () => {
 
                     <div className="text-right">
                       <div className="text-xs text-zinc-500 font-medium">
-                        Acceptance
+                        Accepted
                       </div>
                       <div className="text-xs font-semibold text-emerald-700 tabular-nums font-mono">
                         {review.stats.accepted_count} / {review.stats.findings_count}
@@ -868,7 +868,7 @@ export const ReviewsPage: React.FC = () => {
                 {review.summary && (
                   <div className="space-y-1.5">
                     <h3 className="text-xs font-semibold text-zinc-700 text-balance">
-                      Summary narrative
+                      Summary
                     </h3>
                     <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-700 leading-relaxed whitespace-pre-line text-pretty">
                       {review.summary}
@@ -1008,9 +1008,9 @@ export const ReviewsPage: React.FC = () => {
                 {filteredFindings.length === 0 ? (
                   <div className="p-12 text-center rounded-xl bg-white border border-zinc-200 shadow-xs space-y-2">
                     <CheckCircle2 className="w-8 h-8 text-emerald-700 mx-auto" />
-                    <div className="text-sm font-medium text-zinc-900">No findings matching filter</div>
+                    <div className="text-sm font-medium text-zinc-900">No issues match these filters</div>
                     <p className="text-xs text-zinc-500">
-                      All issues in this filter view have been handled or none were detected.
+                      Change the filters, or every issue here has already been handled.
                     </p>
                   </div>
                 ) : (
@@ -1059,12 +1059,15 @@ export const ReviewsPage: React.FC = () => {
                                 </span>
 
                                 <span className="text-[11px] text-zinc-500">
-                                  ({Math.round(f.confidence * 100)}% conf)
+                                  ({Math.round(f.confidence * 100)}% sure)
                                 </span>
 
                                 {f.origin === "static" && (
-                                  <span className="px-1.5 py-0.2 rounded text-[11px] font-mono bg-purple-50 text-purple-700 border border-purple-200">
-                                    Static
+                                  <span
+                                    title="Found by an automatic code checker (Ruff or Bandit), not by the AI"
+                                    className="px-1.5 py-0.5 rounded text-[11px] bg-zinc-100 text-zinc-700 border border-zinc-200"
+                                  >
+                                    Code checker
                                   </span>
                                 )}
                               </div>
@@ -1193,7 +1196,7 @@ export const ReviewsPage: React.FC = () => {
                             {isEditing && (
                               <input aria-label="Add reviewer note"
                                 type="text"
-                                placeholder="Add reviewer note (optional)..."
+                                placeholder="Add a note (optional)"
                                 value={editNote}
                                 onChange={(e) => setEditNote(e.target.value)}
                                 className="w-full px-3 py-1.5 rounded-lg bg-white border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-emerald-500"
@@ -1247,28 +1250,28 @@ export const ReviewsPage: React.FC = () => {
 
                 <div className="space-y-3 text-xs text-zinc-700 leading-relaxed">
                   <p>
-                    RepoGPT will post a <strong>COMMENT review</strong> to GitHub containing:
+                    RepoGPT will post a comment on the pull request with:
                   </p>
                   <ul className="list-disc pl-5 space-y-1 text-zinc-600">
-                    <li>PR summary narrative</li>
+                    <li>the review summary</li>
                     <li>
                       <strong>
-                        {review?.findings.filter((f) => f.status === "accepted" || f.status === "edited").length} accepted finding(s)
-                      </strong>{" "}
-                      anchored to lines with severity tags and suggested code blocks
+                        the {review?.findings.filter((f) => f.status === "accepted" || f.status === "edited").length} issue(s) you accepted
+                      </strong>
+                      , each on its line, with any suggested fix
                     </li>
                   </ul>
                   <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800">
-                    <strong>Note:</strong> RepoGPT never approves or requests changes, and will never push or merge code.
+                    RepoGPT only comments. It never approves, blocks, changes or merges the pull request.
                   </div>
 
                   <div className="space-y-1.5 pt-1">
                     <label htmlFor="reviews-github-pat-with-write-pull-request-optio" className="text-xs font-medium text-zinc-700">
-                      GitHub PAT with write:pull_request (optional)
+                      GitHub token that can comment on pull requests (optional)
                     </label>
                     <input id="reviews-github-pat-with-write-pull-request-optio"
                       type="password"
-                      placeholder="Uses your saved GitHub token if blank"
+                      placeholder="Leave empty to use your saved token"
                       value={publishToken}
                       onChange={(e) => setPublishToken(e.target.value)}
                       className="w-full px-3 py-2 rounded-xl bg-white border border-zinc-200 text-xs text-zinc-900 placeholder-zinc-500 focus:outline-none focus:border-emerald-500 shadow-xs"
@@ -1299,12 +1302,12 @@ export const ReviewsPage: React.FC = () => {
                     {publishMutation.isPending ? (
                       <>
                         <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                        <span>Publishing...</span>
+                        <span>Posting…</span>
                       </>
                     ) : (
                       <>
                         <Send className="w-3.5 h-3.5" />
-                        <span>Confirm & publish</span>
+                        <span>Post to GitHub</span>
                       </>
                     )}
                   </button>

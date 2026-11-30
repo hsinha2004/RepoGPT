@@ -117,7 +117,7 @@ export const DashboardPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-zinc-950 text-balance">Repositories</h1>
           <p className="text-sm text-zinc-600 mt-1 max-w-2xl text-pretty">
-            Each repository is parsed, indexed and graphed once, then ready for questions, search and reviews.
+            Add a project once. RepoGPT reads it, and then you can ask questions about it, search it and review changes.
           </p>
         </div>
 
@@ -138,7 +138,7 @@ export const DashboardPage: React.FC = () => {
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search repositories by name, language, or description..."
+            placeholder="Search by name or description…"
             className="w-full bg-white border border-zinc-200 rounded-lg pl-9 pr-4 py-2 text-sm text-zinc-900 placeholder-zinc-500 focus:outline-none focus:border-emerald-500 shadow-xs transition-colors"
           />
         </div>
@@ -270,24 +270,24 @@ export const DashboardPage: React.FC = () => {
                     <Link
                       to={`/app/repos/${repo.id}/explorer`}
                       className="p-1.5 text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 rounded-lg transition-colors"
-                      title="Code Explorer"
-                      aria-label="Code explorer"
+                      title="Browse files"
+                      aria-label="Browse files"
                     >
                       <FileCode className="size-4" />
                     </Link>
                     <Link
                       to={`/app/repos/${repo.id}/search`}
                       className="p-1.5 text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 rounded-lg transition-colors"
-                      title="Search Playground"
-                      aria-label="Code search playground"
+                      title="Search the code"
+                      aria-label="Search the code"
                     >
                       <Search className="size-4" />
                     </Link>
                     <Link
                       to={`/app/repos/${repo.id}/graph`}
                       className="p-1.5 text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 rounded-lg transition-colors"
-                      title="Dependency Graph"
-                      aria-label="Dependency graph"
+                      title="File map"
+                      aria-label="File map"
                     >
                       <Network className="size-4" />
                     </Link>
@@ -300,7 +300,7 @@ export const DashboardPage: React.FC = () => {
                         onClick={() => handleSync(repo.id)}
                         disabled={repo.status !== "ready"}
                         className="p-1.5 text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 rounded-lg transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-                        title="Sync with the latest commit"
+                        title="Get the latest changes from GitHub"
                         aria-label={`Sync repository ${repo.display_name}`}
                       >
                         <RefreshCw className={`size-4 ${repo.status === "syncing" ? "animate-spin" : ""}`} />

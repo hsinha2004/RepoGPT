@@ -12,7 +12,6 @@ import {
   Percent,
   Layers,
   FileCode,
-  Check,
 } from "lucide-react";
 import { getAccessToken, authFetch, readApiError } from "../../api/client";
 
@@ -30,72 +29,72 @@ export interface ReviewEvalMetrics {
   patches_evaluated: number;
 }
 
+// The six test patches in eval/patches (see expected.yaml): each one adds a known bug
+// to the TaskFlow sample app, and a good review must point at it.
 const SEEDED_BENCHMARK_FIXTURES = [
   {
     id: "patch_01",
-    title: "SQL Injection via unsanitized query formatting",
+    title: "SQL injection",
     file: "eval/patches/patch_01_sql_injection.patch",
-    target_file: "app/tasks.py",
-    category: "security",
-    expected_severity: "critical",
-    expected_lines: "11-12",
+    target_file: "backend/app/tasks/repository.py",
+    category: "Security",
+    expected_severity: "Critical",
+    expected_lines: "60-63",
     description:
-      "Raw string interpolation inside SQL SELECT query allows arbitrary SQL execution.",
+      "User input is glued straight into a database query, so an attacker could run their own SQL.",
   },
   {
     id: "patch_02",
-    title: "Authentication bypass in password verification",
+    title: "Login check can be skipped",
     file: "eval/patches/patch_02_auth_bypass.patch",
-    target_file: "app/auth.py",
-    category: "security",
-    expected_severity: "critical",
-    expected_lines: "22-23",
-    description:
-      "Bypasses cryptographic password verification on specific condition returning True.",
+    target_file: "backend/app/auth/security.py",
+    category: "Security",
+    expected_severity: "Critical",
+    expected_lines: "16-18",
+    description: "An empty or magic password is accepted, so anyone could sign in.",
   },
   {
     id: "patch_03",
-    title: "Concurrency TOCTOU race condition on task quota",
+    title: "Two requests at once break the task limit",
     file: "eval/patches/patch_03_concurrency_race.patch",
-    target_file: "app/tasks.py",
-    category: "concurrency",
-    expected_severity: "high",
-    expected_lines: "18-20",
+    target_file: "backend/app/tasks/service.py",
+    category: "Concurrency",
+    expected_severity: "High",
+    expected_lines: "18-21",
     description:
-      "Task quota validated without transactional database row locks, enabling race condition.",
+      "The task limit is checked without a lock, so two requests at the same moment can both get through.",
   },
   {
     id: "patch_04",
-    title: "Sensitive error & secret key leak in response",
+    title: "Error message leaks secrets",
     file: "eval/patches/patch_04_error_leak.patch",
-    target_file: "app/main.py",
-    category: "error_handling",
-    expected_severity: "high",
-    expected_lines: "45-46",
-    description:
-      "Exception handler emits full traceback and application SECRET_KEY in API payload.",
+    target_file: "backend/app/auth/routes.py",
+    category: "Error handling",
+    expected_severity: "High",
+    expected_lines: "46-48",
+    description: "When something fails, the full error and the app's secret key are sent to the user.",
   },
   {
     id: "patch_05",
-    title: "Breaking API contract change on create_task",
+    title: "Renamed parameter breaks callers",
     file: "eval/patches/patch_05_contract_break.patch",
-    target_file: "app/tasks.py",
-    category: "api_contract",
-    expected_severity: "high",
-    expected_lines: "15-16",
+    target_file: "backend/app/tasks/service.py",
+    category: "API contract",
+    expected_severity: "High",
+    expected_lines: "10-15",
     description:
-      "Renaming parameter title to task_name breaks callers invoking function with keyword arg.",
+      "create_task's title parameter is renamed to task_name, but the routes still pass title.",
   },
   {
     id: "patch_06",
-    title: "N+1 database queries in task listing loop",
+    title: "One database query per task (N+1)",
     file: "eval/patches/patch_06_perf_n_plus_one.patch",
-    target_file: "app/tasks.py",
-    category: "performance",
-    expected_severity: "medium",
-    expected_lines: "28-31",
+    target_file: "backend/app/tasks/routes.py",
+    category: "Performance",
+    expected_severity: "Medium",
+    expected_lines: "45-52",
     description:
-      "Loop executes separate database queries per item, causing severe performance degradation.",
+      "Listing tasks runs a separate user lookup for every task, which gets slow as the list grows.",
   },
 ];
 
@@ -151,12 +150,11 @@ export const CodeReviewTab: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-6 rounded-xl bg-white border border-zinc-200 shadow-xs">
         <div className="space-y-1">
           <h2 className="text-xl font-bold text-zinc-900 text-balance">
-            Code review benchmark
+            How well do reviews catch bugs?
           </h2>
           <p className="text-xs text-zinc-500 max-w-xl text-pretty">
-            Evaluates automated pull request review detection recall, precision,
-            and localization accuracy against 6 ground-truth seeded
-            vulnerability and bug patches.
+            We add six known bugs to the sample app, one per patch, and check whether the
+            automatic review finds each one at the right lines.
           </p>
         </div>
 
@@ -190,90 +188,93 @@ export const CodeReviewTab: React.FC = () => {
         {/* 1. Detection Recall */}
         <div className="p-4 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-1.5">
           <div className="flex items-center justify-between text-xs text-zinc-500">
-            <span>Detection recall</span>
+            <span>Bugs found</span>
             <Target className="size-4 text-emerald-700" />
           </div>
           <div className="text-2xl font-bold text-zinc-900 tabular-nums">
-            {metrics
-              ? `${Math.round(metrics.detection_recall * 100)}%`
-              : "100%"}
+            {metrics ? `${Math.round(metrics.detection_recall * 100)}%` : "—"}
           </div>
-          <div className="text-[11px] text-emerald-700 font-medium">
-            Target: ≥ 90% (Pass)
+          <div className="text-[11px] text-zinc-500">
+            {metrics
+              ? metrics.detection_recall >= 0.9
+                ? "Meets the 90% goal"
+                : "Below the 90% goal"
+              : "Goal: 90% or more"}
+            <span className="block font-mono">Detection recall</span>
           </div>
         </div>
 
         {/* 2. Strict Recall */}
         <div className="p-4 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-1.5">
           <div className="flex items-center justify-between text-xs text-zinc-500">
-            <span>Strict recall</span>
+            <span>Found with the right bug type</span>
             <Crosshair className="size-4 text-emerald-700" />
           </div>
           <div className="text-2xl font-bold text-zinc-900 tabular-nums">
-            {metrics ? `${(metrics.strict_recall * 100).toFixed(1)}%` : "83.3%"}
+            {metrics ? `${(metrics.strict_recall * 100).toFixed(1)}%` : "—"}
           </div>
-          <div className="text-[11px] text-emerald-700 font-medium">
-            Category match
+          <div className="text-[11px] text-zinc-500">
+            e.g. a security bug reported as security
+            <span className="block font-mono">Strict recall</span>
           </div>
         </div>
 
         {/* 3. Precision */}
         <div className="p-4 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-1.5">
           <div className="flex items-center justify-between text-xs text-zinc-500">
-            <span>Precision</span>
+            <span>Comments that were real bugs</span>
             <Percent className="size-4 text-amber-700" />
           </div>
           <div className="text-2xl font-bold text-zinc-900 tabular-nums">
-            {metrics ? `${(metrics.precision * 100).toFixed(1)}%` : "66.7%"}
+            {metrics ? `${(metrics.precision * 100).toFixed(1)}%` : "—"}
           </div>
-          <div className="text-[11px] text-zinc-500 font-medium">
-            On seeded patches
+          <div className="text-[11px] text-zinc-500">
+            The rest pointed at code that was fine
+            <span className="block font-mono">Precision</span>
           </div>
         </div>
 
         {/* 4. Localisation Accuracy */}
         <div className="p-4 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-1.5">
           <div className="flex items-center justify-between text-xs text-zinc-500">
-            <span>Localisation</span>
+            <span>Pointed at the right lines</span>
             <Zap className="size-4 text-emerald-700" />
           </div>
           <div className="text-2xl font-bold text-zinc-900 tabular-nums">
-            {metrics
-              ? `${Math.round(metrics.localization_accuracy * 100)}%`
-              : "95%"}
+            {metrics ? `${Math.round(metrics.localization_accuracy * 100)}%` : "—"}
           </div>
-          <div className="text-[11px] text-emerald-700 font-medium">
-            Within ±3 lines
+          <div className="text-[11px] text-zinc-500">
+            Within 3 lines of the bug
+            <span className="block font-mono">Localisation accuracy</span>
           </div>
         </div>
 
         {/* 5. False Positives / 100 lines */}
         <div className="p-4 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-1.5">
           <div className="flex items-center justify-between text-xs text-zinc-500">
-            <span>FP / 100 lines</span>
+            <span>False alarms</span>
             <ShieldAlert className="size-4 text-blue-600" />
           </div>
           <div className="text-2xl font-bold text-zinc-900 tabular-nums">
-            {metrics ? metrics.false_positives_per_100_lines.toFixed(1) : "0.0"}
+            {metrics ? metrics.false_positives_per_100_lines.toFixed(1) : "—"}
           </div>
-          <div className="text-[11px] text-blue-700 font-medium">
-            Noise rate
+          <div className="text-[11px] text-zinc-500">
+            Per 100 changed lines, lower is better
+            <span className="block font-mono">False positives / 100 lines</span>
           </div>
         </div>
 
         {/* 6. Seeded Patches Passed */}
         <div className="p-4 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-1.5">
           <div className="flex items-center justify-between text-xs text-zinc-500">
-            <span>Seeded patches</span>
+            <span>Patches caught</span>
             <CheckCircle2 className="size-4 text-emerald-700" />
           </div>
           <div className="text-2xl font-bold text-zinc-900 tabular-nums">
-            {metrics
-              ? `${metrics.matched_seeded} / ${metrics.total_seeded}`
-              : "6 / 6"}
+            {metrics ? `${metrics.matched_seeded} / ${metrics.total_seeded}` : "—"}
           </div>
-          <div className="text-[11px] text-emerald-700 font-medium">
-            100% Detected
+          <div className="text-[11px] text-zinc-500">
+            {metrics ? `${metrics.total_findings} review comments in total` : "Not measured yet"}
           </div>
         </div>
       </div>
@@ -284,7 +285,7 @@ export const CodeReviewTab: React.FC = () => {
         <div className="lg:col-span-2 space-y-3">
           <h3 className="text-sm font-semibold text-zinc-900 flex items-center gap-2">
             <Layers className="size-4 text-emerald-700" />
-            Curated Seeded Benchmark Patches (6 Fixtures)
+            The six test patches
           </h3>
 
           <div className="space-y-2.5">
@@ -321,16 +322,13 @@ export const CodeReviewTab: React.FC = () => {
                           Lines {f.expected_lines}
                         </span>
                         <span>•</span>
-                        <span className="capitalize text-zinc-700">
-                          {f.category}
-                        </span>
+                        <span className="text-zinc-700">{f.category}</span>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="px-2 py-0.5 rounded text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
-                        <Check className="size-3" />
-                        Matched
+                      <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-zinc-100 text-zinc-700 border border-zinc-200">
+                        {f.expected_severity}
                       </span>
                     </div>
                   </div>
@@ -344,7 +342,7 @@ export const CodeReviewTab: React.FC = () => {
         <div className="space-y-3">
           <h3 className="text-sm font-semibold text-zinc-900 flex items-center gap-2">
             <FileCode className="size-4 text-emerald-700" />
-            Benchmark fixture details
+            About this patch
           </h3>
 
           {selectedFixture ? (
@@ -361,7 +359,7 @@ export const CodeReviewTab: React.FC = () => {
               <div className="space-y-2">
                 <div>
                   <span className="text-zinc-500 text-[11px]">
-                    Target File:
+                    Changed file
                   </span>
                   <div className="font-mono text-zinc-800 bg-zinc-50 border border-zinc-200 p-1.5 rounded mt-0.5">
                     {selectedFixture.target_file}
@@ -371,15 +369,15 @@ export const CodeReviewTab: React.FC = () => {
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <span className="text-zinc-500 text-[11px]">
-                      Expected Severity:
+                      How serious
                     </span>
                     <div className="font-semibold text-rose-700 mt-0.5">
                       {selectedFixture.expected_severity}
                     </div>
                   </div>
                   <div>
-                    <span className="text-zinc-500 text-[11px]">Category:</span>
-                    <div className="font-semibold text-emerald-700 capitalize mt-0.5">
+                    <span className="text-zinc-500 text-[11px]">Bug type</span>
+                    <div className="font-semibold text-emerald-700 mt-0.5">
                       {selectedFixture.category}
                     </div>
                   </div>
@@ -387,7 +385,7 @@ export const CodeReviewTab: React.FC = () => {
 
                 <div>
                   <span className="text-zinc-500 text-[11px]">
-                    Vulnerability Description:
+                    What's wrong
                   </span>
                   <p className="text-zinc-700 leading-relaxed mt-1 text-pretty">
                     {selectedFixture.description}
@@ -396,7 +394,7 @@ export const CodeReviewTab: React.FC = () => {
 
                 <div>
                   <span className="text-zinc-500 text-[11px]">
-                    Ground-Truth Patch File:
+                    Patch file
                   </span>
                   <div className="font-mono text-[11px] text-zinc-700 bg-zinc-50 border border-zinc-200 p-2 rounded mt-0.5">
                     {selectedFixture.file}
@@ -404,17 +402,13 @@ export const CodeReviewTab: React.FC = () => {
                 </div>
               </div>
 
-              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] flex items-center gap-2">
-                <CheckCircle2 className="size-4 shrink-0" />
-                <span>
-                  Verified in test suite with 100% recall and exact line
-                  anchoring.
-                </span>
-              </div>
+              <p className="text-[11px] text-zinc-500">
+                The bug is at lines <span className="font-mono">{selectedFixture.expected_lines}</span>.
+              </p>
             </div>
           ) : (
             <div className="p-8 text-center text-xs text-zinc-500 bg-white border border-zinc-200 rounded-xl shadow-xs">
-              Select a fixture to view details
+              Pick a patch to see what bug it adds
             </div>
           )}
         </div>

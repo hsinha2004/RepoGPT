@@ -115,8 +115,11 @@ const CustomGraphNode: React.FC<{ data: GraphNodeData }> = ({ data }) => {
         </div>
 
         {data.in_cycle && (
-          <span className="px-1.5 py-0.2 rounded text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
-            Cycle
+          <span
+            title="This file is part of a loop of files that import each other"
+            className="px-1.5 py-0.5 rounded text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200"
+          >
+            Loop
           </span>
         )}
       </div>
@@ -127,11 +130,14 @@ const CustomGraphNode: React.FC<{ data: GraphNodeData }> = ({ data }) => {
 
       <div className="flex items-center justify-between mt-2 pt-1.5 border-t border-zinc-200 text-[11px] font-mono text-zinc-600 tabular-nums">
         <div className="flex items-center gap-2">
-          <span title={`Fan-in (imported by ${data.fan_in} files)`}>↓{data.fan_in}</span>
-          <span title={`Fan-out (imports ${data.fan_out} files)`}>↑{data.fan_out}</span>
+          <span title={`Used by ${data.fan_in} file${data.fan_in === 1 ? "" : "s"}`}>↓{data.fan_in}</span>
+          <span title={`Uses ${data.fan_out} file${data.fan_out === 1 ? "" : "s"}`}>↑{data.fan_out}</span>
         </div>
-        <span className="text-emerald-700 font-semibold" title="PageRank centrality">
-          PR {(data.pagerank * 100).toFixed(1)}%
+        <span
+          className="text-emerald-700 font-semibold"
+          title="Importance: how much of the code depends on this file, directly or indirectly (PageRank)"
+        >
+          {(data.pagerank * 100).toFixed(1)}%
         </span>
       </div>
 
@@ -360,7 +366,7 @@ export const GraphPage: React.FC = () => {
                   : "text-zinc-600 hover:text-zinc-900"
               }`}
             >
-              File level
+              Files
             </button>
             <button
               onClick={() => setLevel("directory")}
@@ -370,16 +376,16 @@ export const GraphPage: React.FC = () => {
                   : "text-zinc-600 hover:text-zinc-900"
               }`}
             >
-              Directory level
+              Folders
             </button>
           </div>
 
           {/* Search within graph */}
           <div className="relative">
             <Search className="size-3.5 text-zinc-500 absolute left-3 top-2.5" />
-            <input aria-label="Filter graph nodes"
+            <input aria-label="Find a file in the graph"
               type="text"
-              placeholder="Filter graph nodes..."
+              placeholder="Find a file…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-8 pr-3 py-1 text-xs bg-white border border-zinc-200 rounded-lg text-zinc-900 placeholder-zinc-500 focus:outline-none focus:border-emerald-500 w-48 shadow-xs"
@@ -387,7 +393,7 @@ export const GraphPage: React.FC = () => {
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery("")}
-                aria-label="Clear filter query"
+                aria-label="Clear search"
                 className="absolute right-2.5 top-2 text-zinc-500 hover:text-zinc-700 cursor-pointer"
               >
                 <X className="size-3" />
@@ -402,20 +408,20 @@ export const GraphPage: React.FC = () => {
             <span className="size-2 rounded-full bg-emerald-700" />
             <span>
               {graphData?.total_nodes ?? graphData?.node_count ?? graphData?.nodes?.length ?? 0}{" "}
-              Nodes
+              files
             </span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="size-2 rounded-full bg-zinc-400" />
             <span>
               {graphData?.total_edges ?? graphData?.edge_count ?? graphData?.edges?.length ?? 0}{" "}
-              Edges
+              imports
             </span>
           </div>
           {graphData?.cycles && graphData.cycles.length > 0 && (
             <div className="flex items-center gap-1.5 text-rose-700 font-semibold">
               <AlertTriangle className="size-3.5" />
-              <span>{graphData.cycles.length} Cycles</span>
+              <span>{graphData.cycles.length} import loops</span>
             </div>
           )}
         </div>
@@ -429,7 +435,7 @@ export const GraphPage: React.FC = () => {
               onChange={(e) => setIncludeCalls(e.target.checked)}
               className="rounded bg-white border-zinc-300 text-emerald-700 focus:ring-0"
             />
-            <span>Heuristic calls</span>
+            <span title="Also show likely function calls between files (guessed from names, shown dashed)">Function calls</span>
           </label>
 
           <label htmlFor="graph-external-pkgs" className="flex items-center gap-1.5 text-xs text-zinc-600 cursor-pointer">
@@ -439,13 +445,13 @@ export const GraphPage: React.FC = () => {
               onChange={(e) => setIncludeExternal(e.target.checked)}
               className="rounded bg-white border-zinc-300 text-emerald-700 focus:ring-0"
             />
-            <span>External pkgs</span>
+            <span title="Also show outside libraries such as fastapi or react">Libraries</span>
           </label>
 
           {/* Depth selector */}
           <div className="flex items-center gap-1.5 text-xs text-zinc-600">
             <Sliders className="size-3" />
-            <span>Depth:</span>
+            <span title="How many folder levels to show in the Folders view">Folder depth</span>
             <select id="graph-external-pkgs"
               value={depth}
               onChange={(e) => setDepth(Number(e.target.value))}
@@ -464,7 +470,7 @@ export const GraphPage: React.FC = () => {
               onClick={() => setFocus("")}
               className="flex items-center gap-1 px-2 py-0.5 rounded text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors cursor-pointer"
             >
-              <span>Focus: {focus.split("/").pop()}</span>
+              <span>Showing: {focus.split("/").pop()}</span>
               <X className="size-3" />
             </button>
           )}
@@ -472,13 +478,17 @@ export const GraphPage: React.FC = () => {
           <button
             onClick={() => refetch()}
             className="p-1.5 rounded-lg border border-zinc-200 bg-white text-zinc-600 hover:text-zinc-900 transition-colors cursor-pointer shadow-xs"
-            title="Refresh graph"
-            aria-label="Refresh graph layout"
+            title="Redraw the graph"
+            aria-label="Redraw the graph"
           >
             <RefreshCw className={`size-3.5 ${isLoading || isLayouting ? "animate-spin text-emerald-700" : ""}`} />
           </button>
         </div>
       </div>
+      <p className="px-6 py-2 border-b border-zinc-200 bg-white text-xs text-zinc-600 text-pretty">
+        Each box is a file and each arrow means one file imports another. ↓ is how many files use
+        it, ↑ is how many it uses, and the % is its importance. Click a box for details.
+      </p>
 
       {/* Main Canvas Area */}
       <div className="flex-1 relative w-full h-full">
@@ -495,11 +505,11 @@ export const GraphPage: React.FC = () => {
             <div className="size-10 rounded-xl bg-white border border-zinc-200 flex items-center justify-center text-zinc-500 mb-3 shadow-xs">
               <FileCode className="size-5 text-emerald-700" />
             </div>
-            <h3 className="text-sm font-semibold text-zinc-900 text-balance">No dependency connections found</h3>
+            <h3 className="text-sm font-semibold text-zinc-900 text-balance">No connections to show</h3>
             <p className="text-xs text-zinc-500 max-w-sm mt-1 text-pretty">
               {searchQuery
-                ? `No nodes match filter "${searchQuery}".`
-                : "This repository contains standalone files without internal imports. Check \"External pkgs\" above to visualize external library dependencies."}
+                ? `No file matches "${searchQuery}".`
+                : "None of these files import each other. Tick \"Libraries\" above to see the outside libraries they use."}
             </p>
           </div>
         )}
@@ -550,7 +560,7 @@ export const GraphPage: React.FC = () => {
               </div>
               <button
                 onClick={() => setSelectedNode(null)}
-                aria-label="Close module details"
+                aria-label="Close file details"
                 className="p-1 rounded-lg text-zinc-500 hover:text-zinc-700 hover:bg-zinc-200 transition-colors cursor-pointer"
               >
                 <X className="size-4" />
@@ -560,19 +570,19 @@ export const GraphPage: React.FC = () => {
             {/* Metrics Grid */}
             <div className="p-4 border-b border-zinc-200 grid grid-cols-3 gap-2 bg-zinc-50/50 text-center">
               <div className="p-2 rounded-lg bg-white border border-zinc-200 shadow-xs">
-                <span className="text-[11px] text-zinc-500 block">PageRank</span>
+                <span className="text-[11px] text-zinc-500 block" title="PageRank">Importance</span>
                 <span className="font-mono text-xs font-bold text-emerald-700 tabular-nums">
                   {(selectedNode.pagerank * 100).toFixed(2)}%
                 </span>
               </div>
               <div className="p-2 rounded-lg bg-white border border-zinc-200 shadow-xs">
-                <span className="text-[11px] text-zinc-500 block">Fan-In</span>
+                <span className="text-[11px] text-zinc-500 block" title="Fan-in">Used by</span>
                 <span className="font-mono text-xs font-bold text-zinc-700 tabular-nums">
                   {selectedNode.fan_in}
                 </span>
               </div>
               <div className="p-2 rounded-lg bg-white border border-zinc-200 shadow-xs">
-                <span className="text-[11px] text-zinc-500 block">Fan-Out</span>
+                <span className="text-[11px] text-zinc-500 block" title="Fan-out">Uses</span>
                 <span className="font-mono text-xs font-bold text-amber-700 tabular-nums">
                   {selectedNode.fan_out}
                 </span>
@@ -584,9 +594,9 @@ export const GraphPage: React.FC = () => {
               <div role="alert" className="m-4 p-3 rounded-lg bg-rose-50 border border-rose-200 flex items-start gap-2.5 text-xs text-rose-700">
                 <AlertTriangle className="size-4 shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-semibold block">Circular dependency warning</span>
+                  <span className="font-semibold block">Part of an import loop</span>
                   <span className="text-[11px] text-rose-700 text-pretty">
-                    This module participates in one or more import cycles. Refactor dependencies to decouple.
+                    This file and others import each other in a circle. That makes them hard to change or test separately.
                   </span>
                 </div>
               </div>
@@ -598,10 +608,10 @@ export const GraphPage: React.FC = () => {
               <div>
                 <span className="text-xs font-semibold text-zinc-900 block mb-2 flex items-center gap-1.5">
                   <ArrowRight className="size-3.5 text-zinc-700 rotate-180" />
-                  <span className="tabular-nums">Imported By ({incomingDependencies.length})</span>
+                  <span className="tabular-nums">Used by ({incomingDependencies.length})</span>
                 </span>
                 {incomingDependencies.length === 0 ? (
-                  <p className="text-[11px] text-zinc-500 italic">No incoming imports (entry point or leaf)</p>
+                  <p className="text-[11px] text-zinc-500">No file imports this one. It may be a starting point, like main.py.</p>
                 ) : (
                   <div className="space-y-1">
                     {incomingDependencies.map((dep, idx) => (
@@ -629,10 +639,10 @@ export const GraphPage: React.FC = () => {
               <div>
                 <span className="text-xs font-semibold text-zinc-900 block mb-2 flex items-center gap-1.5">
                   <ArrowRight className="size-3.5 text-amber-700" />
-                  <span className="tabular-nums">Imports ({outgoingDependencies.length})</span>
+                  <span className="tabular-nums">Uses ({outgoingDependencies.length})</span>
                 </span>
                 {outgoingDependencies.length === 0 ? (
-                  <p className="text-[11px] text-zinc-500 italic">No outgoing imports (leaf dependency)</p>
+                  <p className="text-[11px] text-zinc-500">This file does not import other project files.</p>
                 ) : (
                   <div className="space-y-1">
                     {outgoingDependencies.map((dep, idx) => (
@@ -667,7 +677,7 @@ export const GraphPage: React.FC = () => {
                   className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-zinc-200 text-zinc-800 hover:bg-zinc-100 transition-colors cursor-pointer shadow-xs"
                 >
                   <Eye className="size-3.5 text-emerald-700" />
-                  <span>Focus in graph</span>
+                  <span>Show only its neighbours</span>
                 </button>
 
                 {!selectedNode.is_external && (
@@ -676,7 +686,7 @@ export const GraphPage: React.FC = () => {
                     className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-zinc-200 text-zinc-800 hover:bg-zinc-100 transition-colors shadow-xs"
                   >
                     <FileCode className="size-3.5 text-zinc-700" />
-                    <span>View in explorer</span>
+                    <span>Open file</span>
                   </Link>
                 )}
               </div>
@@ -685,14 +695,14 @@ export const GraphPage: React.FC = () => {
                 onClick={() =>
                   navigate(
                     `/app/repos/${repoId}/chat?q=${encodeURIComponent(
-                      `Explain the architecture, role, and incoming dependencies of module ${selectedNode.id}`
+                      `What does ${selectedNode.id} do, and which files use it?`
                     )}`
                   )
                 }
                 className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-700 text-white hover:bg-emerald-800 transition-colors shadow-xs cursor-pointer"
               >
                 <MessageSquare className="size-3.5" />
-                <span>Ask RepoGPT about this module</span>
+                <span>Ask RepoGPT about this file</span>
               </button>
             </div>
           </div>
