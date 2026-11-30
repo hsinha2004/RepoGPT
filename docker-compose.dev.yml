@@ -14,6 +14,12 @@ services:
       - repo_data:/data
       - model_cache:/models
 
+  worker-eval:
+    volumes:
+      - ./backend/app:/app/app
+      - repo_data:/data
+      - model_cache:/models
+
   frontend:
     image: node:22-alpine
     working_dir: /app

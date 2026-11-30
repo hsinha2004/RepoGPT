@@ -152,17 +152,11 @@ class EvaluationRunner:
         repo_id: str,
         benchmark_id: str,
         strategies: list[str],
-        router_mode: str = "hybrid",
         k_values: list[int] | None = None,
         generate_answers: bool = True,
         llm_judge: bool = False,
-        vector_store: str = "chroma",
-        embedding_model: str | None = None,
     ) -> dict[str, Any]:
         """Executes full evaluation across questions and strategies, saving results."""
-        # Retrieval always uses the repository's indexed store and embedding model; the
-        # requested values are recorded on the run for reproducibility.
-        _ = (router_mode, vector_store, embedding_model)
         model = resolve_model_name(self.settings)
         ks = k_values or [1, 3, 5, 10]
         max_k = max(ks)

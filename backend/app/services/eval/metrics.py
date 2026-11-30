@@ -258,3 +258,70 @@ def compute_percentiles(values: list[float]) -> tuple[float, float]:
     p50_idx = int(0.50 * (n - 1))
     p95_idx = int(0.95 * (n - 1))
     return round(sorted_v[p50_idx], 2), round(sorted_v[p95_idx], 2)
+
+
+def summarize_live_metrics(messages: list[dict[str, Any]], today: Any) -> dict[str, Any]:
+    """Live tab metrics from saved assistant messages of the last 7 days (§13.4 Evaluation).
+
+    ``today`` is a ``date``; messages need ``created_at`` (datetime) and may carry
+    ``latency_ms.total``, ``usage.total_tokens`` / ``usage.cost_usd``, ``confidence.score``
+    and ``feedback.rating`` ("up" / "down"). A day with no unknown-priced answers reports a
+    cost; any answer from a model without a price makes that day's cost None.
+    """
+    from datetime import timedelta
+
+    days = [(today - timedelta(days=i)).isoformat() for i in range(6, -1, -1)]
+    count = dict.fromkeys(days, 0)
+    latencies: dict[str, list[float]] = {d: [] for d in days}
+    tokens = dict.fromkeys(days, 0)
+    cost: dict[str, float | None] = dict.fromkeys(days, 0.0)
+    bins = [0] * 10
+    up = down = 0
+
+    for m in messages:
+        day = m["created_at"].date().isoformat()
+        if day not in count:
+            continue
+        count[day] += 1
+        total_ms = (m.get("latency_ms") or {}).get("total")
+        if isinstance(total_ms, int | float):
+            latencies[day].append(float(total_ms))
+        usage = m.get("usage") or {}
+        tokens[day] += int(usage.get("total_tokens") or 0)
+        day_cost, msg_cost = cost[day], usage.get("cost_usd")
+        cost[day] = (
+            None
+            if day_cost is None or (usage and msg_cost is None)
+            else day_cost + (msg_cost or 0.0)
+        )
+        score = (m.get("confidence") or {}).get("score")
+        if isinstance(score, int | float):
+            bins[min(int(score * 10), 9)] += 1
+        rating = (m.get("feedback") or {}).get("rating")
+        up += rating == "up"
+        down += rating == "down"
+
+    latency_rows = []
+    for d in days:
+        p50, p95 = compute_percentiles(latencies[d])
+        latency_rows.append({"date": d, "p50": p50, "p95": p95})
+    return {
+        "questions_per_day": [{"date": d, "count": count[d]} for d in days],
+        "latency_p50_p95": latency_rows,
+        "tokens_and_cost": [
+            {
+                "date": d,
+                "tokens": tokens[d],
+                "cost_usd": None if (c := cost[d]) is None else round(c, 6),
+            }
+            for d in days
+        ],
+        "satisfaction_gauge": {
+            "positive_ratings": up,
+            "negative_ratings": down,
+            "ratio": round(up / (up + down), 4) if up + down else None,
+        },
+        "confidence_distribution": [
+            {"range": f"{i * 10}-{(i + 1) * 10}%", "count": bins[i]} for i in range(10)
+        ],
+    }

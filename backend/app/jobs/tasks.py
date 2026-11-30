@@ -182,12 +182,9 @@ async def _async_eval_runner(run_id: str, runner: Any | None = None) -> dict[str
             repo_id=str(run["repo_id"]),
             benchmark_id=str(run["benchmark_id"]),
             strategies=list(run.get("strategies") or []),
-            router_mode=run.get("router_mode", "hybrid"),
             k_values=run.get("k_values"),
             generate_answers=bool(run.get("generate_answers", True)),
             llm_judge=bool(run.get("llm_judge", False)),
-            vector_store=run.get("vector_store", "chroma"),
-            embedding_model=run.get("embedding_model"),
         )
         return result
     except Exception as exc:
@@ -245,14 +242,17 @@ STALE_MESSAGE = "Stopped responding and was marked failed. Start it again to ret
 
 
 async def _async_reap_stuck_work() -> dict[str, int]:
-    """Mark jobs, runs and reviews stuck in a running state past their hard limit as failed."""
+    """Fail work that has been *running* longer than its hard limit (its worker died).
+
+    Queued work is never reaped: waiting behind other jobs is not a failure.
+    """
     now = datetime.now(UTC)
     ingest_cutoff = now - timedelta(seconds=TIME_LIMITS["ingest"][1])
     eval_cutoff = now - timedelta(seconds=TIME_LIMITS["eval"][1])
     review_cutoff = now - timedelta(seconds=TIME_LIMITS["review"][1])
 
     jobs = await get_collection("jobs").update_many(
-        {"status": {"$in": ["queued", "running"]}, "created_at": {"$lt": ingest_cutoff}},
+        {"status": "running", "started_at": {"$lt": ingest_cutoff}},
         {
             "$set": {
                 "status": "failed",
@@ -262,20 +262,17 @@ async def _async_reap_stuck_work() -> dict[str, int]:
             }
         },
     )
-    # Eval runs store created_at as an ISO string.
+    # Eval runs store timestamps as ISO strings; updated_at moves on every progress update.
     runs = await get_collection("eval_runs").update_many(
-        {
-            "status": {"$in": ["queued", "running"]},
-            "created_at": {"$lt": eval_cutoff.isoformat()},
-        },
+        {"status": "running", "updated_at": {"$lt": eval_cutoff.isoformat()}},
         {"$set": {"status": "failed", "error": STALE_MESSAGE, "current_stage": "Failed"}},
     )
     reviews = await get_collection("reviews").update_many(
-        {"status": {"$in": ["pending", "running"]}, "created_at": {"$lt": review_cutoff}},
+        {"status": "running", "updated_at": {"$lt": review_cutoff}},
         {"$set": {"status": "failed", "error": STALE_MESSAGE, "updated_at": now}},
     )
     stuck_repos = await get_collection("repositories").update_many(
-        {"status": {"$in": ["queued", "processing"]}, "updated_at": {"$lt": ingest_cutoff}},
+        {"status": "processing", "updated_at": {"$lt": ingest_cutoff}},
         {"$set": {"status": "failed", "status_message": STALE_MESSAGE, "updated_at": now}},
     )
     counts = {

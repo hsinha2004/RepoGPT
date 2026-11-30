@@ -44,6 +44,18 @@ from app.services.retrieval.embedding_model import repo_embedding_model
 logger = logging.getLogger(__name__)
 
 
+async def delete_owned_children(
+    parent_col: str, parent_query: dict[str, Any], child_col: str, child_key: str
+) -> int:
+    """Delete parent documents and the child documents that point at them by string id."""
+    parents = get_collection(parent_col)
+    ids = [str(d["_id"]) for d in await parents.find(parent_query, {"_id": 1}).to_list(None)]
+    if ids:
+        await get_collection(child_col).delete_many({child_key: {"$in": ids}})
+    res = await parents.delete_many(parent_query)
+    return int(res.deleted_count)
+
+
 class RepoDeletionService:
     """Purges all persistent artifacts for a repository across Mongo, vectors, and disk (§11.16)."""
 
@@ -76,8 +88,22 @@ class RepoDeletionService:
         await self.file_repo.delete_for_repo(repo_id)
         await self.repo_repo.delete_repository(repo_id)
 
-        # Delete jobs, overviews, and other auxiliary collections
-        for col_name in ["jobs", "repo_overviews", "graph_edges", "reviews"]:
+        # Everything else derived from the repository, including chats that quote its code.
+        try:
+            await delete_owned_children(
+                "conversations", {"repo_id": repo_id}, "messages", "conversation_id"
+            )
+            await delete_owned_children("eval_runs", {"repo_id": repo_id}, "eval_results", "run_id")
+        except Exception as e:
+            logger.warning("Error deleting chats/eval runs for repo %s: %s", repo_id, e)
+        for col_name in [
+            "jobs",
+            "repo_overviews",
+            "graph_edges",
+            "reviews",
+            "repo_members",
+            "skipped_files",
+        ]:
             try:
                 col = get_collection(col_name)
                 await col.delete_many({"repo_id": repo_id})

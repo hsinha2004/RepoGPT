@@ -71,18 +71,11 @@ async def check_sliding_window_limit(
 
 
 def rate_limit(limit_func: Callable[[Request], int], scope: str) -> Callable[[Request], Any]:
-    """Dependency factory for rate limiting."""
+    """Per-client-IP rate limit dependency (per-user limits use check_sliding_window_limit)."""
 
     async def dependency(request: Request) -> None:
         limit = limit_func(request)
-        if scope in ("ip", "auth"):
-            client_id = get_client_ip(request)
-        else:
-            # per-user scope
-            user = getattr(request.state, "user", None)
-            client_id = str(user.get("_id")) if user else get_client_ip(request)
-
-        key = f"rl:{scope}:{client_id}"
+        key = f"rl:{scope}:{get_client_ip(request)}"
         await check_sliding_window_limit(key, limit=limit, window_seconds=60)
 
     return dependency

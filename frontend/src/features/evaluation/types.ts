@@ -126,11 +126,13 @@ export interface EvalQuestionResult {
 export interface EvalLiveMetrics {
   questions_per_day: { date: string; count: number }[];
   latency_p50_p95: { date: string; p50: number; p95: number }[];
-  tokens_and_cost: { date: string; tokens: number; cost_usd: number }[];
+  /** cost_usd is null on a day that used a model without a known price. */
+  tokens_and_cost: { date: string; tokens: number; cost_usd: number | null }[];
   satisfaction_gauge: {
     positive_ratings: number;
     negative_ratings: number;
-    ratio: number;
+    /** null until someone rates an answer. */
+    ratio: number | null;
   };
   confidence_distribution: { range: string; count: number }[];
 }

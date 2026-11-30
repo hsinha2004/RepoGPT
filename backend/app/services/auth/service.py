@@ -2,6 +2,7 @@
 Authentication service implementing Argon2id, JWT, refresh rotation, reuse detection, and CSRF.
 """
 
+import functools
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -23,6 +24,11 @@ from app.core.security import (
 from app.db.repositories.audit import AuditLogRepository
 from app.db.repositories.sessions import SessionRepository
 from app.db.repositories.users import UserRepository
+
+
+@functools.cache
+def _dummy_password_hash() -> str:
+    return hash_password("not-a-real-password-0f9c2e")
 
 
 class AuthService:
@@ -93,6 +99,9 @@ class AuthService:
         generic_error = "Invalid email or password"
 
         if not user:
+            # Spend the same Argon2 time as a real check so response time does not reveal
+            # which emails have accounts.
+            verify_password(password, _dummy_password_hash())
             raise UnauthorizedError(generic_error)
 
         user_id = str(user["_id"])
@@ -240,6 +249,16 @@ class AuthService:
             target_id=user_id,
             metadata={"revoked_count": count},
         )
+
+    async def replace_all_sessions(
+        self, user_id: str, role: str, ip: str = "", user_agent: str = ""
+    ) -> tuple[str, str, str]:
+        """Sign out every session of the user and start a new one for this device.
+
+        Used after a password change, so a stolen refresh token stops working.
+        """
+        await self.session_repo.revoke_all_for_user(user_id)
+        return await self._issue_session(user_id, role, ip, user_agent)
 
     async def _issue_session(
         self,

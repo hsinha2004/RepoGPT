@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import time
 from collections.abc import AsyncIterator
@@ -11,7 +12,8 @@ import structlog
 from app.agents.qa_graph import QAGraphRunner
 from app.agents.state import QAState
 from app.core.config import Settings
-from app.core.errors import NotFoundError
+from app.core.errors import NotFoundError, QuotaExceededError
+from app.core.quotas import check_and_consume_quota
 from app.db.redis import get_redis
 from app.db.repositories.conversations import ConversationRepository
 from app.db.repositories.messages import MessageRepository
@@ -273,6 +275,13 @@ class ChatService:
                 cached=False,
             )
             await self.conv_repo.increment_message_count(conversation_id, 1)
+
+            tokens_used = int((usage_data or {}).get("total_tokens") or 0)
+            if tokens_used:
+                # Counted after the fact; an answer that crosses the limit is still delivered and
+                # the next question is refused by ensure_quota_left.
+                with contextlib.suppress(QuotaExceededError):
+                    await check_and_consume_quota(user_id, "tokens", amount=tokens_used)
 
             # Populate answer cache for first-turn questions
             if is_first_turn:

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 
@@ -17,6 +19,31 @@ async def test_eval_api_endpoints_lifecycle(monkeypatch: pytest.MonkeyPatch) -> 
         LLM_MODEL="fake-model",
     )
     app = create_app()
+
+    # Tests run without MongoDB: uploads and chat messages live in in-memory collections.
+    from app.api.v1.eval import get_benchmark_repo
+    from app.db.repositories import eval_runs
+    from app.db.repositories.benchmarks import BenchmarkRepository
+    from tests.fake_mongo import FakeCollection
+
+    bench_col = FakeCollection()
+    app.dependency_overrides[get_benchmark_repo] = lambda: BenchmarkRepository(bench_col)
+    now = datetime.now(UTC)
+    messages = FakeCollection(
+        [
+            {
+                "role": "assistant",
+                "user_id": "user_eval_1",
+                "created_at": now,
+                "latency_ms": {"total": 1200.0},
+                "usage": {"total_tokens": 900, "cost_usd": 0.001},
+                "confidence": {"score": 0.82},
+                "feedback": {"rating": "up"},
+            },
+            {"role": "assistant", "user_id": "someone_else", "created_at": now},
+        ]
+    )
+    monkeypatch.setattr(eval_runs, "get_collection", lambda name: messages)
 
     # Create dummy user auth token
     user_token = create_access_token(
@@ -76,8 +103,15 @@ async def test_eval_api_endpoints_lifecycle(monkeypatch: pytest.MonkeyPatch) -> 
         live_res = await client.get("/api/v1/eval/live", headers=auth_headers)
         assert live_res.status_code == 200
         live_data = live_res.json()
-        assert "questions_per_day" in live_data
-        assert "confidence_distribution" in live_data
+        # Only this user's answers count, and satisfaction comes from real ratings.
+        assert sum(d["count"] for d in live_data["questions_per_day"]) == 1
+        assert live_data["satisfaction_gauge"] == {
+            "positive_ratings": 1,
+            "negative_ratings": 0,
+            "ratio": 1.0,
+        }
+        assert live_data["confidence_distribution"][8]["count"] == 1
+        assert live_data["tokens_and_cost"][-1]["tokens"] == 900
 
         # 7. Upload Custom Benchmark
         yaml_content = """name: custom-unit-test

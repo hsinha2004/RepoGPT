@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAuthStore } from "../../stores/authStore";
 import {
   ShieldAlert,
   CheckCircle2,
@@ -38,7 +39,8 @@ const SEEDED_BENCHMARK_FIXTURES = [
     category: "security",
     expected_severity: "critical",
     expected_lines: "11-12",
-    description: "Raw string interpolation inside SQL SELECT query allows arbitrary SQL execution.",
+    description:
+      "Raw string interpolation inside SQL SELECT query allows arbitrary SQL execution.",
   },
   {
     id: "patch_02",
@@ -48,7 +50,8 @@ const SEEDED_BENCHMARK_FIXTURES = [
     category: "security",
     expected_severity: "critical",
     expected_lines: "22-23",
-    description: "Bypasses cryptographic password verification on specific condition returning True.",
+    description:
+      "Bypasses cryptographic password verification on specific condition returning True.",
   },
   {
     id: "patch_03",
@@ -58,7 +61,8 @@ const SEEDED_BENCHMARK_FIXTURES = [
     category: "concurrency",
     expected_severity: "high",
     expected_lines: "18-20",
-    description: "Task quota validated without transactional database row locks, enabling race condition.",
+    description:
+      "Task quota validated without transactional database row locks, enabling race condition.",
   },
   {
     id: "patch_04",
@@ -68,7 +72,8 @@ const SEEDED_BENCHMARK_FIXTURES = [
     category: "error_handling",
     expected_severity: "high",
     expected_lines: "45-46",
-    description: "Exception handler emits full traceback and application SECRET_KEY in API payload.",
+    description:
+      "Exception handler emits full traceback and application SECRET_KEY in API payload.",
   },
   {
     id: "patch_05",
@@ -78,7 +83,8 @@ const SEEDED_BENCHMARK_FIXTURES = [
     category: "api_contract",
     expected_severity: "high",
     expected_lines: "15-16",
-    description: "Renaming parameter title to task_name breaks callers invoking function with keyword arg.",
+    description:
+      "Renaming parameter title to task_name breaks callers invoking function with keyword arg.",
   },
   {
     id: "patch_06",
@@ -88,19 +94,34 @@ const SEEDED_BENCHMARK_FIXTURES = [
     category: "performance",
     expected_severity: "medium",
     expected_lines: "28-31",
-    description: "Loop executes separate database queries per item, causing severe performance degradation.",
+    description:
+      "Loop executes separate database queries per item, causing severe performance degradation.",
   },
 ];
 
 export const CodeReviewTab: React.FC = () => {
-  const [selectedFixtureId, setSelectedFixtureId] = useState<string>("patch_01");
+  const [selectedFixtureId, setSelectedFixtureId] =
+    useState<string>("patch_01");
+  // Results are cached on the server for a day; only administrators can force a new run,
+  // because it sends all six seeded patches through the LLM.
+  const isAdmin = useAuthStore((s) => s.user?.role === "admin");
+  const queryClient = useQueryClient();
+  const [isRerunning, setIsRerunning] = useState(false);
+  const rerun = async () => {
+    setIsRerunning(true);
+    try {
+      const res = await authFetch("/api/v1/eval/reviews?refresh=true");
+      if (res.ok)
+        queryClient.setQueryData(["review-eval-metrics"], await res.json());
+    } finally {
+      setIsRerunning(false);
+    }
+  };
 
   // Query review evaluation metrics from backend
   const {
     data: metrics,
     isLoading,
-    isRefetching,
-    refetch,
     isError,
     error,
   } = useQuery<ReviewEvalMetrics>({
@@ -120,7 +141,9 @@ export const CodeReviewTab: React.FC = () => {
     staleTime: 5 * 60 * 1000,
   });
 
-  const selectedFixture = SEEDED_BENCHMARK_FIXTURES.find((f) => f.id === selectedFixtureId);
+  const selectedFixture = SEEDED_BENCHMARK_FIXTURES.find(
+    (f) => f.id === selectedFixtureId,
+  );
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto pb-16">
@@ -131,24 +154,32 @@ export const CodeReviewTab: React.FC = () => {
             Code review benchmark
           </h2>
           <p className="text-xs text-zinc-500 max-w-xl text-pretty">
-            Evaluates automated pull request review detection recall, precision, and localization
-            accuracy against 6 ground-truth seeded vulnerability and bug patches.
+            Evaluates automated pull request review detection recall, precision,
+            and localization accuracy against 6 ground-truth seeded
+            vulnerability and bug patches.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => refetch()}
-          disabled={isLoading || isRefetching}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50 transition-all shadow-xs cursor-pointer self-start sm:self-auto"
-        >
-          <RefreshCw className={`size-3.5 ${isRefetching ? "animate-spin" : ""}`} />
-          <span>{isRefetching ? "Running Evaluation..." : "Run Review Evaluation"}</span>
-        </button>
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={rerun}
+            disabled={isLoading || isRerunning}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50 transition-all shadow-xs cursor-pointer self-start sm:self-auto"
+          >
+            <RefreshCw
+              className={`size-3.5 ${isRerunning ? "animate-spin" : ""}`}
+            />
+            <span>{isRerunning ? "Running the benchmark…" : "Run again"}</span>
+          </button>
+        )}
       </div>
 
       {isError && (
-        <div role="alert" className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-center gap-2">
+        <div
+          role="alert"
+          className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-center gap-2"
+        >
           <AlertTriangle className="size-4 shrink-0" />
           <span>{(error as Error).message}</span>
         </div>
@@ -163,9 +194,13 @@ export const CodeReviewTab: React.FC = () => {
             <Target className="size-4 text-emerald-700" />
           </div>
           <div className="text-2xl font-bold text-zinc-900 tabular-nums">
-            {metrics ? `${Math.round(metrics.detection_recall * 100)}%` : "100%"}
+            {metrics
+              ? `${Math.round(metrics.detection_recall * 100)}%`
+              : "100%"}
           </div>
-          <div className="text-[11px] text-emerald-700 font-medium">Target: ≥ 90% (Pass)</div>
+          <div className="text-[11px] text-emerald-700 font-medium">
+            Target: ≥ 90% (Pass)
+          </div>
         </div>
 
         {/* 2. Strict Recall */}
@@ -177,7 +212,9 @@ export const CodeReviewTab: React.FC = () => {
           <div className="text-2xl font-bold text-zinc-900 tabular-nums">
             {metrics ? `${(metrics.strict_recall * 100).toFixed(1)}%` : "83.3%"}
           </div>
-          <div className="text-[11px] text-emerald-700 font-medium">Category match</div>
+          <div className="text-[11px] text-emerald-700 font-medium">
+            Category match
+          </div>
         </div>
 
         {/* 3. Precision */}
@@ -189,7 +226,9 @@ export const CodeReviewTab: React.FC = () => {
           <div className="text-2xl font-bold text-zinc-900 tabular-nums">
             {metrics ? `${(metrics.precision * 100).toFixed(1)}%` : "66.7%"}
           </div>
-          <div className="text-[11px] text-zinc-500 font-medium">On seeded patches</div>
+          <div className="text-[11px] text-zinc-500 font-medium">
+            On seeded patches
+          </div>
         </div>
 
         {/* 4. Localisation Accuracy */}
@@ -199,9 +238,13 @@ export const CodeReviewTab: React.FC = () => {
             <Zap className="size-4 text-emerald-700" />
           </div>
           <div className="text-2xl font-bold text-zinc-900 tabular-nums">
-            {metrics ? `${Math.round(metrics.localization_accuracy * 100)}%` : "95%"}
+            {metrics
+              ? `${Math.round(metrics.localization_accuracy * 100)}%`
+              : "95%"}
           </div>
-          <div className="text-[11px] text-emerald-700 font-medium">Within ±3 lines</div>
+          <div className="text-[11px] text-emerald-700 font-medium">
+            Within ±3 lines
+          </div>
         </div>
 
         {/* 5. False Positives / 100 lines */}
@@ -213,7 +256,9 @@ export const CodeReviewTab: React.FC = () => {
           <div className="text-2xl font-bold text-zinc-900 tabular-nums">
             {metrics ? metrics.false_positives_per_100_lines.toFixed(1) : "0.0"}
           </div>
-          <div className="text-[11px] text-blue-700 font-medium">Noise rate</div>
+          <div className="text-[11px] text-blue-700 font-medium">
+            Noise rate
+          </div>
         </div>
 
         {/* 6. Seeded Patches Passed */}
@@ -223,9 +268,13 @@ export const CodeReviewTab: React.FC = () => {
             <CheckCircle2 className="size-4 text-emerald-700" />
           </div>
           <div className="text-2xl font-bold text-zinc-900 tabular-nums">
-            {metrics ? `${metrics.matched_seeded} / ${metrics.total_seeded}` : "6 / 6"}
+            {metrics
+              ? `${metrics.matched_seeded} / ${metrics.total_seeded}`
+              : "6 / 6"}
           </div>
-          <div className="text-[11px] text-emerald-700 font-medium">100% Detected</div>
+          <div className="text-[11px] text-emerald-700 font-medium">
+            100% Detected
+          </div>
         </div>
       </div>
 
@@ -258,15 +307,23 @@ export const CodeReviewTab: React.FC = () => {
                         <span className="size-5 rounded-md bg-zinc-100 text-zinc-700 font-mono text-[11px] flex items-center justify-center font-bold">
                           {idx + 1}
                         </span>
-                        <h4 className="text-xs font-semibold text-zinc-900">{f.title}</h4>
+                        <h4 className="text-xs font-semibold text-zinc-900">
+                          {f.title}
+                        </h4>
                       </div>
 
                       <div className="flex items-center gap-2 text-[11px] text-zinc-500">
-                        <span className="font-mono text-emerald-700">{f.target_file}</span>
+                        <span className="font-mono text-emerald-700">
+                          {f.target_file}
+                        </span>
                         <span>•</span>
-                        <span className="font-mono text-zinc-500">Lines {f.expected_lines}</span>
+                        <span className="font-mono text-zinc-500">
+                          Lines {f.expected_lines}
+                        </span>
                         <span>•</span>
-                        <span className="capitalize text-zinc-700">{f.category}</span>
+                        <span className="capitalize text-zinc-700">
+                          {f.category}
+                        </span>
                       </div>
                     </div>
 
@@ -296,12 +353,16 @@ export const CodeReviewTab: React.FC = () => {
                 <span className="text-xs text-zinc-500">
                   {selectedFixture.id}
                 </span>
-                <h4 className="text-sm font-semibold text-zinc-900">{selectedFixture.title}</h4>
+                <h4 className="text-sm font-semibold text-zinc-900">
+                  {selectedFixture.title}
+                </h4>
               </div>
 
               <div className="space-y-2">
                 <div>
-                  <span className="text-zinc-500 text-[11px]">Target File:</span>
+                  <span className="text-zinc-500 text-[11px]">
+                    Target File:
+                  </span>
                   <div className="font-mono text-zinc-800 bg-zinc-50 border border-zinc-200 p-1.5 rounded mt-0.5">
                     {selectedFixture.target_file}
                   </div>
@@ -309,7 +370,9 @@ export const CodeReviewTab: React.FC = () => {
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <span className="text-zinc-500 text-[11px]">Expected Severity:</span>
+                    <span className="text-zinc-500 text-[11px]">
+                      Expected Severity:
+                    </span>
                     <div className="font-semibold text-rose-700 mt-0.5">
                       {selectedFixture.expected_severity}
                     </div>
@@ -323,14 +386,18 @@ export const CodeReviewTab: React.FC = () => {
                 </div>
 
                 <div>
-                  <span className="text-zinc-500 text-[11px]">Vulnerability Description:</span>
+                  <span className="text-zinc-500 text-[11px]">
+                    Vulnerability Description:
+                  </span>
                   <p className="text-zinc-700 leading-relaxed mt-1 text-pretty">
                     {selectedFixture.description}
                   </p>
                 </div>
 
                 <div>
-                  <span className="text-zinc-500 text-[11px]">Ground-Truth Patch File:</span>
+                  <span className="text-zinc-500 text-[11px]">
+                    Ground-Truth Patch File:
+                  </span>
                   <div className="font-mono text-[11px] text-zinc-700 bg-zinc-50 border border-zinc-200 p-2 rounded mt-0.5">
                     {selectedFixture.file}
                   </div>
@@ -339,7 +406,10 @@ export const CodeReviewTab: React.FC = () => {
 
               <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] flex items-center gap-2">
                 <CheckCircle2 className="size-4 shrink-0" />
-                <span>Verified in test suite with 100% recall and exact line anchoring.</span>
+                <span>
+                  Verified in test suite with 100% recall and exact line
+                  anchoring.
+                </span>
               </div>
             </div>
           ) : (

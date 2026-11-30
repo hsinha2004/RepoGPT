@@ -149,8 +149,13 @@ async def github_webhook(
         return {"status": "action_ignored", "action": action}
 
     pr_url = str((payload.get("pull_request") or {}).get("html_url") or "")
-    full_name = (payload.get("repository") or {}).get("full_name", "")
-    repos = await find_auto_review_repos(full_name) if pr_url else []
+    full_name = str((payload.get("repository") or {}).get("full_name") or "")
+    # The PR must belong to the repository named in the payload; otherwise a forged payload
+    # could make an owner's token fetch any pull request.
+    pr_in_repo = bool(full_name) and pr_url.lower().startswith(
+        f"https://github.com/{full_name.lower()}/pull/"
+    )
+    repos = await find_auto_review_repos(full_name) if pr_in_repo else []
 
     for repo in repos:
         background_tasks.add_task(run_auto_review, repo, pr_url)

@@ -41,12 +41,9 @@ class EvalRunRepository:
         repo_name: str = "",
         benchmark_name: str = "",
         strategies: list[str] | None = None,
-        router_mode: str = "hybrid",
         k_values: list[int] | None = None,
         generate_answers: bool = True,
         llm_judge: bool = False,
-        vector_store: str = "chroma",
-        embedding_model: str | None = None,
     ) -> dict[str, Any]:
         """Creates a new evaluation run record in queued state."""
         now = datetime.now(UTC)
@@ -60,12 +57,9 @@ class EvalRunRepository:
             "progress": 0,
             "current_stage": "Queued",
             "strategies": strategies or ["keyword", "vector", "hybrid", "hybrid_rerank", "auto"],
-            "router_mode": router_mode,
             "k_values": k_values or [1, 3, 5, 10],
             "generate_answers": generate_answers,
             "llm_judge": llm_judge,
-            "vector_store": vector_store,
-            "embedding_model": embedding_model,
             "created_at": now.isoformat(),
             "completed_at": None,
             "error": None,
@@ -135,7 +129,14 @@ class EvalRunRepository:
             query = {"_id": ObjectId(run_id)} if ObjectId.is_valid(run_id) else {"id": run_id}
             await self._runs.update_one(
                 query,
-                {"$set": {"status": "running", "progress": progress, "current_stage": stage}},
+                {
+                    "$set": {
+                        "status": "running",
+                        "progress": progress,
+                        "current_stage": stage,
+                        "updated_at": datetime.now(UTC).isoformat(),
+                    }
+                },
             )
         except Exception:
             pass
@@ -223,23 +224,17 @@ class EvalRunRepository:
         except Exception:
             return []
 
-    async def get_live_metrics(self) -> dict[str, Any]:
-        """Calculates live metrics from messages and usage events (§14.2)."""
-        # Default empty live metrics
-        now = datetime.now(UTC)
-        past_7_days = [(now - timedelta(days=i)).strftime("%Y-%m-%d") for i in range(6, -1, -1)]
-        questions_per_day = [{"date": d, "count": 0} for d in past_7_days]
-        latency_p50_p95 = [{"date": d, "p50": 0.0, "p95": 0.0} for d in past_7_days]
-        tokens_and_cost = [{"date": d, "tokens": 0, "cost_usd": 0.0} for d in past_7_days]
-        confidence_distribution = [
-            {"range": f"{i * 10}-{(i + 1) * 10}%", "count": 0} for i in range(10)
-        ]
+    async def get_live_metrics(self, user_id: str | None) -> dict[str, Any]:
+        """Live chat metrics for the last 7 days: the user's own answers, or everyone's for
+        admins (``user_id=None``)."""
+        from app.services.eval.metrics import summarize_live_metrics
 
-        return {
-            "questions_per_day": questions_per_day,
-            "latency_p50_p95": latency_p50_p95,
-            "tokens_and_cost": tokens_and_cost,
-            "feedback_satisfaction_ratio": 0.92,
-            "total_feedback_count": 0,
-            "confidence_distribution": confidence_distribution,
-        }
+        today = datetime.now(UTC).date()
+        since = datetime.combine(today - timedelta(days=6), datetime.min.time(), tzinfo=UTC)
+        query: dict[str, Any] = {"role": "assistant", "created_at": {"$gte": since}}
+        if user_id is not None:
+            query["user_id"] = user_id
+        fields = {"created_at": 1, "latency_ms": 1, "usage": 1, "confidence": 1, "feedback": 1}
+        # shortcut: loads up to 20k answers per request; aggregate in Mongo beyond that.
+        messages = await get_collection("messages").find(query, fields).to_list(length=20_000)
+        return summarize_live_metrics(messages, today)

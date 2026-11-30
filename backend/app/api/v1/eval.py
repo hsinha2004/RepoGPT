@@ -15,7 +15,7 @@ from fastapi.responses import PlainTextResponse
 
 from app.core.config import get_settings
 from app.core.deps import get_accessible_repo, get_current_user
-from app.core.errors import NotFoundError, ValidationFailedError
+from app.core.errors import ForbiddenError, NotFoundError, ValidationFailedError
 from app.db.repositories.benchmarks import BenchmarkRepository
 from app.db.repositories.eval_runs import EvalRunRepository
 from app.db.repositories.repos import RepositoryRepository
@@ -204,12 +204,9 @@ async def create_eval_run(
         repo_name=repo_name,
         benchmark_name=benchmark_name,
         strategies=payload.strategies,
-        router_mode=payload.router_mode,
         k_values=payload.k_values,
         generate_answers=payload.generate_answers,
         llm_judge=payload.llm_judge,
-        vector_store=payload.vector_store,
-        embedding_model=payload.embedding_model,
     )
 
     run_id = str(run_doc["id"])
@@ -354,19 +351,52 @@ async def compare_runs(
 
 @router.get("/live", response_model=EvalLiveMetrics)
 async def get_live_eval_metrics(
-    _current_user: dict[str, Any] = Depends(get_current_user),
+    current_user: dict[str, Any] = Depends(get_current_user),
     eval_repo: EvalRunRepository = Depends(get_eval_repo),
 ) -> dict[str, Any]:
-    """Returns telemetry and satisfaction rates from production chat usage (§14.2)."""
-    return await eval_repo.get_live_metrics()
+    """Telemetry and satisfaction from real chats: your own, or everyone's for admins."""
+    is_admin = current_user.get("role") == "admin"
+    return await eval_repo.get_live_metrics(None if is_admin else str(current_user["_id"]))
+
+
+REVIEW_EVAL_CACHE_SECONDS = 24 * 3600
 
 
 @router.get("/reviews", response_model=ReviewEvalMetrics)
 async def get_review_eval_metrics(
-    _current_user: dict[str, Any] = Depends(get_current_user),
+    refresh: bool = Query(False),
+    current_user: dict[str, Any] = Depends(get_current_user),
 ) -> ReviewEvalMetrics:
-    """Evaluates automated code review against seeded patches (§10.6)."""
+    """Seeded-patch review metrics (§10.6), cached per provider, model and prompt version.
+
+    Computing them runs six full reviews through the LLM, so it happens at most once a day
+    unless an administrator forces a fresh run with ``refresh=true``.
+    """
+    from app.db.redis import get_redis
+    from app.services.llm.factory import resolve_model_name
+    from app.services.llm.prompts.templates import PROMPT_VERSION
     from app.services.review.eval import ReviewEvaluator
 
-    evaluator = ReviewEvaluator()
-    return await evaluator.evaluate_suite()
+    if refresh and current_user.get("role") != "admin":
+        raise ForbiddenError("Only administrators can re-run the review benchmark.")
+    settings = get_settings()
+    key = f"eval:reviews:{settings.LLM_PROVIDER}:{resolve_model_name(settings)}:{PROMPT_VERSION}"
+    try:
+        redis = get_redis()
+    except Exception:
+        redis = None
+    if redis is not None and not refresh:
+        try:
+            cached = await redis.get(key)
+        except Exception:
+            cached = None
+        if cached:
+            return ReviewEvalMetrics.model_validate_json(cached)
+
+    metrics = await ReviewEvaluator().evaluate_suite()
+    if redis is not None:
+        try:
+            await redis.set(key, metrics.model_dump_json(), ex=REVIEW_EVAL_CACHE_SECONDS)
+        except Exception:
+            logger.warning("review_eval_cache_write_failed")
+    return metrics

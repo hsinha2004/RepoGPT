@@ -29,6 +29,7 @@ from app.schemas.review import (
     ReviewFindingUpdate,
     ReviewResponse,
 )
+from app.services.review.github import parse_github_pr_url
 from app.services.review.service import ReviewService
 from app.services.users.github_token import decrypt_user_pat
 
@@ -161,6 +162,8 @@ async def create_review(
         diff_text = diff_bytes.decode("utf-8", errors="replace")
         filename = file.filename or "uploaded.patch"
 
+        # Validate first so a malformed patch does not use up a daily review.
+        review_service.validate_diff(diff_text)
         await check_and_consume_quota(user_id, "reviews")
         review_doc = await review_service.prepare_review_from_diff(
             repo_id=repo_id,
@@ -177,6 +180,10 @@ async def create_review(
         if not pr_url:
             raise BadRequestError("pr_url string or multipart .diff file required.")
 
+        if not parse_github_pr_url(pr_url):
+            raise BadRequestError(
+                "Invalid GitHub pull request URL. Must be https://github.com/{owner}/{repo}/pull/{number}"
+            )
         await check_and_consume_quota(user_id, "reviews")
         # Only a token typed into the dialog is stored (encrypted) with the review; otherwise
         # the worker loads the user's saved PAT itself.

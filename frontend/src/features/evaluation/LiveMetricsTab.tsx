@@ -55,12 +55,17 @@ export const LiveMetricsTab: React.FC = () => {
 
   if (isLoading || !metrics) {
     return (
-      <div className="py-24 text-center text-zinc-500">Loading live chat telemetry...</div>
+      <div className="py-24 text-center text-zinc-500">
+        Loading live chat telemetry...
+      </div>
     );
   }
 
   const satisfactionRatio = metrics.satisfaction_gauge.ratio;
-  const satisfactionPct = Number((satisfactionRatio * 100).toFixed(1));
+  const costs = metrics.tokens_and_cost.map((d) => d.cost_usd);
+  const totalCost = costs.some((c) => c === null)
+    ? null
+    : costs.reduce<number>((acc, c) => acc + (c ?? 0), 0);
 
   return (
     <div className="space-y-6">
@@ -72,7 +77,8 @@ export const LiveMetricsTab: React.FC = () => {
             Live chat telemetry & production monitoring
           </h2>
           <p className="text-xs text-zinc-500 text-pretty">
-            Real-time evaluation signals collected from user chat sessions over the past 7 days.
+            Real-time evaluation signals collected from user chat sessions over
+            the past 7 days.
           </p>
         </div>
 
@@ -93,7 +99,9 @@ export const LiveMetricsTab: React.FC = () => {
             <ThumbsUp className="size-4 text-emerald-700" />
           </div>
           <div className="text-2xl font-bold text-zinc-900 mt-2 tabular-nums">
-            {satisfactionPct}% Positive
+            {satisfactionRatio === null
+              ? "No ratings yet"
+              : `${(satisfactionRatio * 100).toFixed(1)}% positive`}
           </div>
           <div className="text-[11px] text-zinc-500 mt-1 tabular-nums">
             {metrics.satisfaction_gauge.positive_ratings} 👍 /{" "}
@@ -103,7 +111,7 @@ export const LiveMetricsTab: React.FC = () => {
 
         <div className="bg-white border border-zinc-200 rounded-xl p-4 shadow-xs">
           <div className="flex items-center justify-between text-zinc-500 text-xs">
-            <span className="">Total Queries (7d)</span>
+            <span className="">Questions (7 days)</span>
             <TrendingUp className="size-4 text-emerald-700" />
           </div>
           <div className="text-2xl font-bold text-zinc-900 mt-2 tabular-nums">
@@ -112,7 +120,10 @@ export const LiveMetricsTab: React.FC = () => {
           <div className="text-[11px] text-zinc-500 mt-1 tabular-nums">
             Avg ~
             {(
-              metrics.questions_per_day.reduce((acc, cur) => acc + cur.count, 0) / 7
+              metrics.questions_per_day.reduce(
+                (acc, cur) => acc + cur.count,
+                0,
+              ) / 7
             ).toFixed(0)}{" "}
             questions/day
           </div>
@@ -128,21 +139,24 @@ export const LiveMetricsTab: React.FC = () => {
               .reduce((acc, cur) => acc + cur.tokens, 0)
               .toLocaleString()}
           </div>
-          <div className="text-[11px] text-zinc-500 mt-1">Across all user queries</div>
+          <div className="text-[11px] text-zinc-500 mt-1">
+            Across your answers
+          </div>
         </div>
 
         <div className="bg-white border border-zinc-200 rounded-xl p-4 shadow-xs">
           <div className="flex items-center justify-between text-zinc-500 text-xs">
-            <span className="">Estimated Cost (7d)</span>
+            <span className="">Cost (7 days)</span>
             <DollarSign className="size-4 text-emerald-700" />
           </div>
           <div className="text-2xl font-bold text-emerald-700 mt-2 tabular-nums">
-            $
-            {metrics.tokens_and_cost
-              .reduce((acc, cur) => acc + cur.cost_usd, 0)
-              .toFixed(4)}
+            {totalCost === null ? "Unknown" : `$${totalCost.toFixed(4)}`}
           </div>
-          <div className="text-[11px] text-zinc-500 mt-1">Zero-key offline mode free</div>
+          <div className="text-[11px] text-zinc-500 mt-1">
+            {totalCost === null
+              ? "The model has no entry in the pricing table"
+              : "From your answers' token usage"}
+          </div>
         </div>
       </div>
 
@@ -151,7 +165,9 @@ export const LiveMetricsTab: React.FC = () => {
         {/* Questions Per Day Area Chart */}
         <div className="bg-white border border-zinc-200 rounded-xl p-5 space-y-4 shadow-xs">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-zinc-900">Questions Per Day (Volume)</h3>
+            <h3 className="text-sm font-semibold text-zinc-900">
+              Questions Per Day (Volume)
+            </h3>
             <span className="text-[11px] text-zinc-500">Past 7 days</span>
           </div>
           <div className="h-64">
@@ -188,8 +204,12 @@ export const LiveMetricsTab: React.FC = () => {
         {/* Latency Percentiles (p50 / p95) Line Chart */}
         <div className="bg-white border border-zinc-200 rounded-xl p-5 space-y-4 shadow-xs">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-zinc-900">Latency Percentiles (ms)</h3>
-            <span className="text-[11px] text-zinc-500">p50 vs p95 response time</span>
+            <h3 className="text-sm font-semibold text-zinc-900">
+              Latency Percentiles (ms)
+            </h3>
+            <span className="text-[11px] text-zinc-500">
+              p50 vs p95 response time
+            </span>
           </div>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
@@ -260,7 +280,12 @@ export const LiveMetricsTab: React.FC = () => {
                     boxShadow: "0 1px 3px rgba(0,0,0,0.1)",
                   }}
                 />
-                <Bar dataKey="count" name="Queries in Bin" fill="#059669" radius={[4, 4, 0, 0]} />
+                <Bar
+                  dataKey="count"
+                  name="Queries in Bin"
+                  fill="#059669"
+                  radius={[4, 4, 0, 0]}
+                />
               </BarChart>
             </ResponsiveContainer>
           </div>
