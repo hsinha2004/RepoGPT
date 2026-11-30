@@ -62,6 +62,7 @@ uploads/
 snapshots/
 indexes/
 results/
+docs/
 
 # Playwright & E2E
 test-results/
