@@ -2,8 +2,10 @@
 Application Configuration and Settings (Pydantic Settings)
 """
 
+import json
 import warnings
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
@@ -130,6 +132,12 @@ class Settings(BaseSettings):
     EMBEDDING_MODEL: str = Field(default="BAAI/bge-small-en-v1.5")
     EMBEDDING_API_KEY: str | None = Field(default=None)
     EMBEDDING_BATCH_SIZE: int = Field(default=32)
+    # Fine-tuned ONNX models (training/README.md). When set, EMBEDDING_MODEL / RERANKER_MODEL
+    # name the fine-tuned model and these folders hold model.onnx and its tokenizer files.
+    EMBEDDING_MODEL_PATH: str | None = Field(default=None)
+    RERANKER_MODEL_PATH: str | None = Field(default=None)
+    # Search weights, thresholds and confidence calibration learned by app.services.eval.tune.
+    TUNED_PARAMS_PATH: str | None = Field(default=None)
     RERANKER_PROVIDER: str = Field(default="fastembed")
     RERANKER_MODEL: str = Field(default="Xenova/ms-marco-MiniLM-L-6-v2")
 
@@ -174,6 +182,17 @@ class Settings(BaseSettings):
     DOMAIN: str | None = Field(default=None)
     ACME_EMAIL: str | None = Field(default=None)
     IMAGE_TAG: str | None = Field(default=None)
+
+    @model_validator(mode="after")
+    def apply_tuned_params(self) -> "Settings":
+        """Use search settings learned by app.services.eval.tune when TUNED_PARAMS_PATH is set."""
+        if self.TUNED_PARAMS_PATH and Path(self.TUNED_PARAMS_PATH).is_file():
+            tuned = json.loads(Path(self.TUNED_PARAMS_PATH).read_text(encoding="utf-8"))
+            if isinstance(tuned.get("rrf_k"), int):
+                self.RRF_K = tuned["rrf_k"]
+            if isinstance(tuned.get("rerank_top_n"), int):
+                self.RERANK_TOP_N = tuned["rerank_top_n"]
+        return self
 
     @model_validator(mode="after")
     def reject_insecure_defaults(self) -> "Settings":

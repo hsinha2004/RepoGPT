@@ -20,13 +20,17 @@ def build_answer_cache_key(
     strategy: str,
     prompt_version: str,
     question: str,
+    llm_model: str = "",
 ) -> str:
     """Builds SHA-256 cache key for answer caching (§9.9)."""
     # Normalise question: lowercase, remove punctuation, collapse whitespace
     q_norm = re.sub(r"[^\w\s]", "", question.lower()).strip()
     q_norm = re.sub(r"\s+", " ", q_norm)
 
-    raw_payload = f"{repo_id}:{commit_sha}:{embedding_model}:{strategy}:{prompt_version}:{q_norm}"
+    # The model is part of the key: switching provider or model must not replay old answers.
+    raw_payload = (
+        f"{repo_id}:{commit_sha}:{embedding_model}:{strategy}:{prompt_version}:{llm_model}:{q_norm}"
+    )
     key_hash = hashlib.sha256(raw_payload.encode("utf-8")).hexdigest()
     return f"cache:answer:{key_hash}"
 
