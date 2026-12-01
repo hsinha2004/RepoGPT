@@ -126,7 +126,7 @@ export const IngestionStepper: React.FC<IngestionStepperProps> = ({
 
   return (
     <DialogOverlay label="Import progress" onClose={onClose} className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
-      <div className="relative w-full max-w-xl bg-white border border-zinc-200 rounded-xl shadow-overlay p-6 text-zinc-900 animate-in fade-in zoom-in-95 duration-150 space-y-6">
+      <div className="relative w-full max-w-xl bg-white border border-zinc-200 rounded-xl shadow-overlay p-6 text-zinc-900 space-y-6">
         <button
           onClick={onClose}
           aria-label="Close import progress"
@@ -252,7 +252,7 @@ export const IngestionStepper: React.FC<IngestionStepperProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-red-700 hover:text-red-700 border border-red-200 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
             >
               <StopCircle className="size-4" />
-              {isCancelling ? "Cancelling..." : "Cancel Ingestion"}
+              {isCancelling ? "Cancelling..." : "Cancel import"}
             </button>
           )}
 
@@ -270,7 +270,7 @@ export const IngestionStepper: React.FC<IngestionStepperProps> = ({
                 onClick={onClose}
                 className="px-4 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-sm font-medium rounded-lg transition-colors cursor-pointer"
               >
-                {jobStatus === "failed" ? "Close" : "Run in Background"}
+                {jobStatus === "failed" ? "Close" : "Run in background"}
               </button>
             )}
           </div>

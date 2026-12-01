@@ -8,6 +8,8 @@ interface DialogOverlayProps {
   label: string;
   onClose: () => void;
   className?: string;
+  /** Set to false when the caller animates the dialog itself. */
+  animate?: boolean;
   children: React.ReactNode;
 }
 
@@ -15,7 +17,7 @@ interface DialogOverlayProps {
  * Modal backdrop with dialog semantics: role="dialog" + aria-modal, Escape closes, focus moves
  * into the dialog on open, Tab stays inside it, and focus returns to the trigger on close.
  */
-export const DialogOverlay: React.FC<DialogOverlayProps> = ({ label, onClose, className, children }) => {
+export const DialogOverlay: React.FC<DialogOverlayProps> = ({ label, onClose, className, animate = true, children }) => {
   const ref = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -62,7 +64,7 @@ export const DialogOverlay: React.FC<DialogOverlayProps> = ({ label, onClose, cl
   }, []);
 
   return (
-    <div ref={ref} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} className={className}>
+    <div ref={ref} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} className={animate ? `animate-fade-in [&>*]:animate-pop-in ${className ?? ""}` : className}>
       {children}
     </div>
   );

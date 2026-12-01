@@ -257,3 +257,43 @@ async def test_taskflow_fixture_ingestion_pipeline():
     finally:
         if os.path.exists(temp_dir):
             shutil.rmtree(temp_dir)
+
+
+@pytest.mark.asyncio
+async def test_failure_with_a_library_error_is_still_recorded() -> None:
+    """Chroma errors define .code as a method; saving it crashed the handler and the job
+    stayed "running" with the repository "processing" forever."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    class DuplicateIDError(Exception):
+        def code(self) -> int:
+            return 400
+
+    jobs = MagicMock()
+    for name in ("mark_running", "mark_failed", "update_progress"):
+        setattr(jobs, name, AsyncMock())
+    jobs.is_cancel_requested = AsyncMock(return_value=False)
+    repos = MagicMock()
+    repos.update_status = AsyncMock()
+    repos.get_by_id = AsyncMock(return_value={"_id": "r1", "source": {"type": "upload"}})
+    # Fails at the first progress update, inside the pipeline's error handling.
+    jobs.update_progress.side_effect = DuplicateIDError("Expected IDs to be unique " * 40)
+    pipeline = IngestionPipeline(
+        job_id="j1",
+        repo_id="r1",
+        repo_repo=repos,
+        job_repo=jobs,
+        file_repo=MagicMock(),
+        symbol_repo=MagicMock(),
+        chunk_repo=MagicMock(),
+        graph_repo=MagicMock(),
+        overview_repo=MagicMock(),
+        cache=MagicMock(),
+    )
+
+    with pytest.raises(DuplicateIDError):
+        await pipeline.run()
+
+    assert jobs.mark_failed.await_args.kwargs["code"] == "INGESTION_ERROR"
+    assert len(jobs.mark_failed.await_args.kwargs["message"]) <= 300
+    assert repos.update_status.await_args.args[1] == "failed"

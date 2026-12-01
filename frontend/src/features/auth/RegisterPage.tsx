@@ -53,6 +53,10 @@ export const RegisterPage: React.FC = () => {
         }),
       });
 
+      if (response.status === 429) {
+        setServerError("Too many attempts from this network. Wait a minute, then try again.");
+        return;
+      }
       const resData = await response.json();
       if (!response.ok) {
         setServerError(resData.error?.message || "Registration failed. Please try again.");
@@ -150,18 +154,18 @@ export const RegisterPage: React.FC = () => {
               <div className="mt-2 flex items-center gap-1.5">
                 <div
                   className={`h-1 flex-1 rounded-full transition-all ${
-                    passwordVal.length >= 10 ? "bg-emerald-700" : "bg-zinc-200"
+                    passwordVal.length >= 10 ? "bg-green-700" : "bg-zinc-200"
                   }`}
                 />
                 <div
                   className={`h-1 flex-1 rounded-full transition-all ${
-                    passwordVal.length >= 14 ? "bg-emerald-700" : "bg-zinc-200"
+                    passwordVal.length >= 14 ? "bg-green-700" : "bg-zinc-200"
                   }`}
                 />
                 <div
                   className={`h-1 flex-1 rounded-full transition-all ${
                     /[A-Z]/.test(passwordVal) && /[0-9]/.test(passwordVal) && passwordVal.length >= 10
-                      ? "bg-emerald-700"
+                      ? "bg-green-700"
                       : "bg-zinc-200"
                   }`}
                 />

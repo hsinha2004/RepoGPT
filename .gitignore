@@ -84,3 +84,6 @@ RepoGPT_product_demo_video_*.mp4
 # Agent Skills & IDE Customizations
 .agents/
 .impeccable/
+
+# Playwright e2e: account state written by global-setup
+frontend/e2e/.state/

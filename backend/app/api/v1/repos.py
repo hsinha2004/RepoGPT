@@ -404,17 +404,7 @@ async def get_file_detail(
     if not file_doc:
         raise NotFoundError(f"File {file_path} not found in repository.")
 
-    settings = get_settings()
-    commit_sha = repo_doc.get("commit_sha") or "main"
-    disk_path = os.path.join(settings.DATA_DIR, "snapshots", repo_id, commit_sha, file_path)
-
-    raw_content = ""
-    if os.path.exists(disk_path):
-        try:
-            with open(disk_path, encoding="utf-8", errors="replace") as f_src:
-                raw_content = f_src.read()
-        except Exception:
-            raw_content = ""
+    raw_content = read_snapshot_text(repo_id, repo_doc.get("commit_sha") or "main", file_path)
 
     # Redact credentials before display (§8.3)
     redactor = SecretRedactor()
@@ -685,6 +675,22 @@ async def search_repository(
     return await retrieval_service.search(repo_id=repo_id, request=payload)
 
 
+def read_snapshot_text(repo_id: str, commit_sha: str, path: str) -> str:
+    """Text of a file in the stored snapshot; "" when missing, too large or outside the snapshot."""
+    settings = get_settings()
+    base = os.path.realpath(os.path.join(settings.DATA_DIR, "snapshots", repo_id, commit_sha))
+    disk_path = os.path.realpath(os.path.join(base, path))
+    if not disk_path.startswith(base + os.sep) or not os.path.isfile(disk_path):
+        return ""
+    if os.path.getsize(disk_path) > settings.MAX_FILE_SIZE_KB * 1024:
+        return ""
+    try:
+        with open(disk_path, encoding="utf-8", errors="replace") as f_src:
+            return f_src.read()
+    except OSError:
+        return ""
+
+
 async def _build_and_save_overview(
     repo_id: str,
     repo_doc: dict[str, Any],
@@ -694,6 +700,19 @@ async def _build_and_save_overview(
     overview_repo: OverviewRepository,
 ) -> dict[str, Any]:
     files = await file_repo.list_files(repo_id, limit=get_settings().MAX_FILES)
+    # File records hold no text. Entry points, tech stack, the import graph and the README all need
+    # it, so read it from the snapshot (redacted: the README is sent to the AI model).
+    commit_sha = repo_doc.get("commit_sha") or "main"
+    redactor = SecretRedactor()
+    files = [
+        {
+            **f,
+            "content": redactor.redact(
+                read_snapshot_text(repo_id, commit_sha, f["path"])
+            ).redacted_text,
+        }
+        for f in files
+    ]
     all_paths = [f["path"] for f in files]
     readme_file = next(
         (f for f in files if f.get("path", "").lower() == "readme.md"),

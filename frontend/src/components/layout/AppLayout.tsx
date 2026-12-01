@@ -34,18 +34,23 @@ export const AppLayout: React.FC = () => {
   const currentRepoId = repoMatch ? repoMatch[1] : null;
 
   // Shares the ["repo", id] cache with the repository pages, so the breadcrumb shows the name, not the ID.
-  const { data: currentRepo } = useQuery({
+  const { data: currentRepo, isError: currentRepoMissing } = useQuery({
     queryKey: ["repo", currentRepoId],
     queryFn: async () => {
       const res = await apiClient.GET("/api/v1/repos/{repo_id}", {
         params: { path: { repo_id: currentRepoId! } },
       });
+      // Throw like the repository pages do: they share this cache entry and show "not found" on error.
+      if (res.error) throw new Error("Failed to load repository");
       return res.data;
     },
     enabled: Boolean(currentRepoId),
+    retry: 1,
   });
-  const currentRepoName =
-    (currentRepo as { display_name?: string } | undefined)?.display_name ?? currentRepoId;
+  // The raw ID means nothing to a reader: show a placeholder until the name arrives.
+  const currentRepoName = currentRepoMissing
+    ? "Not found"
+    : ((currentRepo as { display_name?: string } | undefined)?.display_name ?? "…");
 
   // Global Ctrl+K / Cmd+K Command Palette listener
   useEffect(() => {
@@ -82,7 +87,7 @@ export const AppLayout: React.FC = () => {
     readiness === undefined
       ? "bg-zinc-400"
       : readiness.status === "ok"
-        ? "bg-emerald-700"
+        ? "bg-green-700"
         : readiness.status === "degraded"
           ? "bg-amber-500"
           : "bg-red-700";
@@ -117,8 +122,13 @@ export const AppLayout: React.FC = () => {
       ]
     : [];
 
+  // Chat, Files and File map fill the window and scroll their own panes; other pages scroll the document.
+  const isWorkbenchView = /\/app\/repos\/[^/]+\/(chat|explorer|graph)(\/.*)?$/.test(location.pathname);
+
   return (
-    <div className="min-h-dvh bg-zinc-50 text-zinc-900 flex font-sans antialiased">
+    <div
+      className={`${isWorkbenchView ? "h-dvh overflow-hidden" : "min-h-dvh"} bg-zinc-50 text-zinc-900 flex font-sans antialiased`}
+    >
       {/* Sidebar - Desktop */}
       <aside className="hidden md:flex w-60 border-r border-zinc-200 bg-white flex-col justify-between shrink-0 sticky top-0 h-dvh">
         <div>
@@ -196,8 +206,8 @@ export const AppLayout: React.FC = () => {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Header */}
-        <header className="h-16 border-b border-zinc-200 bg-white px-6 flex items-center justify-between sticky top-0 z-40">
-          <div className="flex items-center gap-4 min-w-0">
+        <header className="h-16 shrink-0 border-b border-zinc-200 bg-white px-3 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-40">
+          <div className="flex items-center gap-2 sm:gap-4 min-w-0">
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               aria-label="Toggle mobile navigation"
@@ -209,16 +219,16 @@ export const AppLayout: React.FC = () => {
             {/* Mobile Brand Logo */}
             <Link to="/app" className="md:hidden flex items-center gap-2.5 shrink-0">
               <img src="/logo-mark-64.png" alt="" className="size-8 object-contain" />
-              <span className="font-bold text-base text-zinc-950">RepoGPT</span>
+              <span className={`font-bold text-base text-zinc-950 ${currentRepoId ? "sr-only" : ""}`}>RepoGPT</span>
             </Link>
 
             {/* Breadcrumb / Context */}
             {currentRepoId && (
-              <div className="flex items-center gap-2 text-xs shrink-0">
-                <Link to="/app" className="text-zinc-500 hover:text-zinc-900 transition-colors">
+              <div className="flex items-center gap-2 text-xs min-w-0">
+                <Link to="/app" className="hidden sm:inline text-zinc-500 hover:text-zinc-900 transition-colors">
                   Repositories
                 </Link>
-                <ChevronRight className="size-3.5 text-zinc-500" />
+                <ChevronRight className="hidden sm:block size-3.5 shrink-0 text-zinc-400" />
                 <span className="text-zinc-950 font-medium truncate max-w-[150px] sm:max-w-[260px]">
                   {currentRepoName}
                 </span>
@@ -264,7 +274,7 @@ export const AppLayout: React.FC = () => {
 
         {/* Repository Context Sub-Navigation Tabs */}
         {currentRepoId && (
-          <div className="border-b border-zinc-200 bg-white px-6 overflow-x-auto scrollbar-none flex gap-1">
+          <div className="border-b border-zinc-200 bg-white px-6 shrink-0 overflow-x-auto flex gap-1">
             {repoNavTabs.map((tab) => {
               const TabIcon = tab.icon;
               const isActive =
@@ -313,22 +323,29 @@ export const AppLayout: React.FC = () => {
         )}
 
         {/* Main Content Area */}
-        {(() => {
-          const isWorkbenchView = Boolean(
-            location.pathname.match(/\/app\/repos\/[^/]+\/(chat|explorer|graph)(\/.*)?$/)
-          );
-          return (
-            <main
-              className={`flex-1 ${
-                isWorkbenchView
-                  ? "min-h-0 flex flex-col overflow-hidden"
-                  : "p-6 md:p-8 overflow-y-auto"
-              }`}
-            >
-              <Outlet />
-            </main>
-          );
-        })()}
+        <main
+          className={`flex-1 ${
+            isWorkbenchView ? "min-h-0 flex flex-col overflow-hidden" : "p-4 sm:p-6 md:p-8"
+          }`}
+        >
+          {currentRepoMissing ? (
+            // One place for every repository page (Overview, Chat, Files, File map, Search, Reviews…).
+            <div role="alert" className="mx-auto max-w-md px-4 py-24 text-center">
+              <h1 className="text-lg font-semibold text-zinc-950">Repository not found</h1>
+              <p className="mt-1.5 text-sm text-zinc-600 text-pretty">
+                It may have been deleted, or you don't have access to it.
+              </p>
+              <Link
+                to="/app"
+                className="mt-5 inline-flex rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800"
+              >
+                Back to repositories
+              </Link>
+            </div>
+          ) : (
+            <Outlet />
+          )}
+        </main>
 
         {/* Command Palette Modal */}
         <CommandPalette

@@ -249,16 +249,16 @@ const DiffPreview: React.FC = () => {
       <figcaption className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-4 py-2.5">
         <span className="font-mono text-xs text-zinc-800">backend/app/auth/security.py</span>
         <span className="font-mono text-xs">
-          <span className="text-emerald-700">+2</span> <span className="text-zinc-500">−0</span>
+          <span className="text-green-700">+2</span> <span className="text-zinc-500">−0</span>
         </span>
       </figcaption>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[560px] border-collapse font-mono text-[12px] leading-6">
           <tbody>
             {lines.map((l) => (
-              <tr key={l.n} className={l.kind === "+" ? "bg-emerald-50" : ""}>
+              <tr key={l.n} className={l.kind === "+" ? "bg-green-50" : ""}>
                 <td className="w-10 select-none px-3 text-right tabular-nums text-zinc-500">{l.n}</td>
-                <td className={`w-5 select-none ${l.kind === "+" ? "text-emerald-700" : "text-zinc-300"}`}>
+                <td className={`w-5 select-none ${l.kind === "+" ? "text-green-700" : "text-zinc-300"}`}>
                   {l.kind === "+" ? "+" : ""}
                 </td>
                 <td className="whitespace-pre pr-4 text-zinc-800">{l.text}</td>
@@ -406,7 +406,7 @@ export const LandingPage: React.FC = () => {
         <section className="mx-auto grid w-full max-w-7xl grid-cols-[minmax(0,1fr)] items-center gap-12 px-4 pb-20 pt-14 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)] lg:gap-16 lg:pb-28 lg:pt-20">
           <div className="max-w-xl">
             <h1 className="text-[2.5rem] font-bold leading-[1.05] tracking-[-0.03em] text-zinc-950 text-balance sm:text-5xl lg:text-[3.6rem]">
-              Understand any codebase, <span className="text-emerald-700">with exact citations.</span>
+              Understand any codebase, with exact citations.
             </h1>
             <p className="mt-6 max-w-[34rem] text-lg leading-relaxed text-zinc-600 text-pretty">
               Point RepoGPT at a repository and ask questions in plain English. Every answer names the file and
@@ -564,8 +564,7 @@ export const LandingPage: React.FC = () => {
             <ol className="mt-14 grid gap-10 sm:grid-cols-2 lg:grid-cols-4 lg:gap-8">
               {STEPS.map((step, i) => (
                 <li key={step.title} className="border-t-2 border-zinc-900 pt-5">
-                  <p className="font-mono text-xs font-medium tabular-nums text-emerald-700">Step {i + 1}</p>
-                  <h3 className="mt-2 text-lg font-semibold text-zinc-950">{step.title}</h3>
+                  <h3 className="text-lg font-semibold text-zinc-950 tabular-nums">{i + 1}. {step.title}</h3>
                   <p className="mt-2 text-sm leading-relaxed text-zinc-600 text-pretty">{step.body}</p>
                   <p className="mt-3 text-xs text-zinc-500">{step.tech}</p>
                 </li>
@@ -643,6 +642,7 @@ export const LandingPage: React.FC = () => {
             className="fixed inset-0 z-[200]"
           >
             <DialogOverlay
+              animate={false}
               label="RepoGPT product demo"
               onClose={() => setIsDemoOpen(false)}
               className="flex h-full items-center justify-center p-4 outline-none md:p-8"

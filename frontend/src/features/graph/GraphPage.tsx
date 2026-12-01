@@ -43,6 +43,8 @@ interface GraphNodeData {
   loc?: number;
   language?: string;
   isSelected?: boolean;
+  /** Every node has the same importance (folder view), so the number says nothing. */
+  hideRank?: boolean;
 }
 
 interface GraphEdgeData {
@@ -68,14 +70,14 @@ interface GraphApiResponse {
 }
 
 const DIR_COLORS: Record<string, { bg: string; border: string; text: string; dot: string }> = {
-  backend: { bg: "bg-emerald-50", border: "border-emerald-300", text: "text-emerald-800", dot: "bg-emerald-700" },
-  app: { bg: "bg-emerald-50", border: "border-emerald-300", text: "text-emerald-800", dot: "bg-emerald-700" },
+  backend: { bg: "bg-sky-50", border: "border-sky-300", text: "text-sky-800", dot: "bg-sky-700" },
+  app: { bg: "bg-sky-50", border: "border-sky-300", text: "text-sky-800", dot: "bg-sky-700" },
   frontend: { bg: "bg-teal-50", border: "border-teal-300", text: "text-teal-800", dot: "bg-teal-700" },
-  src: { bg: "bg-cyan-50", border: "border-cyan-300", text: "text-cyan-800", dot: "bg-cyan-600" },
-  services: { bg: "bg-emerald-50", border: "border-emerald-300", text: "text-emerald-800", dot: "bg-emerald-700" },
+  src: { bg: "bg-violet-50", border: "border-violet-300", text: "text-violet-800", dot: "bg-violet-600" },
+  services: { bg: "bg-sky-50", border: "border-sky-300", text: "text-sky-800", dot: "bg-sky-700" },
   api: { bg: "bg-teal-50", border: "border-teal-300", text: "text-teal-800", dot: "bg-teal-700" },
   db: { bg: "bg-amber-50", border: "border-amber-300", text: "text-amber-800", dot: "bg-amber-600" },
-  models: { bg: "bg-emerald-50", border: "border-emerald-300", text: "text-emerald-800", dot: "bg-emerald-700" },
+  models: { bg: "bg-sky-50", border: "border-sky-300", text: "text-sky-800", dot: "bg-sky-700" },
   tests: { bg: "bg-teal-50", border: "border-teal-300", text: "text-teal-800", dot: "bg-teal-700" },
   default: { bg: "bg-white", border: "border-zinc-300", text: "text-zinc-800", dot: "bg-zinc-500" },
   external: { bg: "bg-zinc-100", border: "border-dashed border-zinc-400", text: "text-zinc-600", dot: "bg-zinc-500" },
@@ -90,6 +92,7 @@ function getDirColor(topDir?: string | null, isExternal?: boolean) {
 // Custom Node Component
 const CustomGraphNode: React.FC<{ data: GraphNodeData }> = ({ data }) => {
   const dirName = data.top_directory || data.top_dir || "root";
+  const label = data.label === "<root>" ? "Top-level files" : data.label;
   const colors = getDirColor(dirName, data.is_external);
 
   return (
@@ -110,7 +113,7 @@ const CustomGraphNode: React.FC<{ data: GraphNodeData }> = ({ data }) => {
         <div className="flex items-center gap-1.5 min-w-0">
           <span className={`size-2 rounded-full shrink-0 ${colors.dot}`} />
           <span className="text-xs font-medium text-zinc-500 truncate">
-            {data.is_external ? "External" : dirName}
+            {data.is_external ? "External" : dirName === "<root>" ? "top level" : dirName}
           </span>
         </div>
 
@@ -125,7 +128,7 @@ const CustomGraphNode: React.FC<{ data: GraphNodeData }> = ({ data }) => {
       </div>
 
       <div className="font-mono text-xs font-semibold text-zinc-900 truncate" title={data.id}>
-        {data.label}
+        {label}
       </div>
 
       <div className="flex items-center justify-between mt-2 pt-1.5 border-t border-zinc-200 text-[11px] font-mono text-zinc-600 tabular-nums">
@@ -133,12 +136,14 @@ const CustomGraphNode: React.FC<{ data: GraphNodeData }> = ({ data }) => {
           <span title={`Used by ${data.fan_in} file${data.fan_in === 1 ? "" : "s"}`}>↓{data.fan_in}</span>
           <span title={`Uses ${data.fan_out} file${data.fan_out === 1 ? "" : "s"}`}>↑{data.fan_out}</span>
         </div>
-        <span
-          className="text-emerald-700 font-semibold"
-          title="Importance: how much of the code depends on this file, directly or indirectly (PageRank)"
-        >
-          {(data.pagerank * 100).toFixed(1)}%
-        </span>
+        {!data.hideRank && (
+          <span
+            className="text-emerald-700 font-semibold"
+            title="Importance: how much of the code depends on this file, directly or indirectly (PageRank)"
+          >
+            {(data.pagerank * 100).toFixed(1)}%
+          </span>
+        )}
       </div>
 
       <Handle
@@ -164,6 +169,8 @@ export const GraphPage: React.FC = () => {
   const [focus, setFocus] = useState<string>("");
   const [includeExternal, setIncludeExternal] = useState<boolean>(false);
   const [includeCalls, setIncludeCalls] = useState<boolean>(true);
+  // Files nothing imports and that import nothing (README, Dockerfile...) push the real map off screen.
+  const [hideUnconnected, setHideUnconnected] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState<string>("");
 
   // Selection & Inspector
@@ -214,13 +221,15 @@ export const GraphPage: React.FC = () => {
     const rawEdges = graphData.edges || [];
 
     // Filter by search query if set
-    const filteredNodes = searchQuery
-      ? rawNodes.filter(
-          (n) =>
-            n.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            n.label.toLowerCase().includes(searchQuery.toLowerCase())
-        )
-      : rawNodes;
+    const q = searchQuery.toLowerCase();
+    const filteredNodes = rawNodes.filter(
+      (n) =>
+        (!q || n.id.toLowerCase().includes(q) || n.label.toLowerCase().includes(q)) &&
+        // A searched-for file stays visible even when it has no connections.
+        (!hideUnconnected || level !== "file" || q || n.fan_in > 0 || n.fan_out > 0)
+    );
+    const ranks = filteredNodes.map((n) => n.pagerank);
+    const hideRank = ranks.length > 1 && Math.max(...ranks) - Math.min(...ranks) < 1e-6;
 
     if (filteredNodes.length === 0) {
       setNodes([]);
@@ -277,6 +286,7 @@ export const GraphPage: React.FC = () => {
           position: posMap.get(n.id) || { x: 0, y: 0 },
           data: {
             ...n,
+            hideRank,
             isSelected: selectedNode?.id === n.id,
           },
         }));
@@ -291,7 +301,7 @@ export const GraphPage: React.FC = () => {
             target: e.target,
             animated: inCycle,
             style: {
-              stroke: inCycle ? "#e11d48" : isCall ? "#0d9488" : "#059669",
+              stroke: inCycle ? "#e11d48" : isCall ? "#5653f5" : "#8a91a2",
               strokeWidth: inCycle ? 2.5 : isCall ? 1.5 : 2,
               strokeDasharray: isCall ? "4 4" : undefined,
               opacity: 0.8,
@@ -300,7 +310,7 @@ export const GraphPage: React.FC = () => {
               type: MarkerType.ArrowClosed,
               width: 14,
               height: 14,
-              color: inCycle ? "#e11d48" : isCall ? "#0d9488" : "#059669",
+              color: inCycle ? "#e11d48" : isCall ? "#5653f5" : "#8a91a2",
             },
             data: e as unknown as Record<string, unknown>,
           };
@@ -319,6 +329,7 @@ export const GraphPage: React.FC = () => {
           position: { x: (idx % 6) * 260, y: Math.floor(idx / 6) * 120 },
           data: {
             ...n,
+            hideRank,
             isSelected: selectedNode?.id === n.id,
           },
         }));
@@ -329,7 +340,7 @@ export const GraphPage: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [graphData, searchQuery]);
+  }, [graphData, searchQuery, hideUnconnected, level]);
 
   // Handle Node Selection
   const onNodeClick = useCallback(
@@ -438,7 +449,21 @@ export const GraphPage: React.FC = () => {
             <span title="Also show likely function calls between files (guessed from names, shown dashed)">Function calls</span>
           </label>
 
-          <label htmlFor="graph-external-pkgs" className="flex items-center gap-1.5 text-xs text-zinc-600 cursor-pointer">
+          {level === "file" && (
+            <label className="flex items-center gap-1.5 text-xs text-zinc-600 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={hideUnconnected}
+                onChange={(e) => setHideUnconnected(e.target.checked)}
+                className="rounded bg-white border-zinc-300 text-emerald-700 focus:ring-0"
+              />
+              <span title="Hide files that nothing imports and that import nothing, such as README or Dockerfile">
+                Hide unconnected files
+              </span>
+            </label>
+          )}
+
+          <label className="flex items-center gap-1.5 text-xs text-zinc-600 cursor-pointer">
             <input
               type="checkbox"
               checked={includeExternal}
@@ -509,7 +534,7 @@ export const GraphPage: React.FC = () => {
             <p className="text-xs text-zinc-500 max-w-sm mt-1 text-pretty">
               {searchQuery
                 ? `No file matches "${searchQuery}".`
-                : "None of these files import each other. Tick \"Libraries\" above to see the outside libraries they use."}
+                : "None of these files import each other. Untick \"Hide unconnected files\" to see them all, or tick \"Libraries\" to see the outside libraries they use."}
             </p>
           </div>
         )}
@@ -525,33 +550,33 @@ export const GraphPage: React.FC = () => {
           attributionPosition="bottom-left"
           className="bg-zinc-50"
         >
-          <Background color="#cbd5e1" gap={20} size={1} variant={BackgroundVariant.Dots} />
+          <Background color="#c4c8d4" gap={20} size={1} variant={BackgroundVariant.Dots} />
           <Controls className="!bg-white !border-zinc-200 !fill-zinc-700 shadow-xs" />
           <MiniMap
             nodeColor={(node) => {
               const data = node.data as unknown as GraphNodeData;
               if (data?.in_cycle) return "#e11d48";
-              if (data?.is_external) return "#94a3b8";
-              return "#059669";
+              if (data?.is_external) return "#c4c8d4";
+              return "#8a91a2";
             }}
-            className="!bg-white !border-zinc-200 !rounded-xl overflow-hidden shadow-xs"
+            className="!hidden md:!block !bg-white !border-zinc-200 !rounded-xl overflow-hidden shadow-xs"
           />
         </ReactFlow>
 
         {/* Side Inspector Drawer */}
         {selectedNode && (
-          <div className="absolute right-4 top-4 bottom-4 w-96 bg-white border border-zinc-200 rounded-xl shadow-overlay z-30 flex flex-col overflow-hidden animate-in slide-in-from-right-4 duration-200">
+          <div className="absolute right-2 left-2 top-2 bottom-2 sm:left-auto sm:right-4 sm:top-4 sm:bottom-4 sm:w-96 bg-white border border-zinc-200 rounded-xl shadow-overlay z-30 flex flex-col overflow-hidden animate-in-right">
             {/* Drawer Header */}
             <div className="p-4 border-b border-zinc-200 flex items-start justify-between bg-zinc-50">
               <div className="min-w-0 pr-2">
                 <div className="flex items-center gap-1.5 mb-1">
                   <span
                     className={`size-2 rounded-full ${
-                      getDirColor(selectedNode.top_dir, selectedNode.is_external).dot
+                      getDirColor(selectedNode.top_directory || selectedNode.top_dir, selectedNode.is_external).dot
                     }`}
                   />
                   <span className="text-xs font-medium text-zinc-500">
-                    {selectedNode.is_external ? "External" : selectedNode.top_dir || "root"}
+                    {selectedNode.is_external ? "External" : selectedNode.top_directory || selectedNode.top_dir || "root"}
                   </span>
                 </div>
                 <h3 className="font-mono text-sm font-bold text-zinc-900 truncate" title={selectedNode.id}>
@@ -669,7 +694,7 @@ export const GraphPage: React.FC = () => {
 
             {/* Drawer Actions Footer */}
             <div className="p-4 border-t border-zinc-200 bg-zinc-50 flex flex-col gap-2">
-              <div className="grid grid-cols-2 gap-2">
+              <div className="flex flex-col gap-2">
                 <button
                   onClick={() => {
                     setFocus(selectedNode.id);

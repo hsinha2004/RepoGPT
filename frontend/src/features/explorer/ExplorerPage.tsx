@@ -6,7 +6,7 @@ import { FileTree, TreeFileItem } from "./FileTree";
 import { CodeViewer } from "./CodeViewer";
 import { SymbolOutline, SymbolItem } from "./SymbolOutline";
 import { FileInfoHeader } from "./FileInfoHeader";
-import { Loader2, FileCode, AlertCircle } from "lucide-react";
+import { Loader2, FileCode, AlertCircle, ArrowLeft } from "lucide-react";
 
 export const ExplorerPage: React.FC = () => {
   const { repoId } = useParams<{ repoId: string }>();
@@ -122,7 +122,11 @@ export const ExplorerPage: React.FC = () => {
     enabled: Boolean(repoId && selectedPath),
   });
 
+  // Phones show one pane at a time.
+  const [showTree, setShowTree] = useState(false);
+
   const handleSelectFile = (path: string) => {
+    setShowTree(false);
     setSelectedPath(path);
     setSelectedSymbol(null);
     setHighlightRange(null);
@@ -175,7 +179,7 @@ export const ExplorerPage: React.FC = () => {
   return (
     <div className="flex-1 min-h-0 flex overflow-hidden bg-white">
       {/* Left: File Tree Explorer (260px) */}
-      <div className="w-64 shrink-0 h-full">
+      <div className={`${showTree ? "block w-full max-md:animate-in-left" : "hidden"} h-full shrink-0 md:block md:w-64`}>
         <FileTree
           files={treeFiles}
           skippedFiles={treeSkipped}
@@ -185,7 +189,15 @@ export const ExplorerPage: React.FC = () => {
       </div>
 
       {/* Center: File Info Header & Code Viewer */}
-      <div className="flex-1 flex flex-col h-full min-w-0">
+      <div className={`${showTree ? "hidden md:flex" : "flex"} flex-1 flex-col h-full min-w-0`}>
+        <button
+          type="button"
+          onClick={() => setShowTree(true)}
+          className="shrink-0 border-b border-zinc-200 bg-zinc-50 px-3 py-2 text-left text-xs font-medium text-emerald-800 md:hidden"
+        >
+          <ArrowLeft aria-hidden="true" className="mr-1 inline size-3.5" />
+          All files
+        </button>
         {selectedPath && fileDetail ? (
           <>
             <FileInfoHeader

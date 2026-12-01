@@ -698,8 +698,10 @@ class IngestionPipeline:
             logger.exception(
                 "ingestion_pipeline_failed", job_id=self.job_id, repo_id=self.repo_id, error=str(e)
             )
-            err_code = getattr(e, "code", "INGESTION_ERROR")
-            err_msg = str(e)
+            # Only our own errors have a string code: some libraries (Chroma) define .code as a
+            # method, which cannot be saved and left the job stuck on "running".
+            err_code = e.code if isinstance(e, AppError) else "INGESTION_ERROR"
+            err_msg = e.message if isinstance(e, AppError) else str(e)[:300]
             await self.job_repo.mark_failed(self.job_id, code=err_code, message=err_msg)
             await self.repo_repo.update_status(self.repo_id, "failed", status_message=err_msg)
             # Cleanup temp files on failure

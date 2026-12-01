@@ -180,3 +180,33 @@ def test_directory_summaries(chunker: CodeChunker):
     assert summaries[0]["chunk_type"] == "dir_summary"
     assert "main.py" in summaries[0]["text"]
     assert "config.py" in summaries[0]["text"]
+
+
+def test_chunk_ids_stay_unique_when_a_file_defines_a_name_twice(chunker: CodeChunker) -> None:
+    """pallets/flask has overloads; duplicate IDs made the vector store reject the whole import."""
+    source = "\n".join(["def url_for(x):", "    return x"] * 3)
+    symbols = [
+        SymbolInfo(
+            name="url_for",
+            qualified_name="url_for",
+            kind="function",
+            signature="def url_for(x)",
+            start_line=line,
+            end_line=line + 1,
+            language="python",
+        )
+        for line in (1, 3, 5)
+    ]
+    chunks = chunker.chunk_file(
+        ParsedFile(path="app.py", language="python", symbols=symbols), source, "r1", "c1"
+    )
+    ids = [c["_id"] for c in chunks]
+    assert len(ids) == len(set(ids))
+    code = [c for c in chunks if c.get("symbol_name") == "url_for"]
+    assert [c["_id"] for c in code] == [
+        "r1:app.py:url_for",
+        "r1:app.py:url_for:L3",
+        "r1:app.py:url_for:L5",
+    ]
+    # Each symbol points at its own chunk.
+    assert [s.chunk_ids for s in symbols] == [[c["_id"]] for c in code]

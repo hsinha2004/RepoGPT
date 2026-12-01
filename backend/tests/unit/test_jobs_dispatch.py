@@ -122,3 +122,60 @@ async def test_reaper_fails_work_older_than_its_hard_limit(monkeypatch: pytest.M
     review_query, _ = cols["reviews"].calls[0]
     assert review_query["status"] == "running"
     assert "$lt" in review_query["updated_at"]
+
+
+class _Redis:
+    def __init__(self) -> None:
+        self.data: dict[str, str] = {}
+
+    async def set(self, key: str, value: str, nx: bool = False, ex: int = 0) -> bool:
+        if nx and key in self.data:
+            return False
+        self.data[key] = value
+        return True
+
+    async def get(self, key: str) -> str | None:
+        return self.data.get(key)
+
+    async def delete(self, key: str) -> None:
+        self.data.pop(key, None)
+
+
+@pytest.mark.asyncio
+async def test_redelivered_job_after_a_crash_fails_honestly_and_frees_the_repo(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A killed worker leaves its lock behind; the redelivery used to say "already busy"."""
+    from app.core.errors import ConflictError
+    from app.jobs import tasks
+
+    redis = _Redis()
+    updates: list[tuple[str, str]] = []
+    failures: list[str] = []
+
+    class Jobs:
+        async def mark_failed(self, job_id: str, code: str, message: str) -> None:
+            failures.append(code)
+
+    class Repos:
+        async def update_status(self, repo_id: str, status: str, status_message: str) -> None:
+            updates.append((status, status_message))
+
+    monkeypatch.setattr(tasks, "get_redis_client", lambda: redis)
+    monkeypatch.setattr(tasks, "JobRepository", Jobs)
+    monkeypatch.setattr(tasks, "RepositoryRepository", Repos)
+
+    redis.data["lock:repo:r1"] = "job-1"  # left behind by the killed first attempt
+    with pytest.raises(ConflictError) as crashed:
+        await tasks._async_ingest_runner("job-1", "r1")
+    assert crashed.value.code == "WORKER_CRASHED"
+    assert failures == ["WORKER_CRASHED"]
+    assert updates[0][0] == "failed" and "out of memory" in updates[0][1]
+    assert "lock:repo:r1" not in redis.data  # a retry is possible straight away
+
+    redis.data["lock:repo:r1"] = "another-job"
+    with pytest.raises(ConflictError) as busy:
+        await tasks._async_ingest_runner("job-2", "r1")
+    assert busy.value.code == "REPO_BUSY"
+    assert len(updates) == 1  # another job is working: the repo status is left alone
+    assert redis.data["lock:repo:r1"] == "another-job"

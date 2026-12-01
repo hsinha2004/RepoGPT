@@ -15,6 +15,7 @@ import {
   Cpu,
 } from "lucide-react";
 import { getAccessToken, authFetch } from "../../api/client";
+import { toast } from "sonner";
 import { DialogOverlay } from "../../components/ui/DialogOverlay";
 
 interface AdminUser {
@@ -128,7 +129,7 @@ export const AdminPage: React.FC = () => {
         );
       }
     } catch {
-      alert("Failed to update user status.");
+      toast.error("Failed to update user status.");
     }
   };
 
@@ -150,7 +151,7 @@ export const AdminPage: React.FC = () => {
         );
       }
     } catch {
-      alert("Failed to update user role.");
+      toast.error("Failed to update user role.");
     }
   };
 
@@ -173,10 +174,10 @@ export const AdminPage: React.FC = () => {
         setNewPassword("");
         setSuccessMessage("Password reset successfully. User must change on next login.");
       } else {
-        alert("Failed to reset password.");
+        toast.error("Failed to reset password.");
       }
     } catch {
-      alert("Failed to reset password.");
+      toast.error("Failed to reset password.");
     } finally {
       setIsResetting(false);
     }
@@ -195,7 +196,7 @@ export const AdminPage: React.FC = () => {
         fetchActiveTabData();
       }
     } catch {
-      alert("Failed to retry job.");
+      toast.error("Failed to retry job.");
     }
   };
 
@@ -352,7 +353,7 @@ export const AdminPage: React.FC = () => {
                         title="Click to turn this account on or off"
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border cursor-pointer ${
                           u.is_active
-                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            ? "bg-green-50 text-green-700 border-green-200"
                             : "bg-zinc-100 text-zinc-500 border-zinc-200"
                         }`}
                       >
@@ -419,7 +420,7 @@ export const AdminPage: React.FC = () => {
                       <span
                         className={`px-2 py-0.5 rounded-full text-xs border ${
                           j.status === "completed"
-                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            ? "bg-green-50 text-green-700 border-green-200"
                             : j.status === "running"
                             ? "bg-blue-50 text-blue-700 border-blue-200"
                             : j.status === "failed"

@@ -4,7 +4,7 @@ import { AlertTriangle, Loader2, RotateCw } from "lucide-react";
 import { authFetch, getAccessToken, performRefreshToken } from "../api/client";
 import { useAuthStore } from "../stores/authStore";
 
-type SessionState = "checking" | "ready" | "signed-out" | "unreachable";
+type SessionState = "checking" | "ready" | "signed-out" | "unreachable" | "busy";
 
 /**
  * Restores the session (from the HttpOnly refresh cookie) before rendering the app shell.
@@ -34,7 +34,7 @@ export const RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children 
         logout();
         setState("signed-out");
       } else {
-        setState("unreachable");
+        setState(res.status === 429 ? "busy" : "unreachable");
       }
     } catch {
       setState("unreachable");
@@ -55,14 +55,18 @@ export const RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children 
     return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   }
 
-  if (state === "unreachable") {
+  if (state === "unreachable" || state === "busy") {
     return (
       <main className="min-h-dvh bg-zinc-50 flex items-center justify-center px-4">
         <div role="alert" className="max-w-sm w-full bg-white border border-zinc-200 rounded-xl p-6 text-center">
           <AlertTriangle aria-hidden="true" className="w-6 h-6 text-amber-700 mx-auto mb-3" />
-          <h1 className="text-base font-semibold text-zinc-900">Can't reach the RepoGPT server</h1>
+          <h1 className="text-base font-semibold text-zinc-900">
+            {state === "busy" ? "Too many requests" : "Can't reach the RepoGPT server"}
+          </h1>
           <p className="text-sm text-zinc-600 mt-1.5">
-            Your session couldn't be checked. Make sure the backend is running, then try again.
+            {state === "busy"
+              ? "Wait a minute, then try again."
+              : "Your session couldn't be checked. Make sure the backend is running, then try again."}
           </p>
           <button
             type="button"

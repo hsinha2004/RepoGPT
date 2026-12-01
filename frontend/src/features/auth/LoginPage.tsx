@@ -39,6 +39,10 @@ export const LoginPage: React.FC = () => {
         body: JSON.stringify(data),
       });
 
+      if (response.status === 429) {
+        setServerError("Too many attempts from this network. Wait a minute, then try again.");
+        return;
+      }
       const resData = await response.json();
       if (!response.ok) {
         setServerError(resData.error?.message || "Invalid email or password");

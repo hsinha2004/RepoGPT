@@ -478,6 +478,22 @@ RepoGPT can answer with a small model on your own machine through [Ollama](https
 
 To fine-tune the search models and calibrate the confidence score on your own data, see [training/README.md](training/README.md).
 
+**Measured results of the fine-tuning (1 December 2026).** Training data: 2,836 question/code pairs from pallets/flask, encode/httpx and gorilla/mux (none from TaskFlow). Test: the 30 TaskFlow benchmark questions, which the models never saw.
+
+| Search on TaskFlow | MRR | Right file in top 5 |
+|---|---|---|
+| Words + meaning (jina embedder), no reranker | 0.827 | 95.0% |
+| + stock reranker (`ms-marco-MiniLM-L-6-v2`) | 0.797 | 98.3% |
+| + **fine-tuned reranker** | **0.876** | **99.2%** |
+
+| Meaning-only search on TaskFlow | MRR | Right file in top 5 |
+|---|---|---|
+| jina-embeddings-v2-base-code (current) | 0.933 | 98.3% |
+| bge-small-en-v1.5, stock | 0.900 | 96.7% |
+| bge-small-en-v1.5, fine-tuned | 0.836 | 97.2% |
+
+The fine-tuned reranker is worth using (`RERANKER_MODEL=repogpt/rerank`, `RERANKER_MODEL_PATH=/models/finetuned/repogpt-rerank`). The fine-tuned embedder improved on held-out pairs from its own training repositories (MRR 0.826 → 0.929) but lost on unseen code, most likely because the generated training questions are repetitive, so jina stays. A grid search of the fusion settings (`app.services.eval.tune search`) did not beat the defaults on the 10 held-out questions (MRR 0.850 both), so `TUNED_PARAMS_PATH` stays empty.
+
 ### 7.4 Quality Gates & Automated Verification
 
 Execute full quality checks locally prior to committing:
@@ -494,7 +510,13 @@ make typecheck
 
 # Run system health doctor (Ports, storage volumes, container status)
 make doctor
+
+# Browser tests of every page at desktop and phone width (needs the dev stack running).
+# They fail on any console error or failed API call. CI runs them with fake AI models.
+cd frontend && npm run test:e2e
 ```
+
+The first run signs up `e2e-check@example.com` and imports the TaskFlow sample; set `E2E_EMAIL` / `E2E_PASSWORD` to use an existing account, and `E2E_SEND_CHAT=0` to skip the one test that asks the AI model a question. The suite sends more than the default 120 requests a minute, so for local runs set `RATE_LIMIT_PER_MINUTE=2000` and `RATE_LIMIT_AUTH_PER_MINUTE=100` in `.env` (as CI does) and restart the API, or tests fail with "Too many requests".
 
 ---
 

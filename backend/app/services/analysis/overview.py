@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 import structlog
@@ -10,6 +11,61 @@ from app.services.chat.citations import verify_and_clean_citations
 from app.services.llm.base import ChatMessage, LLMProvider
 
 logger = structlog.get_logger(__name__)
+
+_CODE_SPAN = re.compile(r"`([^`\n]+)`")
+
+
+def drop_invented_paths(markdown: str, known_paths: list[str]) -> str:
+    """Remove lines that name a file or folder the repository does not have.
+
+    Small models cite a real source and still invent a path next to it (``services/reporting/``).
+    A token counts as a path when it has a slash or a file extension.
+    """
+    known: set[str] = set()
+    for p in known_paths:
+        parts = p.split("/")
+        known.add(parts[-1])  # bare file names ("main.py") are fine too
+        known.update("/".join(parts[:i]) for i in range(1, len(parts) + 1))
+
+    def invented(token: str) -> bool:
+        t = token.strip().rstrip("/")
+        looks_like_path = "/" in t or re.search(r"\.[A-Za-z]{1,5}$", t) is not None
+        return looks_like_path and " " not in t and t not in known
+
+    return "\n".join(
+        line
+        for line in markdown.splitlines()
+        if not any(invented(m) for m in _CODE_SPAN.findall(line))
+    )
+
+
+def _sentence(line: str) -> str:
+    """A line without list markers and citations, to compare repeated statements."""
+    return re.sub(r"^\s*(?:[-*]|\d+\.)\s*|\s*\[S\d+(?:,\s*S\d+)*\]", "", line).strip()
+
+
+def has_loop(markdown: str) -> bool:
+    """True when the same statement appears 3 or more times: the model got stuck repeating itself."""
+    counts: dict[str, int] = {}
+    for line in markdown.splitlines():
+        s = _sentence(line)
+        if len(s) > 20:
+            counts[s] = counts.get(s, 0) + 1
+    return any(n >= 3 for n in counts.values())
+
+
+def drop_repeats(markdown: str) -> str:
+    """Keep the first copy of a statement the model wrote twice."""
+    seen: set[str] = set()
+    out = []
+    for line in markdown.splitlines():
+        s = _sentence(line)
+        if len(s) > 20:
+            if s in seen:
+                continue
+            seen.add(s)
+        out.append(line)
+    return "\n".join(out)
 
 
 class OverviewService:
@@ -101,8 +157,26 @@ class OverviewService:
                 readme_text=readme_text,
             )
 
-        # 3. Clean citations against available sources
+        # 3. Clean citations against available sources, and drop lines naming paths that don't exist
+        looping = has_loop(overview_md)
+        overview_md = drop_repeats(drop_invented_paths(overview_md, list(file_metrics)))
         clean_result = verify_and_clean_citations(overview_md, sources_context)
+        if self.llm.name != "fake" and (
+            looping or not re.search(r"\[S\d+", clean_result.cleaned_text)
+        ):
+            # Text with no valid citation can't be checked, and a looping model has stopped making
+            # sense; show the facts found in the code instead (keep the model's suggested questions).
+            logger.warning("overview_llm_unusable_falling_back_to_heuristic", looping=looping)
+            overview_md, _ = self._generate_heuristic(
+                repo_name=repo_name,
+                tech_stack=tech_stack,
+                entry_points=entry_points,
+                reading_order=reading_order,
+                file_metrics=file_metrics,
+                sources_list=sources_list,
+                readme_text=readme_text,
+            )
+            clean_result = verify_and_clean_citations(overview_md, sources_context)
 
         return {
             "markdown": clean_result.cleaned_text,
@@ -157,7 +231,11 @@ class OverviewService:
             f"Entry Points: {entry_summary}\n"
             f"Suggested Reading Order: {reading_summary}\n"
             f"README snippet: {readme_snippet}\n"
-            "Generate the onboarding overview now."
+            "Generate the onboarding overview now.\n\n"
+            # Small local models skip citations unless reminded last (measured on chat: 0/8 -> 7/8).
+            "Cite your sources: put the ID of the source that shows it, in square brackets, right after "
+            "every sentence about this code. Use only the IDs from the <source> tags above. Do not name "
+            "folders, files or tools that are not in the sources."
         )
 
         res = await self.llm.complete(
@@ -199,114 +277,98 @@ class OverviewService:
         readme_text: str,
     ) -> tuple[str, list[str]]:
         """Deterministic heuristic generator for offline mode and tests (§8.9)."""
-        # Map paths to source IDs
+        # Only facts found in the code: a section with nothing true to say is left out.
         path_to_sid: dict[str, str] = {s["path"]: s["id"] for s in sources_list}
-        readme_sid = path_to_sid.get("README.md", "S1")
 
-        # Top PageRank modules
-        top_ranked = sorted(
-            [f for f, m in file_metrics.items() if m.get("pagerank", 0.0) > 0],
-            key=lambda f: file_metrics[f].get("pagerank", 0.0),
-            reverse=True,
-        )[:6]
+        def cite(path: str) -> str:
+            sid = path_to_sid.get(path)
+            return f" [{sid}]" if sid else ""
 
+        readme_path = next((p for p in path_to_sid if p.lower() == "readme.md"), "")
         tech_by_cat: dict[str, list[str]] = {}
         for t in tech_stack:
             tech_by_cat.setdefault(t["category"], []).append(t["name"])
-
-        frameworks = ", ".join(tech_by_cat.get("framework", ["Custom"]))
-        databases = ", ".join(tech_by_cat.get("database", ["File-system / In-memory"]))
-        languages = ", ".join(tech_by_cat.get("language", []))
+        languages = [x for x in tech_by_cat.get("language", []) if x != "generic"]
 
         # 1. What this project is
-        first_readme_para = ""
-        if readme_text:
-            lines = [
+        first_para = next(
+            (
                 line.strip()
                 for line in readme_text.splitlines()
-                if line.strip() and not line.strip().startswith("#")
-            ]
-            if lines:
-                first_readme_para = lines[0]
-
-        what_it_is = (
-            f"**{repo_name}** is a software system built using {languages or 'modern programming languages'}. [{readme_sid}] "
-            f"{first_readme_para} [{readme_sid}]"
+                if line.strip() and not line.strip().startswith(("#", "!", "[", "<", "```"))
+            ),
+            "",
         )
+        what = f"**{repo_name}**"
+        what += f" is written in {', '.join(languages)}." if languages else "."
+        if first_para:
+            what += f" {first_para}{cite(readme_path)}"
+        sections = ["## What this project is\n\n" + what]
 
-        # 2. Architecture at a glance
-        arch_lines = [
-            f"The codebase uses **{frameworks}** for its application logic and **{databases}** for persistence. [{readme_sid}]",
-            "The repository is organized into distinct functional layers:",
+        # 2. Built with
+        built = [
+            f"- {label}: {', '.join(tech_by_cat[cat])}"
+            for cat, label in (
+                ("framework", "Frameworks"),
+                ("database", "Databases"),
+                ("infra", "Runs with"),
+                ("testing", "Tests"),
+            )
+            if tech_by_cat.get(cat)
         ]
-        top_dirs = sorted({f.split("/")[0] for f in file_metrics.keys() if "/" in f})
-        for d in top_dirs:
-            # find a source in that dir
-            d_sources = [sid for path, sid in path_to_sid.items() if path.startswith(f"{d}/")]
-            cite = f" [{d_sources[0]}]" if d_sources else ""
-            arch_lines.append(
-                f"- **`{d}/`**: Component layer containing domain modules and services.{cite}"
+        if built:
+            sections.append("## Built with\n\n" + "\n".join(built))
+
+        # 3. Folders, with how many files each holds
+        counts: dict[str, int] = {}
+        for f in file_metrics:
+            if "/" in f:
+                top = f.split("/")[0]
+                counts[top] = counts.get(top, 0) + 1
+        if counts:
+            sections.append(
+                "## Main folders\n\n"
+                + "\n".join(
+                    f"- `{d}/`: {n} file{'' if n == 1 else 's'}"
+                    for d, n in sorted(counts.items(), key=lambda kv: -kv[1])
+                )
             )
 
-        # 3. Key modules
-        key_modules_lines = []
-        for mod in top_ranked:
-            sid = path_to_sid.get(mod)
-            cite = f" [{sid}]" if sid else ""
-            pr = file_metrics[mod].get("pagerank", 0.0)
-            fan_in = file_metrics[mod].get("fan_in", 0)
-            key_modules_lines.append(
-                f"- **`{mod}`**: Central dependency with high incoming centrality (fan-in: {fan_in}, PageRank: {pr:.4f}).{cite}"
+        # 4. Most-imported files (fan_in > 0: the baseline PageRank alone means nothing)
+        central = sorted(
+            [f for f, m in file_metrics.items() if m.get("fan_in", 0) > 0],
+            key=lambda f: file_metrics[f].get("pagerank", 0.0),
+            reverse=True,
+        )[:6]
+        if central:
+            sections.append(
+                "## Most-used files\n\n"
+                + "\n".join(
+                    f"- `{f}`: used by {file_metrics[f]['fan_in']} other file"
+                    f"{'' if file_metrics[f]['fan_in'] == 1 else 's'}.{cite(f)}"
+                    for f in central
+                )
             )
 
-        # 4. How a request flows
-        flow_lines = [
-            "Execution flows sequentially through the application hierarchy:",
-        ]
-        step = 1
-        for ep in entry_points[:3]:
-            sid = path_to_sid.get(ep["path"])
-            cite = f" [{sid}]" if sid else ""
-            flow_lines.append(
-                f"{step}. **Ingress & Bootstrap**: `{ep['path']}` initiates application runtime.{cite}"
+        # 5. Where the app starts
+        if entry_points:
+            sections.append(
+                "## Where the app starts\n\n"
+                + "\n".join(
+                    f"- `{ep['path']}`: {ep.get('description', 'entry point')}.{cite(ep['path'])}"
+                    for ep in entry_points[:5]
+                )
             )
-            step += 1
 
-        for mod in top_ranked[:2]:
-            sid = path_to_sid.get(mod)
-            cite = f" [{sid}]" if sid else ""
-            flow_lines.append(
-                f"{step}. **Domain Processing**: Requests delegate to core logic in `{mod}`.{cite}"
+        # 6. Where to start reading
+        if reading_order:
+            sections.append(
+                "## Where to start reading\n\n"
+                + "\n".join(
+                    f"{item['step']}. `{item['path']}`: {item['reason']}.{cite(item['path'])}"
+                    for item in reading_order[:8]
+                )
             )
-            step += 1
-
-        # 5. How to run
-        run_lines = [
-            "The repository contains standard execution entry points and configuration files:",
-        ]
-        for ep in entry_points:
-            sid = path_to_sid.get(ep["path"])
-            cite = f" [{sid}]" if sid else ""
-            run_lines.append(f"- Run `{ep['path']}`: {ep.get('description', 'Entrypoint')}.{cite}")
-
-        # 6. Where to start
-        start_lines = [
-            "Recommended onboarding reading sequence to understand the codebase:",
-        ]
-        for item in reading_order[:8]:
-            sid = path_to_sid.get(item["path"])
-            cite = f" [{sid}]" if sid else ""
-            start_lines.append(f"{item['step']}. **`{item['path']}`**: {item['reason']}.{cite}")
-
-        sections = [
-            "## What this project is\n\n" + what_it_is,
-            "## Architecture at a glance\n\n" + "\n".join(arch_lines),
-            "## Key modules\n\n"
-            + "\n".join(key_modules_lines or ["- Core modules discovered in project root."]),
-            "## How a request flows\n\n" + "\n".join(flow_lines),
-            "## How to run\n\n" + "\n".join(run_lines),
-            "## Where to start\n\n" + "\n".join(start_lines),
-        ]
 
         markdown = "\n\n".join(sections)
         questions = self._default_questions(entry_points, file_metrics)

@@ -2,17 +2,11 @@ import React, { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "../../stores/authStore";
 import {
-  ShieldAlert,
-  CheckCircle2,
   RefreshCw,
   AlertTriangle,
-  Zap,
-  Target,
-  Crosshair,
-  Percent,
-  Layers,
   FileCode,
 } from "lucide-react";
+import { StatList } from "../../components/ui/StatList";
 import { getAccessToken, authFetch, readApiError } from "../../api/client";
 
 export interface ReviewEvalMetrics {
@@ -147,9 +141,9 @@ export const CodeReviewTab: React.FC = () => {
   return (
     <div className="space-y-8 max-w-7xl mx-auto pb-16">
       {/* Header Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-6 rounded-xl bg-white border border-zinc-200 shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
-          <h2 className="text-xl font-bold text-zinc-900 text-balance">
+          <h2 className="text-base font-semibold text-zinc-900 text-balance">
             How well do reviews catch bugs?
           </h2>
           <p className="text-xs text-zinc-500 max-w-xl text-pretty">
@@ -163,7 +157,7 @@ export const CodeReviewTab: React.FC = () => {
             type="button"
             onClick={rerun}
             disabled={isLoading || isRerunning}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50 transition-all shadow-xs cursor-pointer self-start sm:self-auto"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50 transition-colors shadow-xs cursor-pointer self-start sm:self-auto"
           >
             <RefreshCw
               className={`size-3.5 ${isRerunning ? "animate-spin" : ""}`}
@@ -176,131 +170,81 @@ export const CodeReviewTab: React.FC = () => {
       {isError && (
         <div
           role="alert"
-          className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-center gap-2"
+          className="p-4 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2"
         >
           <AlertTriangle className="size-4 shrink-0" />
           <span>{(error as Error).message}</span>
         </div>
       )}
 
-      {/* KPI Cards Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-        {/* 1. Detection Recall */}
-        <div className="p-4 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-zinc-500">
-            <span>Bugs found</span>
-            <Target className="size-4 text-emerald-700" />
-          </div>
-          <div className="text-2xl font-bold text-zinc-900 tabular-nums">
-            {metrics ? `${Math.round(metrics.detection_recall * 100)}%` : "—"}
-          </div>
-          <div className="text-[11px] text-zinc-500">
-            {metrics
-              ? metrics.detection_recall >= 0.9
-                ? "Meets the 90% goal"
-                : "Below the 90% goal"
-              : "Goal: 90% or more"}
-            <span className="block font-mono">Detection recall</span>
-          </div>
-        </div>
-
-        {/* 2. Strict Recall */}
-        <div className="p-4 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-zinc-500">
-            <span>Found with the right bug type</span>
-            <Crosshair className="size-4 text-emerald-700" />
-          </div>
-          <div className="text-2xl font-bold text-zinc-900 tabular-nums">
-            {metrics ? `${(metrics.strict_recall * 100).toFixed(1)}%` : "—"}
-          </div>
-          <div className="text-[11px] text-zinc-500">
-            e.g. a security bug reported as security
-            <span className="block font-mono">Strict recall</span>
-          </div>
-        </div>
-
-        {/* 3. Precision */}
-        <div className="p-4 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-zinc-500">
-            <span>Comments that were real bugs</span>
-            <Percent className="size-4 text-amber-700" />
-          </div>
-          <div className="text-2xl font-bold text-zinc-900 tabular-nums">
-            {metrics ? `${(metrics.precision * 100).toFixed(1)}%` : "—"}
-          </div>
-          <div className="text-[11px] text-zinc-500">
-            The rest pointed at code that was fine
-            <span className="block font-mono">Precision</span>
-          </div>
-        </div>
-
-        {/* 4. Localisation Accuracy */}
-        <div className="p-4 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-zinc-500">
-            <span>Pointed at the right lines</span>
-            <Zap className="size-4 text-emerald-700" />
-          </div>
-          <div className="text-2xl font-bold text-zinc-900 tabular-nums">
-            {metrics ? `${Math.round(metrics.localization_accuracy * 100)}%` : "—"}
-          </div>
-          <div className="text-[11px] text-zinc-500">
-            Within 3 lines of the bug
-            <span className="block font-mono">Localisation accuracy</span>
-          </div>
-        </div>
-
-        {/* 5. False Positives / 100 lines */}
-        <div className="p-4 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-zinc-500">
-            <span>False alarms</span>
-            <ShieldAlert className="size-4 text-blue-600" />
-          </div>
-          <div className="text-2xl font-bold text-zinc-900 tabular-nums">
-            {metrics ? metrics.false_positives_per_100_lines.toFixed(1) : "—"}
-          </div>
-          <div className="text-[11px] text-zinc-500">
-            Per 100 changed lines, lower is better
-            <span className="block font-mono">False positives / 100 lines</span>
-          </div>
-        </div>
-
-        {/* 6. Seeded Patches Passed */}
-        <div className="p-4 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-zinc-500">
-            <span>Patches caught</span>
-            <CheckCircle2 className="size-4 text-emerald-700" />
-          </div>
-          <div className="text-2xl font-bold text-zinc-900 tabular-nums">
-            {metrics ? `${metrics.matched_seeded} / ${metrics.total_seeded}` : "—"}
-          </div>
-          <div className="text-[11px] text-zinc-500">
-            {metrics ? `${metrics.total_findings} review comments in total` : "Not measured yet"}
-          </div>
-        </div>
-      </div>
+      <StatList
+        stats={[
+          {
+            label: "Bugs found",
+            value: metrics ? `${Math.round(metrics.detection_recall * 100)}%` : "—",
+            note: metrics
+              ? metrics.detection_recall >= 0.9 ? "Meets the 90% goal" : "Below the 90% goal"
+              : "Goal: 90% or more",
+            term: "Detection recall",
+          },
+          {
+            label: "Found with the right bug type",
+            value: metrics ? `${(metrics.strict_recall * 100).toFixed(1)}%` : "—",
+            note: "For example, a security bug reported as security",
+            term: "Strict recall",
+          },
+          {
+            label: "Comments that were real bugs",
+            value: metrics ? `${(metrics.precision * 100).toFixed(1)}%` : "—",
+            note: "The rest pointed at code that was fine",
+            term: "Precision",
+          },
+          {
+            label: "Pointed at the right lines",
+            value: metrics ? `${Math.round(metrics.localization_accuracy * 100)}%` : "—",
+            note: "Within 3 lines of the bug",
+            term: "Localisation accuracy",
+          },
+          {
+            label: "False alarms",
+            value: metrics ? metrics.false_positives_per_100_lines.toFixed(1) : "—",
+            note: "Per 100 changed lines, lower is better",
+            term: "False positives per 100 lines",
+          },
+          {
+            label: "Patches caught",
+            value: metrics ? `${metrics.matched_seeded} / ${metrics.total_seeded}` : "—",
+            note: metrics ? `${metrics.total_findings} review comments in total` : "Not measured yet",
+          },
+        ]}
+      />
 
       {/* Main Seeded Patches Inspection Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left: Seeded Patches List */}
         <div className="lg:col-span-2 space-y-3">
           <h3 className="text-sm font-semibold text-zinc-900 flex items-center gap-2">
-            <Layers className="size-4 text-emerald-700" />
             The six test patches
           </h3>
 
-          <div className="space-y-2.5">
+          <div className="divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-white">
             {SEEDED_BENCHMARK_FIXTURES.map((f, idx) => {
               const isSelected = selectedFixtureId === f.id;
 
               return (
                 <div
                   key={f.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={isSelected}
                   onClick={() => setSelectedFixtureId(f.id)}
-                  className={`p-4 rounded-xl border transition-all cursor-pointer ${
-                    isSelected
-                      ? "bg-emerald-50/50 border-emerald-400 shadow-xs"
-                      : "bg-white border-zinc-200 hover:border-zinc-300 shadow-xs"
-                  }`}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedFixtureId(f.id);
+                    }
+                  }}
+                  className={`cursor-pointer p-4 transition-colors ${isSelected ? "bg-emerald-50" : "hover:bg-zinc-50"}`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="space-y-1 flex-1">
@@ -313,12 +257,12 @@ export const CodeReviewTab: React.FC = () => {
                         </h4>
                       </div>
 
-                      <div className="flex items-center gap-2 text-[11px] text-zinc-500">
+                      <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-zinc-500">
                         <span className="font-mono text-emerald-700">
                           {f.target_file}
                         </span>
                         <span>•</span>
-                        <span className="font-mono text-zinc-500">
+                        <span className="text-zinc-500 tabular-nums">
                           Lines {f.expected_lines}
                         </span>
                         <span>•</span>
@@ -371,7 +315,7 @@ export const CodeReviewTab: React.FC = () => {
                     <span className="text-zinc-500 text-[11px]">
                       How serious
                     </span>
-                    <div className="font-semibold text-rose-700 mt-0.5">
+                    <div className="font-semibold text-red-700 mt-0.5">
                       {selectedFixture.expected_severity}
                     </div>
                   </div>

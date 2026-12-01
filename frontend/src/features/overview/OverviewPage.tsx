@@ -3,18 +3,16 @@ import { useParams, Link, useNavigate } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../../api/client";
 import ReactMarkdown from "react-markdown";
+import { linkCitations } from "../chat/citations";
+import { leadSentence } from "./lead";
 import remarkGfm from "remark-gfm";
 import rehypeSanitize from "rehype-sanitize";
 import { toast } from "sonner";
 import {
   RefreshCw,
   Code2,
-  Boxes,
-  Compass,
   ShieldCheck,
   ExternalLink,
-  BookOpen,
-  Terminal,
   Calendar,
   X,
   FileText,
@@ -132,6 +130,7 @@ export const OverviewPage: React.FC = () => {
       return res.data as unknown as RepoDetails;
     },
     enabled: !!repoId,
+    retry: 1,
   });
 
   // 2. Fetch Overview Data
@@ -224,18 +223,17 @@ export const OverviewPage: React.FC = () => {
   }
 
   // The same source can be cited twice in one paragraph, so the key includes the position.
-  const renderCitationPill = (citationId: string, position: number) => {
+  const renderCitationPill = (citationId: string) => {
     const src = sourcesMap.get(citationId);
     return (
       <button
-        key={`${citationId}-${position}`}
         type="button"
         onClick={() => src && setActiveSource(src)}
         aria-label={`View citation source ${citationId}`}
         className="inline-flex items-center px-1.5 py-0.5 mx-1 my-0.5 rounded text-[11px] font-mono font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 hover:border-emerald-300 hover:bg-emerald-100 transition-colors cursor-pointer"
         title={src ? `${src.path}:${src.start_line}-${src.end_line}` : citationId}
       >
-        [{citationId}]
+        {citationId}
       </button>
     );
   };
@@ -263,7 +261,8 @@ export const OverviewPage: React.FC = () => {
               )}
             </div>
             <p className="text-sm text-zinc-600 mt-1 text-pretty">
-              What this code does, what it is built with, where it starts, and which files to read first.
+              {leadSentence(overview?.markdown) ??
+                "What this code does, what it is built with, where it starts, and which files to read first."}
             </p>
           </div>
         </div>
@@ -289,17 +288,17 @@ export const OverviewPage: React.FC = () => {
       <div className="rounded-xl bg-white border border-zinc-200 shadow-xs p-4 divide-y divide-zinc-200 sm:divide-y-0 sm:divide-x sm:divide-zinc-200 grid grid-cols-2 sm:grid-cols-5 gap-3 sm:gap-0">
         <div className="px-3 sm:px-4 py-1.5">
           <span className="text-[11px] text-zinc-500 block font-medium">Files</span>
-          <span className="text-base font-semibold font-mono text-zinc-900 tabular-nums block mt-0.5">
+          <span className="text-base font-semibold text-zinc-900 tabular-nums block mt-0.5">
             {totalFiles}
           </span>
-          <span className="text-[11px] text-zinc-500 block font-mono tabular-nums">
+          <span className="text-[11px] text-zinc-500 block tabular-nums">
             {stats?.file_counts_by_kind?.code ?? totalFiles} code, {stats?.file_counts_by_kind?.doc ?? 0} docs
           </span>
         </div>
 
         <div className="px-3 sm:px-4 py-1.5">
           <span className="text-[11px] text-zinc-500 block font-medium">Lines of code</span>
-          <span className="text-base font-semibold font-mono text-zinc-900 tabular-nums block mt-0.5">
+          <span className="text-base font-semibold text-zinc-900 tabular-nums block mt-0.5">
             {totalLoc.toLocaleString()}
           </span>
           <span className="text-[11px] text-zinc-500 block">in all files</span>
@@ -307,7 +306,7 @@ export const OverviewPage: React.FC = () => {
 
         <div className="px-3 sm:px-4 py-1.5">
           <span className="text-[11px] text-zinc-500 block font-medium">Functions and classes</span>
-          <span className="text-base font-semibold font-mono text-emerald-700 tabular-nums block mt-0.5">
+          <span className="text-base font-semibold text-zinc-900 tabular-nums block mt-0.5">
             {totalSymbols}
           </span>
           <span className="text-[11px] text-zinc-500 block">found in the code</span>
@@ -315,7 +314,7 @@ export const OverviewPage: React.FC = () => {
 
         <div className="px-3 sm:px-4 py-1.5">
           <span className="text-[11px] text-zinc-500 block font-medium">Searchable pieces</span>
-          <span className="text-base font-semibold font-mono text-zinc-900 tabular-nums block mt-0.5">
+          <span className="text-base font-semibold text-zinc-900 tabular-nums block mt-0.5">
             {totalChunks}
           </span>
           <span className="text-[11px] text-zinc-500 block">small parts of code used to answer questions</span>
@@ -323,7 +322,7 @@ export const OverviewPage: React.FC = () => {
 
         <div className="px-3 sm:px-4 py-1.5">
           <span className="text-[11px] text-zinc-500 block font-medium">Secrets hidden</span>
-          <span className="text-base font-semibold font-mono text-emerald-700 tabular-nums block mt-0.5 flex items-center gap-1.5">
+          <span className="text-base font-semibold text-zinc-900 tabular-nums block mt-0.5 flex items-center gap-1.5">
             <ShieldCheck className="size-3.5 shrink-0" />
             <span>{totalRedactions === 0 ? "None found" : totalRedactions}</span>
           </span>
@@ -339,8 +338,8 @@ export const OverviewPage: React.FC = () => {
               <Code2 className="size-3.5 text-emerald-700" />
               <span>Languages</span>
             </span>
-            <span className="font-mono text-[11px] text-zinc-500 tabular-nums">
-              {totalLoc.toLocaleString()} LOC
+            <span className="text-[11px] text-zinc-500 tabular-nums">
+              {totalLoc.toLocaleString()} lines
             </span>
           </div>
 
@@ -349,7 +348,7 @@ export const OverviewPage: React.FC = () => {
               <div
                 key={lang.name}
                 style={{ width: `${lang.pct}%`, backgroundColor: lang.color }}
-                className="h-full transition-all"
+                className="h-full"
                 title={`${lang.name}: ${lang.pct}% (${lang.loc.toLocaleString()} lines)`}
               />
             ))}
@@ -363,7 +362,7 @@ export const OverviewPage: React.FC = () => {
                   style={{ backgroundColor: lang.color }}
                 />
                 <span className="text-zinc-800 font-medium">{lang.name}</span>
-                <span className="text-zinc-500 font-mono text-[11px] tabular-nums">{lang.pct}%</span>
+                <span className="text-zinc-500 text-[11px] tabular-nums">{lang.pct}%</span>
               </div>
             ))}
           </div>
@@ -405,8 +404,7 @@ export const OverviewPage: React.FC = () => {
           <div className="p-6 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-4">
             <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
               <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900 text-balance">
-                <BookOpen className="size-4 text-emerald-700" />
-                <span>Architecture &amp; system tour</span>
+                <span>Tour of the code</span>
               </div>
               {overview?.updated_at && (
                 <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 font-mono tabular-nums">
@@ -417,52 +415,25 @@ export const OverviewPage: React.FC = () => {
             </div>
 
             {/* Markdown Text Body */}
-            <div className="prose prose-zinc prose-sm max-w-none prose-headings:font-semibold prose-headings:text-zinc-900 prose-p:text-zinc-700 prose-p:leading-relaxed prose-p:text-pretty prose-code:font-mono prose-code:text-emerald-700 prose-code:bg-zinc-100 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded prose-code:border prose-code:border-zinc-200 prose-li:text-zinc-700 prose-strong:text-zinc-900">
+            <div className="markdown text-sm leading-relaxed text-zinc-700">
               <ReactMarkdown
                 remarkPlugins={[remarkGfm]}
                 rehypePlugins={[rehypeSanitize]}
                 components={{
-                  p({ children }) {
+                  a({ href, children }) {
+                    if (href?.startsWith("#cite-")) return renderCitationPill(href.slice(6));
                     return (
-                      <p className="mb-4 text-pretty">
-                        {React.Children.map(children, (child) => {
-                          if (typeof child === "string") {
-                            const parts = child.split(/(\[S\d+\])/g);
-                            return parts.map((part, i) => {
-                              const match = part.match(/^\[(S\d+)\]$/);
-                              if (match) {
-                                return renderCitationPill(match[1], i);
-                              }
-                              return part;
-                            });
-                          }
-                          return child;
-                        })}
-                      </p>
+                      <a href={href} rel="noopener noreferrer nofollow" className="text-emerald-700 underline">
+                        {children}
+                      </a>
                     );
                   },
-                  li({ children }) {
-                    return (
-                      <li className="mb-1 text-pretty">
-                        {React.Children.map(children, (child) => {
-                          if (typeof child === "string") {
-                            const parts = child.split(/(\[S\d+\])/g);
-                            return parts.map((part, i) => {
-                              const match = part.match(/^\[(S\d+)\]$/);
-                              if (match) {
-                                return renderCitationPill(match[1], i);
-                              }
-                              return part;
-                            });
-                          }
-                          return child;
-                        })}
-                      </li>
-                    );
+                  code({ children }) {
+                    return <code className="rounded border border-zinc-200 bg-zinc-100 px-1 font-mono text-[12px] text-zinc-800">{children}</code>;
                   },
                 }}
               >
-                {overview?.markdown || "No architectural summary generated yet."}
+                {overview?.markdown ? linkCitations(overview.markdown) : "No summary yet."}
               </ReactMarkdown>
             </div>
           </div>
@@ -472,42 +443,32 @@ export const OverviewPage: React.FC = () => {
             <div className="p-6 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-4">
               <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
                 <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900 text-balance">
-                  <Compass className="size-4 text-emerald-700" />
-                  <span>Read these files first</span>
+                    <span>Read these files first</span>
                 </div>
                 <span className="text-[11px] text-zinc-500 font-mono tabular-nums">
                   {overview.reading_order.length} steps
                 </span>
               </div>
 
-              <div className="relative pl-6 space-y-4 before:absolute before:left-2.5 before:top-3 before:bottom-3 before:w-px before:bg-zinc-200">
+              <ol className="divide-y divide-zinc-200">
                 {overview.reading_order.map((step) => (
-                  <div key={step.step} className="relative group">
-                    {/* Node Dot */}
-                    <div className="absolute -left-6 top-1 size-5 rounded-full bg-white border border-zinc-300 text-emerald-700 flex items-center justify-center text-[11px] font-mono font-bold group-hover:border-emerald-500 group-hover:bg-emerald-50 transition-colors tabular-nums shadow-xs">
-                      {step.step}
-                    </div>
-
-                    <div className="p-3 rounded-lg bg-zinc-50 border border-zinc-200 hover:border-zinc-300 hover:bg-white transition-colors">
-                      <div className="flex items-center gap-2 flex-wrap">
+                  <li key={step.step} className="flex gap-3 py-2.5">
+                    <span className="w-5 shrink-0 text-right text-xs text-zinc-500 tabular-nums">{step.step}.</span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-baseline gap-x-2">
                         <Link
                           to={`/app/repos/${repoId}/explorer?file=${encodeURIComponent(step.path)}`}
-                          className="font-mono text-xs font-semibold text-zinc-900 hover:text-emerald-700 transition-colors flex items-center gap-1 truncate"
+                          className="break-all font-mono text-xs font-semibold text-zinc-900 hover:text-emerald-800 hover:underline"
                         >
-                          <span>{step.path}</span>
-                          <ExternalLink className="size-3 shrink-0 opacity-50" />
+                          {step.path}
                         </Link>
-                        <span className="px-1.5 py-0.5 rounded text-[11px] font-mono bg-white text-zinc-600 border border-zinc-200">
-                          {step.category.replace("_", " ")}
-                        </span>
+                        <span className="text-[11px] text-zinc-500">{step.category.replace("_", " ")}</span>
                       </div>
-                      <p className="text-xs text-zinc-600 mt-1 leading-relaxed text-pretty">
-                        {step.reason}
-                      </p>
+                      <p className="mt-0.5 text-xs leading-relaxed text-zinc-600 text-pretty">{step.reason}</p>
                     </div>
-                  </div>
+                  </li>
                 ))}
-              </div>
+              </ol>
             </div>
           )}
         </div>
@@ -517,7 +478,6 @@ export const OverviewPage: React.FC = () => {
           {/* Tech Stack */}
           <div className="p-5 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-4">
             <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900 border-b border-zinc-200 pb-3 text-balance">
-              <Boxes className="size-4 text-emerald-700" />
               <span>Built with</span>
             </div>
 
@@ -527,14 +487,14 @@ export const OverviewPage: React.FC = () => {
               <div className="space-y-3.5">
                 {Object.entries(techByCategory).map(([cat, items]) => (
                   <div key={cat} className="space-y-1.5">
-                    <span className="text-[11px] text-zinc-500 font-semibold block font-mono">
+                    <span className="block text-[11px] font-semibold capitalize text-zinc-500">
                       {cat}
                     </span>
                     <div className="flex flex-wrap gap-1.5">
                       {items.map((tech) => (
                         <div
                           key={tech.name}
-                          className="px-2 py-1 rounded-md bg-zinc-50 border border-zinc-200 text-xs text-zinc-800 flex items-center gap-1.5 shadow-xs"
+                          className="px-2 py-1 rounded-md bg-zinc-50 border border-zinc-200 text-xs text-zinc-800"
                           title={tech.evidence ? `Evidence: ${tech.evidence}` : tech.name}
                         >
                           <span className="size-1.5 rounded-full bg-emerald-700" />
@@ -551,7 +511,6 @@ export const OverviewPage: React.FC = () => {
           {/* Application Entry Points */}
           <div className="p-5 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-4">
             <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900 border-b border-zinc-200 pb-3 text-balance">
-              <Terminal className="size-4 text-zinc-700" />
               <span>Where the app starts</span>
             </div>
 
@@ -573,7 +532,7 @@ export const OverviewPage: React.FC = () => {
                         <span className="text-[11px] text-zinc-500 tabular-nums">:{ep.line}</span>
                         <ExternalLink className="size-3 shrink-0 opacity-50" />
                       </Link>
-                      <span className="px-1.5 py-0.5 rounded text-[11px] font-mono bg-emerald-50 border border-emerald-200 text-emerald-700 shrink-0">
+                      <span className="px-1.5 py-0.5 rounded text-[11px] bg-emerald-50 border border-emerald-200 text-emerald-700 shrink-0">
                         {ep.kind.replace("_", " ")}
                       </span>
                     </div>
@@ -591,7 +550,7 @@ export const OverviewPage: React.FC = () => {
       {/* Interactive Citation Snippet Drawer Modal */}
       {activeSource && (
         <DialogOverlay label="Source code" onClose={() => setActiveSource(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
-          <div className="relative w-full max-w-2xl bg-white border border-zinc-200 rounded-xl shadow-overlay p-5 text-zinc-900 animate-in fade-in zoom-in-95 duration-150">
+          <div className="relative w-full max-w-2xl bg-white border border-zinc-200 rounded-xl shadow-overlay p-5 text-zinc-900">
             <div className="flex items-start justify-between pb-3 border-b border-zinc-200">
               <div>
                 <div className="flex items-center gap-2">

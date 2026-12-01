@@ -34,12 +34,25 @@ logger = structlog.get_logger(__name__)
 REPO_LOCK_SECONDS = 7200
 
 
+WORKER_CRASHED_MESSAGE = (
+    "The worker stopped partway through, usually because it ran out of memory. "
+    "Try again; if it keeps failing, lower EMBEDDING_BATCH_SIZE or give Docker more memory."
+)
+
+
 async def _acquire_repo_lock(repo_id: str, holder: str) -> None:
-    """Per-repo lock so ingest and sync never run concurrently on one repo (409 REPO_BUSY)."""
-    acquired = await get_redis_client().set(
-        f"lock:repo:{repo_id}", holder, nx=True, ex=REPO_LOCK_SECONDS
-    )
-    if not acquired:
+    """Per-repo lock so ingest and sync never run concurrently on one repo (409 REPO_BUSY).
+
+    Finding our own lock means this job was redelivered after its worker was killed before it
+    could release it. It is failed (WORKER_CRASHED) rather than re-run, because a job that ran
+    out of memory would be killed again and redelivered forever.
+    """
+    redis = get_redis_client()
+    key = f"lock:repo:{repo_id}"
+    if not await redis.set(key, holder, nx=True, ex=REPO_LOCK_SECONDS):
+        if await redis.get(key) == holder:
+            await redis.delete(key)
+            raise ConflictError(WORKER_CRASHED_MESSAGE, code="WORKER_CRASHED")
         raise ConflictError(
             "This repository is already being ingested or synced. Try again when it finishes.",
             code="REPO_BUSY",
@@ -68,6 +81,10 @@ async def _async_ingest_runner(
         await _acquire_repo_lock(repo_id, job_id)
     except ConflictError as exc:
         await JobRepository().mark_failed(job_id, exc.code, exc.message)
+        if exc.code == "WORKER_CRASHED":
+            await RepositoryRepository().update_status(
+                repo_id, status="failed", status_message=exc.message
+            )
         raise
     try:
         pipeline = IngestionPipeline(job_id=job_id, repo_id=repo_id)
@@ -106,6 +123,8 @@ async def _async_sync_runner(
         await _acquire_repo_lock(repo_id, job_id)
     except ConflictError as exc:
         await jobs.mark_failed(job_id, exc.code, exc.message)
+        if exc.code == "WORKER_CRASHED":
+            await repos.update_status(repo_id, status="ready", status_message=exc.message)
         raise
 
     try:

@@ -14,7 +14,7 @@ uses.
 ```powershell
 python -m venv training\.venv
 training\.venv\Scripts\activate
-pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu121
+pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu124
 pip install -r training\requirements-train.txt
 ```
 

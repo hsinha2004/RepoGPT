@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-PROMPT_VERSION = "1.0.0"
+PROMPT_VERSION = "1.1.0"
 
 QA_SYSTEM_PROMPT = """You are RepoGPT, an assistant that explains one specific software repository to developers.
 Answer ONLY from the repository evidence in <sources>.
@@ -15,12 +15,16 @@ Rules:
 
 Repository: {repo_full_name} @ {commit_short} · Languages: {languages} · Question type: {intent}"""
 
+# The closing reminder is for small local models, which ignored the citation rule in the system
+# prompt (qwen2.5-coder:3b, 8 TaskFlow questions: 0 cited a source without it, 7 with it).
 QA_USER_PROMPT = """<sources>
 {sources_xml}
 </sources>
 {conversation_summary}
 Question: {standalone_question}
-{insufficient_note}"""
+{insufficient_note}
+
+Cite your sources: put the ID of the source that shows it, in square brackets, right after every sentence about this code. Use only the IDs from the <source> tags above. A sentence without an ID is not allowed."""
 
 CONTEXTUALIZE_SYSTEM_PROMPT = """You are a query rewriting assistant for codebase exploration.
 Given a conversation history and a follow-up question, rewrite the follow-up question into a single self-contained, standalone question that includes all necessary context (module names, symbol names, concepts) mentioned in the history.
