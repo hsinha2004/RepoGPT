@@ -104,7 +104,7 @@ class GitHubReviewClient:
                 f"{f['explanation']}",
             ]
             if f.get("suggestion"):
-                body_parts.extend(["", f"💡 **Suggestion:** {f['suggestion']}"])
+                body_parts.extend(["", f"**Suggested fix:** {f['suggestion']}"])
             if f.get("suggested_code"):
                 body_parts.extend(["", "```suggestion", f["suggested_code"], "```"])
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stripCitations } from "./citations";
+import { linkCitations, stripCitations } from "./citations";
 
 describe("stripCitations", () => {
   it("returns the text unchanged when nothing was removed", () => {
@@ -18,5 +18,18 @@ describe("stripCitations", () => {
 
   it("does not touch S-prefixed text that is not a citation", () => {
     expect(stripCitations("Step S9 runs [S2].", ["S9"])).toBe("Step S9 runs [S2].");
+  });
+});
+
+describe("linkCitations", () => {
+  it("turns single and grouped tags into chip links", () => {
+    expect(linkCitations("A [S1] and B [S2, S3].")).toBe(
+      "A [S1](#cite-S1) and B [S2](#cite-S2) [S3](#cite-S3)."
+    );
+  });
+
+  it("leaves code and existing links alone", () => {
+    const text = "`x[S1]`\n```\ny[S2]\n```\n[S3](https://example.com)";
+    expect(linkCitations(text)).toBe(text);
   });
 });

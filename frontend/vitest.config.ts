@@ -5,6 +5,8 @@ export default defineConfig({
   test: {
     globals: true,
     environment: "jsdom",
+    // e2e/*.spec.ts run under Playwright (npm run test:e2e), not Vitest.
+    exclude: ["e2e/**", "node_modules/**", "dist/**"],
   },
   resolve: {
     alias: {

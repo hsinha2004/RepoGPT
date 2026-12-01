@@ -1,20 +1,15 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Link } from "react-router";
 import {
   FolderGit2,
   Plus,
   Search,
-  ExternalLink,
-  MessageSquare,
-  FileCode,
-  Network,
   GitBranch,
   Trash2,
   CheckCircle2,
   AlertCircle,
   Loader2,
   Clock,
-  Layers,
   RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -61,13 +56,25 @@ export const DashboardPage: React.FC = () => {
     fetchRepositories();
   }, []);
 
-  // Syncs run on a background worker: refresh quietly until none is in progress.
-  const anySyncing = repos.some((r) => r.status === "syncing");
+  // Imports and syncs run on a background worker: refresh quietly until none is in progress.
+  const busy = (s: RepositoryItem["status"]) => s === "queued" || s === "processing" || s === "syncing";
+  const anyBusy = repos.some((r) => busy(r.status));
   useEffect(() => {
-    if (!anySyncing) return;
+    if (!anyBusy) return;
     const timer = window.setInterval(() => fetchRepositories(true), 3000);
     return () => window.clearInterval(timer);
-  }, [anySyncing]);
+  }, [anyBusy]);
+
+  // Tell the user when a background import finishes, wherever they left the dialog.
+  const lastStatus = useRef<Record<string, RepositoryItem["status"]>>({});
+  useEffect(() => {
+    for (const r of repos) {
+      const before = lastStatus.current[r.id];
+      if (before && busy(before) && r.status === "ready") toast.success(`${r.display_name} is ready to explore.`);
+      if (before && busy(before) && r.status === "failed") toast.error(`${r.display_name} could not be imported.`);
+    }
+    lastStatus.current = Object.fromEntries(repos.map((r) => [r.id, r.status]));
+  }, [repos]);
 
   const fetchRepositories = async (quiet = false) => {
     if (!quiet) setIsLoading(true);
@@ -102,6 +109,26 @@ export const DashboardPage: React.FC = () => {
   const handleJobStarted = (jobId: string, repoId: string) => {
     setActiveJob({ jobId, repoId });
     fetchRepositories();
+  };
+
+  // The bundled sample (eval/fixtures/sample-repo) goes through the normal ZIP upload.
+  const [isImportingSample, setIsImportingSample] = useState(false);
+  const importSample = async () => {
+    setIsImportingSample(true);
+    try {
+      const zip = await (await fetch("/samples/taskflow.zip")).blob();
+      const form = new FormData();
+      form.append("file", zip, "TaskFlow.zip");
+      form.append("display_name", "TaskFlow");
+      const res = await authFetch("/api/v1/repos/upload", { method: "POST", body: form });
+      if (!res.ok) throw new Error(await readApiError(res, "Could not import the sample."));
+      const data = await res.json();
+      handleJobStarted(data.job_id, data.repository.id);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not import the sample.");
+    } finally {
+      setIsImportingSample(false);
+    }
   };
 
   const filteredRepos = repos.filter(
@@ -148,7 +175,7 @@ export const DashboardPage: React.FC = () => {
       {isLoading ? (
         <div className="p-12 text-center text-zinc-500">
           <Loader2 className="size-8 animate-spin mx-auto text-emerald-700 mb-2" />
-          <p className="text-sm">Loading repositories...</p>
+          <p className="text-sm">Loading repositories…</p>
         </div>
       ) : filteredRepos.length === 0 ? (
         <div className="p-12 text-center bg-white border border-dashed border-zinc-300 rounded-xl space-y-3">
@@ -156,27 +183,40 @@ export const DashboardPage: React.FC = () => {
           <h3 className="text-base font-semibold text-zinc-950 text-balance">No repositories found</h3>
           <p className="text-xs text-zinc-500 max-w-sm mx-auto text-pretty">
             {searchTerm
-              ? "No repositories match your search criteria."
-              : "Get started by ingesting a public GitHub repository or uploading a ZIP file."}
+              ? "No repository matches your search."
+              : "Add a public GitHub repository or upload a ZIP file, or try a small sample project first."}
           </p>
           {!searchTerm && (
-            <button
-              onClick={() => setIsAddDialogOpen(true)}
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-emerald-700 text-white text-xs font-medium rounded-lg hover:bg-emerald-800 transition-colors cursor-pointer shadow-xs"
-            >
-              <Plus className="size-3.5" />
-              Add repository
-            </button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <button
+                onClick={importSample}
+                disabled={isImportingSample}
+                className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-emerald-700 text-white text-xs font-medium rounded-lg hover:bg-emerald-800 disabled:opacity-60 transition-colors cursor-pointer shadow-xs"
+              >
+                {isImportingSample ? <Loader2 className="size-3.5 animate-spin" /> : <FolderGit2 className="size-3.5" />}
+                Try the TaskFlow sample
+              </button>
+              <button
+                onClick={() => setIsAddDialogOpen(true)}
+                className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-white border border-zinc-200 text-zinc-800 text-xs font-medium rounded-lg hover:bg-zinc-50 transition-colors cursor-pointer shadow-xs"
+              >
+                <Plus className="size-3.5" />
+                Add repository
+              </button>
+            </div>
           )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filteredRepos.map((repo) => {
-            const languages = Object.keys(repo.stats?.languages || {});
+            const languages = Object.entries(repo.stats?.languages || {})
+              .filter(([name]) => name !== "generic")
+              .sort(([, a], [, b]) => b - a)
+              .map(([name]) => name);
             return (
               <div
                 key={repo.id}
-                className="bg-white border border-zinc-200 hover:border-emerald-400/80 rounded-xl p-5 flex flex-col justify-between transition-all group shadow-xs hover:shadow-md"
+                className="bg-white border border-zinc-200 hover:border-emerald-400/80 rounded-xl p-5 flex flex-col justify-between transition-colors group"
               >
                 <div>
                   <div className="flex items-start justify-between gap-3">
@@ -212,7 +252,7 @@ export const DashboardPage: React.FC = () => {
                   </div>
 
                   {/* Inline Stats Summary */}
-                  <div className="flex items-center gap-3 mt-4 text-xs text-zinc-500 font-mono tabular-nums">
+                  <div className="flex flex-wrap items-center gap-x-3 mt-4 text-xs text-zinc-500 tabular-nums">
                     <span>
                       <strong className="text-zinc-900 font-semibold">{repo.stats?.files_indexed ?? 0}</strong> files
                     </span>
@@ -220,12 +260,16 @@ export const DashboardPage: React.FC = () => {
                     <span>
                       <strong className="text-zinc-900 font-semibold">
                         {repo.stats?.loc ? repo.stats.loc.toLocaleString() : 0}
-                      </strong> LOC
+                      </strong> lines
                     </span>
-                    <span className="text-zinc-500">·</span>
-                    <span className="text-emerald-700 font-medium">
-                      {repo.stats?.redactions === 0 ? "0 secrets" : `${repo.stats?.redactions} redacted`}
-                    </span>
+                    {!!repo.stats?.redactions && (
+                      <>
+                        <span className="text-zinc-400">·</span>
+                        <span title="Passwords and keys are hidden before anything is stored">
+                          {repo.stats.redactions} secret{repo.stats.redactions === 1 ? "" : "s"} hidden
+                        </span>
+                      </>
+                    )}
                   </div>
 
                   {/* Languages Tags */}
@@ -234,13 +278,13 @@ export const DashboardPage: React.FC = () => {
                       {languages.slice(0, 4).map((lang) => (
                         <span
                           key={lang}
-                          className="px-2 py-0.5 bg-zinc-50 border border-zinc-200 rounded-md text-[11px] font-mono text-zinc-700"
+                          className="px-2 py-0.5 bg-zinc-50 border border-zinc-200 rounded-md text-[11px] text-zinc-700"
                         >
                           {lang}
                         </span>
                       ))}
                       {languages.length > 4 && (
-                        <span className="text-[11px] text-zinc-500 font-mono self-center tabular-nums">
+                        <span className="text-[11px] text-zinc-500 self-center tabular-nums">
                           +{languages.length - 4}
                         </span>
                       )}
@@ -249,48 +293,18 @@ export const DashboardPage: React.FC = () => {
                 </div>
 
                 {/* Card Footer Actions */}
-                <div className="flex items-center justify-between pt-4 mt-4 border-t border-zinc-100">
-                  <div className="flex items-center gap-2">
-                    <Link
-                      to={`/app/repos/${repo.id}/overview`}
-                      className="p-1.5 text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 rounded-lg transition-colors"
-                      title="Overview"
-                      aria-label="Repository overview"
-                    >
-                      <Layers className="size-4" />
-                    </Link>
-                    <Link
-                      to={`/app/repos/${repo.id}/chat`}
-                      className="p-1.5 text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 rounded-lg transition-colors"
-                      title="Chat"
-                      aria-label="Repository chat"
-                    >
-                      <MessageSquare className="size-4" />
-                    </Link>
-                    <Link
-                      to={`/app/repos/${repo.id}/explorer`}
-                      className="p-1.5 text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 rounded-lg transition-colors"
-                      title="Browse files"
-                      aria-label="Browse files"
-                    >
-                      <FileCode className="size-4" />
-                    </Link>
-                    <Link
-                      to={`/app/repos/${repo.id}/search`}
-                      className="p-1.5 text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 rounded-lg transition-colors"
-                      title="Search the code"
-                      aria-label="Search the code"
-                    >
-                      <Search className="size-4" />
-                    </Link>
-                    <Link
-                      to={`/app/repos/${repo.id}/graph`}
-                      className="p-1.5 text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 rounded-lg transition-colors"
-                      title="File map"
-                      aria-label="File map"
-                    >
-                      <Network className="size-4" />
-                    </Link>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-4 mt-4 border-t border-zinc-100">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium">
+                    {[
+                      ["Chat", "chat"],
+                      ["Files", "explorer"],
+                      ["Search", "search"],
+                      ["File map", "graph"],
+                    ].map(([label, page]) => (
+                      <Link key={page} to={`/app/repos/${repo.id}/${page}`} className="text-zinc-600 hover:text-emerald-800 hover:underline">
+                        {label}
+                      </Link>
+                    ))}
                   </div>
 
                   <div className="flex items-center gap-2">
@@ -319,7 +333,6 @@ export const DashboardPage: React.FC = () => {
                       className="inline-flex items-center gap-1 px-3 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-semibold transition-colors"
                     >
                       Open
-                      <ExternalLink className="size-3" />
                     </Link>
                   </div>
                 </div>
@@ -356,7 +369,7 @@ const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
   switch (status) {
     case "ready":
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-green-50 text-green-700 border border-green-200">
           <CheckCircle2 className="size-3" />
           Ready
         </span>

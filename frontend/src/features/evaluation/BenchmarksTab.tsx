@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Benchmark } from "./types";
 import { getAccessToken, authFetch } from "../../api/client";
+import { toast } from "sonner";
 import { DialogOverlay } from "../../components/ui/DialogOverlay";
 
 interface BenchmarksTabProps {
@@ -97,7 +98,7 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
       setDeleteConfirmId(null);
       onRefresh();
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "Error deleting benchmark");
+      toast.error(err instanceof Error ? err.message : "Error deleting benchmark");
     }
   };
 

@@ -13,31 +13,40 @@ metrics. The interface stays quiet so that output reads first. Product context a
 
 ## Colour
 
-Single light theme. Zinc neutrals, one accent.
+Single light theme. Cool graphite neutrals and one accent, the ultramarine of the logo. The
+accent is the *pointer*: it marks what acts or points somewhere (primary buttons, links, citation
+chips, the selected tab or page, focus). Everything else stays neutral.
+
+Pages use Tailwind's `zinc-*` and `emerald-*` class names; `index.css` redefines both scales, so
+`zinc` is the graphite neutral and `emerald` is the ultramarine accent. Change the look there, not
+in pages.
 
 | Role | Value | Use |
 |---|---|---|
-| Accent | emerald-700 `#047857` (`--accent`) | Filled actions, accent text, focus ring, caret, active nav tint (`bg-emerald-50`). Hover: emerald-800. |
-| Text | zinc-950 headings, zinc-600 body, zinc-500 minimum for secondary text | zinc-400 is for decoration only (dividers, chevrons), never text. |
-| Surfaces | page `bg-zinc-50`, panels `bg-white`, headers of panels `bg-zinc-50` | Borders `zinc-200`. |
-| Status | emerald (ok), amber (warning), red (error/critical) | Severity colours in `index.css` (`--severity-*`). |
-| Data | categorical colours are allowed in data views only | Graph layer colours, language bars, symbol kinds, router intents. Not for UI chrome. |
+| Accent | `emerald-700` = `#3532d8` (`--accent`), hover `emerald-800` `#2b28b0` | Filled actions, links, citation chips, selected nav (`bg-emerald-50` `#eeeeff`), focus ring, caret. |
+| Text | `zinc-950` `#141826` headings, `zinc-600` `#4a5163` body, `zinc-500` `#626979` minimum for secondary text | `zinc-400` is for decoration only (dividers, chevrons), never text. |
+| Surfaces | page `bg-zinc-50` `#f5f6f9`, panels `bg-white` | Borders `zinc-200` `#dde0e8`. |
+| Status | Tailwind `green` (ok, ready, added lines, improved), `amber` (warning), `red` (error, critical) | Never use the accent for "ok": a ready badge is green, not ultramarine. Severity colours are in `index.css` (`--severity-*`). |
+| Data | categorical colours in data views only | File-map folder groups (sky, teal, violet, amber), language bars, symbol kinds. Import arrows are graphite `#8a91a2`, function calls accent, import loops red. |
 
-Don't use teal, violet or blue as second accents, gradients, or tinted glows.
+No gradients, tinted glows, or a second accent in UI chrome.
 
 ## Type
 
-- **Inter** for all UI text. Weights 400–700 are loaded; there is no 800, so use `font-bold` (700) as the heaviest weight.
-- **JetBrains Mono** only for code, file paths, symbols, identifiers, commit SHAs, citation tags (`S1`), and numbers in tables. Never for labels, headings, inputs or buttons. Monospace is not a way to look "technical".
+- **Instrument Sans** for all UI text (weights 400–700). It is narrow, so `index.css` softens `tracking-tight` (-0.012em) and opens body text slightly (0.006em).
+- **JetBrains Mono** only for code, file paths, symbols, identifiers, commit SHAs, citation tags (`S1`), and numbers in tables, at normal letter spacing. Never for labels, headings, inputs or buttons. Monospace is not a way to look "technical".
 - Sentence case for every heading, label, tab and button ("Add repository", "Start review"). Keep acronyms and product names (GitHub, LLM, ZIP, RepoGPT).
-- No uppercase or letter-spaced labels and no eyebrows above headings.
+- No uppercase or letter-spaced labels, no eyebrows above headings, and no coloured phrase inside a headline.
 - Minimum size 11 px (`text-[11px]`). Body text in the app is `text-sm` or `text-xs`.
 - Page title: `text-2xl font-bold tracking-tight text-zinc-950`, then one line of `text-sm text-zinc-600` that says what the page does in plain words. No icon before the title.
 
 ## Components
 
 - **Citations:** a small mono chip `S1` (`border-emerald-200 bg-emerald-50 text-emerald-800`), with the matching source row listing `path:lines` and the symbol. Hover or focus on the chip highlights its source.
-- **Code and diff panels:** white panel, `bg-zinc-50` caption bar holding the file path in mono, line numbers in zinc-500, additions tinted `bg-emerald-50`.
+- **Code and diff panels:** white panel, `bg-zinc-50` caption bar holding the file path in mono, line numbers in zinc-500, additions tinted `bg-green-50`.
+- **Measurements:** `StatList` (a ruled list: plain label and note on the left, number on the right). No grid of big-number cards with icons.
+- **AI-written text:** render markdown inside the `.markdown` class (`index.css`); the typography plugin is not installed, so `prose` classes do nothing. `linkCitations` turns `[S1]` into citation chips.
+- **Phones:** Chat and Files show one pane at a time.
 - **Findings:** severity badge (solid for critical), category, line range, then a plain-language title and explanation. Use a full border or a tint, never a coloured bar down one side.
 - **Dialogs:** `DialogOverlay` (focus trap, Escape, focus return). Backdrop `bg-zinc-950/40` with no blur. Panel `rounded-xl border border-zinc-200 bg-white shadow-overlay`.
 - **Elevation:** one shadow for floating things (`shadow-overlay` utility in `index.css`). Panels in the page use a border and `shadow-xs` at most.
@@ -48,6 +57,8 @@ Don't use teal, violet or blue as second accents, gradients, or tinted glows.
 ## Motion
 
 - At most one entrance per view, easing out from an already-visible state. Content is never hidden until scrolled into view.
+- Use the tokens in `index.css`: `animate-fade-in`, `animate-pop-in` (dialogs; `DialogOverlay` applies it), `animate-in-right` / `animate-in-left` (panels, from their own edge). Reduced motion turns movement into a fade. `animate-in`, `zoom-in-95` and `slide-in-from-*` need a plugin that is not installed.
+- Clicking a citation chip tints its source row for a moment.
 - Hover changes colour, not position: no lifting cards or scaling.
 - `MotionConfig reducedMotion="user"` and the reduced-motion rule in `index.css` apply everywhere.
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { useParams, useNavigate, Link } from "react-router";
+import { useParams, useNavigate, useSearchParams, Link } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../../api/client";
 import { streamSSE } from "../../api/sse";
@@ -25,13 +25,15 @@ import {
   ShieldAlert,
   SlidersHorizontal,
   Search,
-  Activity,
   AlertTriangle,
   Clock,
   Compass,
+  Loader2,
 } from "lucide-react";
 import { DialogOverlay } from "../../components/ui/DialogOverlay";
-import { stripCitations } from "./citations";
+import { useConfirm } from "../../components/ui/useConfirm";
+import { linkCitations, stripCitations } from "./citations";
+import { prefillFromParams } from "./prefill";
 import { STRATEGIES, StrategyId, questionTypeLabel, stepLabel, strategyLabel } from "../../components/plainLanguage";
 
 type StrategyOption = "auto" | "keyword" | "vector" | "hybrid" | "hybrid_rerank";
@@ -110,12 +112,7 @@ interface ConversationUI {
   updated_at: string;
 }
 
-const SAMPLE_QUESTIONS = [
-  "Where is authentication and JWT creation implemented?",
-  "How does a request flow from the API to the database?",
-  "What are the main models and database repositories?",
-  "How is configuration and Docker deployment structured?",
-];
+const GENERIC_QUESTIONS = ["What does this project do?", "Where does the app start?"];
 
 export const chatMarkdownComponents = {
   code({ className: _className, children, ...props }: any) {
@@ -129,6 +126,19 @@ export const chatMarkdownComponents = {
     );
   },
   a({ href, children, ...props }: any) {
+    if (typeof href === "string" && href.startsWith("#cite-")) {
+      const id = href.slice("#cite-".length);
+      return (
+        <a
+          href={`#source-${id}`}
+          data-cite={id}
+          aria-label={`Show source ${id}`}
+          className="mx-0.5 inline-block rounded border border-emerald-200 bg-emerald-50 px-1 align-baseline font-mono text-[11px] font-semibold text-emerald-800 hover:border-emerald-600"
+        >
+          {children}
+        </a>
+      );
+    }
     const isSafe =
       href &&
       (href.startsWith("https://") ||
@@ -154,18 +164,33 @@ export const chatMarkdownComponents = {
 };
 
 export const ChatPage: React.FC = () => {
+  const [confirm, confirmDialog] = useConfirm();
   const { repoId, conversationId } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const [inputMessage, setInputMessage] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [inputMessage, setInputMessage] = useState(() => prefillFromParams(searchParams) ?? "");
+  // A linked question starts a new chat instead of jumping to the latest conversation.
+  const startFreshRef = useRef(inputMessage !== "");
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (!startFreshRef.current) return;
+    setSearchParams({}, { replace: true });
+    composerRef.current?.focus();
+  }, [setSearchParams]);
   const [selectedStrategy, setSelectedStrategy] = useState<StrategyOption>("auto");
   const [searchFilter, setSearchFilter] = useState("");
-  const [isEvidenceOpen, setIsEvidenceOpen] = useState(true);
+  // Side by side only where there is room; on smaller screens the panels open over the chat.
+  const [isEvidenceOpen, setIsEvidenceOpen] = useState(() => window.matchMedia?.("(min-width: 1280px)").matches ?? true);
+  const [isListOpen, setIsListOpen] = useState(false);
   const [evidenceTab, setEvidenceTab] = useState<"sources" | "trace" | "confidence">("sources");
 
   // Streaming State
   const [isStreaming, setIsStreaming] = useState(false);
+  // Shown at once; the saved copy replaces it when the conversation reloads.
+  const [pending, setPending] = useState<{ convId: string; text: string } | null>(null);
+  const pendingQuestion = pending && pending.convId === conversationId ? pending.text : null;
   const [streamingStatus, setStreamingStatus] = useState<string | null>(null);
   const [streamingContent, setStreamingContent] = useState("");
   const [streamingSources, setStreamingSources] = useState<SourceUI[]>([]);
@@ -205,9 +230,25 @@ export const ChatPage: React.FC = () => {
 
   const conversations = convsData?.items || [];
 
+  // Same cache as the Overview page, which shows these questions too.
+  const { data: overview } = useQuery({
+    queryKey: ["repo-overview", repoId],
+    queryFn: async () => {
+      const res = await apiClient.GET("/api/v1/repos/{repo_id}/overview", {
+        params: { path: { repo_id: repoId! } },
+      });
+      if (res.error) throw new Error("Failed to load overview");
+      return res.data;
+    },
+    enabled: !!repoId,
+    retry: false,
+  });
+  const suggested = (overview as { suggested_questions?: string[] } | undefined)?.suggested_questions ?? [];
+  const sampleQuestions = suggested.length > 0 ? suggested.slice(0, 4) : GENERIC_QUESTIONS;
+
   // If no conversationId is set, redirect to the most recent conversation if one exists
   useEffect(() => {
-    if (!conversationId && conversations.length > 0 && repoId) {
+    if (!conversationId && conversations.length > 0 && repoId && !startFreshRef.current) {
       navigate(`/app/repos/${repoId}/chat/${conversations[0].id}`, { replace: true });
     }
   }, [conversationId, conversations, navigate, repoId]);
@@ -365,6 +406,7 @@ export const ChatPage: React.FC = () => {
     }
 
     setInputMessage("");
+    setPending({ convId: targetConvId, text });
     setIsStreaming(true);
     setStreamingContent("");
     setStreamingStatus("Reading your question…");
@@ -475,11 +517,14 @@ export const ChatPage: React.FC = () => {
   );
 
   return (
-    <div className="flex flex-1 min-h-0 w-full overflow-hidden bg-white text-zinc-900">
+    <div className="relative flex flex-1 min-h-0 w-full overflow-hidden bg-white text-zinc-900">
+      {confirmDialog}
       {/* ======================================================== */}
       {/* 1. LEFT PANE: CONVERSATION LIST (Sidebar)              */}
       {/* ======================================================== */}
-      <aside className="flex w-72 flex-col border-r border-zinc-200 bg-zinc-50">
+      <aside
+        className={`${isListOpen ? "flex absolute inset-0 z-30 max-md:animate-in-left" : "hidden"} flex-col border-r border-zinc-200 bg-zinc-50 md:static md:flex md:w-56 md:shrink-0 xl:w-72`}
+      >
         {/* Header & New Chat button */}
         <div className="flex flex-col gap-3 p-3 border-b border-zinc-200">
           <div className="flex items-center justify-between">
@@ -487,7 +532,14 @@ export const ChatPage: React.FC = () => {
               Conversations
             </h2>
             <button
-              onClick={() => createConvMutation.mutate("New Conversation")}
+              type="button"
+              onClick={() => setIsListOpen(false)}
+              className="ml-auto mr-2 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs text-zinc-700 md:hidden"
+            >
+              Close
+            </button>
+            <button
+              onClick={() => { setIsListOpen(false); createConvMutation.mutate("New Conversation"); }}
               disabled={createConvMutation.isPending}
               className="flex items-center gap-1.5 rounded-md bg-emerald-700 px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-emerald-800 cursor-pointer shadow-xs"
             >
@@ -501,7 +553,7 @@ export const ChatPage: React.FC = () => {
             <Search className="absolute left-2.5 top-2 size-3.5 text-zinc-500" />
             <input aria-label="Search conversations"
               type="text"
-              placeholder="Search conversations..."
+              placeholder="Search chats"
               value={searchFilter}
               onChange={(e) => setSearchFilter(e.target.value)}
               className="w-full rounded-md border border-zinc-200 bg-white py-1.5 pl-8 pr-3 text-xs text-zinc-900 placeholder-zinc-500 focus:border-emerald-500 focus:outline-none shadow-xs"
@@ -512,7 +564,7 @@ export const ChatPage: React.FC = () => {
         {/* Scrollable List */}
         <div className="flex-1 overflow-y-auto p-2 space-y-1">
           {isLoadingConvs ? (
-            <div className="p-4 text-center text-xs text-zinc-500">Loading chats...</div>
+            <div className="p-4 text-center text-xs text-zinc-500">Loading chats…</div>
           ) : filteredConversations.length === 0 ? (
             <div className="p-6 text-center text-xs text-zinc-500">
               No conversations yet. Start one with New chat.
@@ -523,14 +575,20 @@ export const ChatPage: React.FC = () => {
               return (
                 <div
                   key={c.id}
-                  onClick={() => navigate(`/app/repos/${repoId}/chat/${c.id}`)}
-                  className={`group relative flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-xs transition-all ${
+                  role="button"
+                  tabIndex={0}
+                  aria-current={isActive ? "true" : undefined}
+                  onClick={() => { setIsListOpen(false); navigate(`/app/repos/${repoId}/chat/${c.id}`); }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && e.target === e.currentTarget) { setIsListOpen(false); navigate(`/app/repos/${repoId}/chat/${c.id}`); }
+                  }}
+                  className={`group relative flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-xs transition-colors ${
                     isActive
                       ? "bg-white font-medium text-zinc-900 border border-zinc-200 shadow-xs"
                       : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
                   }`}
                 >
-                  <div className="flex items-center gap-2 overflow-hidden pr-6">
+                  <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden group-hover:pr-16 group-focus-within:pr-16">
                     <MessageSquare
                       className={`size-3.5 shrink-0 ${
                         isActive ? "text-emerald-700" : "text-zinc-500"
@@ -558,7 +616,7 @@ export const ChatPage: React.FC = () => {
                   </div>
 
                   {/* Actions on hover */}
-                  <div className="absolute right-2 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                  <div className="absolute right-2 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
@@ -585,13 +643,16 @@ export const ChatPage: React.FC = () => {
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        if (confirm("Delete this conversation?")) {
-                          deleteConvMutation.mutate(c.id);
-                        }
+                        void confirm({
+                          title: "Delete this chat?",
+                          body: `"${c.title}" and its answers will be deleted.`,
+                          confirmLabel: "Delete chat",
+                          danger: true,
+                        }).then((ok) => ok && deleteConvMutation.mutate(c.id));
                       }}
                       title="Delete"
                       aria-label="Delete conversation"
-                      className="rounded p-1 text-zinc-500 hover:bg-zinc-200 hover:text-rose-700"
+                      className="rounded p-1 text-zinc-500 hover:bg-zinc-200 hover:text-red-700"
                     >
                       <Trash2 className="size-3" />
                     </button>
@@ -606,27 +667,32 @@ export const ChatPage: React.FC = () => {
       {/* ======================================================== */}
       {/* 2. MIDDLE PANE: MESSAGE THREAD & COMPOSER               */}
       {/* ======================================================== */}
-      <main className="flex flex-1 flex-col overflow-hidden bg-zinc-50/50">
+      <section aria-label="Chat" className="flex min-w-0 flex-1 flex-col overflow-hidden bg-zinc-50/50">
         {/* Top Header Bar */}
-        <header className="flex h-12 items-center justify-between border-b border-zinc-200 bg-white px-4">
-          <div className="flex items-center gap-2 overflow-hidden">
-            <span className="text-xs font-semibold text-zinc-900 truncate">
-              {activeConvDetail?.conversation?.title || "RepoGPT Assistant"}
-            </span>
-            <span className="rounded bg-zinc-100 border border-zinc-200 px-1.5 py-0.5 text-[11px] text-zinc-600 font-medium">
-              <span className="tabular-nums">{messages.length} messages</span>
+        <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-zinc-200 bg-white px-3 sm:px-4">
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsListOpen(true)}
+              className="flex shrink-0 items-center gap-1 rounded-md border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-700 md:hidden"
+            >
+              <MessageSquare className="size-3.5" />
+              Chats
+            </button>
+            <span className="truncate text-xs font-semibold text-zinc-900">
+              {activeConvDetail?.conversation?.title || "New chat"}
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {/* Strategy selector dropdown */}
             <div className="flex items-center gap-1.5">
-              <SlidersHorizontal className="size-3.5 text-zinc-500" />
+              <SlidersHorizontal className="hidden size-3.5 text-zinc-500 sm:block" />
               <select aria-label="Search method"
                 title={STRATEGIES[selectedStrategy as StrategyId].help}
                 value={selectedStrategy}
                 onChange={(e) => setSelectedStrategy(e.target.value as StrategyOption)}
-                className="rounded-md border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-800 outline-none focus:border-emerald-500 shadow-xs cursor-pointer"
+                className="max-w-36 rounded-md border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-800 outline-none focus:border-emerald-500 shadow-xs cursor-pointer sm:max-w-none"
               >
                 {(["auto", "hybrid_rerank", "hybrid", "vector", "keyword"] as StrategyId[]).map((id) => (
                   <option key={id} value={id}>
@@ -639,6 +705,8 @@ export const ChatPage: React.FC = () => {
             {/* Toggle Evidence panel button */}
             <button
               onClick={() => setIsEvidenceOpen(!isEvidenceOpen)}
+              aria-label="Evidence"
+              aria-pressed={isEvidenceOpen}
               title={isEvidenceOpen ? "Hide the code behind the answer" : "Show the code behind the answer"}
               className={`flex items-center gap-1 rounded-md border border-zinc-200 px-2.5 py-1 text-xs transition-colors cursor-pointer shadow-xs ${
                 isEvidenceOpen
@@ -647,7 +715,7 @@ export const ChatPage: React.FC = () => {
               }`}
             >
               <Layers className="size-3.5" />
-              <span>Evidence</span>
+              <span className="hidden sm:inline">Evidence</span>
             </button>
           </div>
         </header>
@@ -662,7 +730,7 @@ export const ChatPage: React.FC = () => {
         >
           {isLoadingMessages ? (
             <div className="flex h-full items-center justify-center text-xs text-zinc-500">
-              Loading messages...
+              Loading messages…
             </div>
           ) : messages.length === 0 && !isStreaming ? (
             /* Empty State with Suggested Questions */
@@ -678,7 +746,7 @@ export const ChatPage: React.FC = () => {
               <div className="mt-6 w-full">
                 <p className="text-xs font-medium text-zinc-500">Try one of these</p>
                 <ul className="mt-2 divide-y divide-zinc-200 border-y border-zinc-200">
-                  {SAMPLE_QUESTIONS.map((q, idx) => (
+                  {sampleQuestions.map((q, idx) => (
                     <li key={idx}>
                       <button
                         type="button"
@@ -700,7 +768,25 @@ export const ChatPage: React.FC = () => {
               return (
                 <div
                   key={m.id}
-                  onClick={() => isAssistant && setActiveMessageId(m.id)}
+                  onClick={(e) => {
+                    if (!isAssistant) return;
+                    setActiveMessageId(m.id);
+                    const cite = (e.target as HTMLElement).closest<HTMLElement>("[data-cite]");
+                    if (!cite) return;
+                    e.preventDefault();
+                    setEvidenceTab("sources");
+                    setIsEvidenceOpen(true);
+                    // Wait for the panel to show this message's sources before scrolling to one.
+                    setTimeout(() => {
+                      const row = document.getElementById(`source-${cite.dataset.cite}`);
+                      row?.scrollIntoView({ block: "nearest" });
+                      // A colour fade, not movement, so it also serves reduced-motion users.
+                      row?.animate([{ backgroundColor: "#a7f3d0" }, { backgroundColor: "transparent" }], {
+                        duration: 1600,
+                        easing: "ease-in",
+                      });
+                    }, 50);
+                  }}
                   className={`flex flex-col gap-2 ${
                     isAssistant ? "items-start" : "items-end"
                   }`}
@@ -710,6 +796,9 @@ export const ChatPage: React.FC = () => {
                     <span>{isAssistant ? "RepoGPT" : "You"}</span>
                     <span>•</span>
                     <span className="tabular-nums">{new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                    {isAssistant && !m.cached && m.latency_ms?.total != null && (
+                      <span className="tabular-nums" title="How long this answer took">• {(m.latency_ms.total / 1000).toFixed(m.latency_ms.total < 10_000 ? 1 : 0)} s</span>
+                    )}
                     {isAssistant && m.cached && (
                       <span
                         title="Someone asked this exact question before, so the saved answer was reused instantly."
@@ -741,7 +830,7 @@ export const ChatPage: React.FC = () => {
                         {m.route && (
                           <span
                             title={m.route.reason}
-                            className="flex items-center gap-1 rounded bg-zinc-100 border border-zinc-200 px-2 py-0.5 font-mono text-zinc-700"
+                            className="flex items-center gap-1 rounded bg-zinc-100 border border-zinc-200 px-2 py-0.5 text-zinc-700"
                           >
                             <Compass className="size-3 text-emerald-700" />
                             {questionTypeLabel(m.route.intent)}
@@ -754,11 +843,11 @@ export const ChatPage: React.FC = () => {
                             title="How sure RepoGPT is that this answer matches the code. Open Evidence → Confidence for details."
                             className={`flex items-center gap-1 rounded px-2 py-0.5 font-semibold border ${
                               m.confidence.label === "High"
-                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                ? "bg-green-50 text-green-700 border-green-200"
                                 : m.confidence.label === "Medium"
                                 ? "bg-amber-50 text-amber-700 border-amber-200"
                                 : m.confidence.label === "Low"
-                                ? "bg-rose-50 text-rose-700 border-rose-200"
+                                ? "bg-red-50 text-red-700 border-red-200"
                                 : "bg-zinc-100 text-zinc-600 border-zinc-200"
                             }`}
                           >
@@ -781,13 +870,13 @@ export const ChatPage: React.FC = () => {
                     )}
 
                     {/* Markdown Content */}
-                    <div className="prose prose-zinc prose-xs max-w-none prose-headings:text-zinc-900 prose-p:text-zinc-800 prose-strong:text-zinc-900">
+                    <div className={isAssistant ? "markdown" : "whitespace-pre-wrap"}>
                       <ReactMarkdown
                         remarkPlugins={[remarkGfm]}
                         rehypePlugins={[rehypeSanitize]}
                         components={chatMarkdownComponents}
                       >
-                        {m.content}
+                        {isAssistant ? linkCitations(m.content) : m.content}
                       </ReactMarkdown>
                     </div>
 
@@ -838,7 +927,7 @@ export const ChatPage: React.FC = () => {
                             }}
                             aria-label="Mark answer as unhelpful"
                             className={`rounded p-1 hover:bg-zinc-100 cursor-pointer ${
-                              m.feedback?.rating === "down" ? "text-rose-700" : "hover:text-zinc-800"
+                              m.feedback?.rating === "down" ? "text-red-700" : "hover:text-zinc-800"
                             }`}
                           >
                             <ThumbsDown className="size-3" />
@@ -852,36 +941,46 @@ export const ChatPage: React.FC = () => {
             })
           )}
 
+          {pendingQuestion &&
+            (isStreaming ||
+              !(messages as MessageUI[]).some((m) => m.role === "user" && m.content === pendingQuestion)) && (
+              <div className="flex flex-col items-end gap-2">
+                <div className="text-[11px] text-zinc-500">You</div>
+                <div className="max-w-2xl whitespace-pre-wrap rounded-xl bg-emerald-700 px-4 py-3 text-xs leading-relaxed text-white shadow-xs">
+                  {pendingQuestion}
+                </div>
+              </div>
+            )}
+
           {/* Active Streaming Message Bubble */}
           {isStreaming && (
             <div className="flex flex-col items-start gap-2">
               <div className="flex items-center gap-2 text-[11px] text-zinc-500">
                 <span>RepoGPT</span>
                 <span>•</span>
-                <span className="flex items-center gap-1 text-emerald-700 font-medium animate-pulse">
-                  <Activity className="size-3" />
-                  {streamingStatus || "Processing..."}
+                <span className="flex items-center gap-1 text-emerald-700 font-medium">
+                  <Loader2 className="size-3 animate-spin" />
+                  {streamingStatus || "Working…"}
                 </span>
               </div>
 
               <div className="max-w-2xl rounded-xl border border-zinc-200 bg-white px-4 py-3 text-xs leading-relaxed text-zinc-800 shadow-xs">
                 {streamingRoute && (
                   <div className="mb-2 flex items-center gap-2 border-b border-zinc-100 pb-2 text-[11px]">
-                    <span className="flex items-center gap-1 rounded bg-zinc-100 border border-zinc-200 px-2 py-0.5 font-mono text-zinc-700">
+                    <span className="flex items-center gap-1 rounded bg-zinc-100 border border-zinc-200 px-2 py-0.5 text-zinc-700">
                       <Compass className="size-3 text-emerald-700" />
-                      {streamingRoute.intent}
+                      {questionTypeLabel(streamingRoute.intent)}
                     </span>
-                    <span className="text-zinc-500 truncate">{streamingRoute.reason}</span>
                   </div>
                 )}
 
-                <div className="prose prose-zinc prose-xs max-w-none">
+                <div className="markdown">
                   <ReactMarkdown
                     remarkPlugins={[remarkGfm]}
                     rehypePlugins={[rehypeSanitize]}
                     components={chatMarkdownComponents}
                   >
-                    {streamingContent || "Synthesizing answer..."}
+                    {streamingContent ? linkCitations(streamingContent) : "Writing the answer…"}
                   </ReactMarkdown>
                 </div>
 
@@ -909,6 +1008,7 @@ export const ChatPage: React.FC = () => {
         <div className="border-t border-zinc-200 bg-white p-3">
           <div className="relative flex flex-col rounded-xl border border-zinc-200 bg-zinc-50 focus-within:bg-white focus-within:border-emerald-500 transition-all shadow-xs">
             <textarea aria-label="Ask a question about this repository"
+              ref={composerRef}
               value={inputMessage}
               onChange={(e) => setInputMessage(e.target.value)}
               onKeyDown={(e) => {
@@ -917,19 +1017,19 @@ export const ChatPage: React.FC = () => {
                   handleSendMessage();
                 }
               }}
-              placeholder="Ask a question about this repository... (Enter to send, Shift+Enter for newline)"
+              placeholder="Ask a question about this repository…"
               rows={2}
               className="w-full resize-none bg-transparent p-3 text-xs text-zinc-900 placeholder-zinc-500 focus:outline-none"
             />
 
-            <div className="flex items-center justify-between border-t border-zinc-200/60 px-3 py-2 text-[11px] text-zinc-500">
-              <span>Strategy: {selectedStrategy}</span>
+            <div className="flex items-center justify-end gap-2 border-t border-zinc-200/60 px-3 py-2 text-[11px] text-zinc-500 sm:justify-between">
+              <span className="hidden sm:inline">Enter sends · Shift+Enter adds a line</span>
 
               <div className="flex items-center gap-2">
                 {isStreaming ? (
                   <button
                     onClick={handleStopStreaming}
-                    className="flex items-center gap-1.5 rounded-md bg-rose-700 px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-rose-800 cursor-pointer shadow-xs"
+                    className="flex items-center gap-1.5 rounded-md bg-red-700 px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-red-800 cursor-pointer shadow-xs"
                   >
                     <Square className="size-3 fill-white" />
                     Stop
@@ -948,13 +1048,13 @@ export const ChatPage: React.FC = () => {
             </div>
           </div>
         </div>
-      </main>
+      </section>
 
       {/* ======================================================== */}
       {/* 3. RIGHT PANE: EVIDENCE PANEL (Sources, Trace, Confidence)*/}
       {/* ======================================================== */}
       {isEvidenceOpen && (
-        <aside className="flex w-96 flex-col border-l border-zinc-200 bg-white">
+        <aside className="absolute inset-y-0 right-0 z-20 flex w-full flex-col border-l border-zinc-200 bg-white shadow-overlay max-xl:animate-in-right sm:w-96 xl:static xl:shrink-0 xl:shadow-none">
           {/* Header & Tabs */}
           <div className="flex items-center justify-between border-b border-zinc-200 p-3">
             <div className="flex items-center gap-1 rounded-lg bg-zinc-100 p-0.5 text-xs">
@@ -976,7 +1076,7 @@ export const ChatPage: React.FC = () => {
                     : "text-zinc-600 hover:text-zinc-900"
                 }`}
               >
-                Trace
+                Steps
               </button>
               <button
                 onClick={() => setEvidenceTab("confidence")}
@@ -992,6 +1092,7 @@ export const ChatPage: React.FC = () => {
 
             <button
               onClick={() => setIsEvidenceOpen(false)}
+              aria-label="Close evidence"
               className="rounded p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 cursor-pointer"
             >
               <ChevronRight className="h-4 w-4" />
@@ -1002,7 +1103,7 @@ export const ChatPage: React.FC = () => {
           <div className="flex-1 overflow-y-auto p-3">
             {/* --- Tab 1: Sources --- */}
             {evidenceTab === "sources" && (
-              <div className="space-y-3">
+              <div className="divide-y divide-zinc-200">
                 {displayedSources.length === 0 ? (
                   <div className="p-6 text-center text-xs text-zinc-500">
                     Ask a question. The code snippets the answer is based on will show up here.
@@ -1011,14 +1112,15 @@ export const ChatPage: React.FC = () => {
                   displayedSources.map((s: SourceUI, idx: number) => (
                     <div
                       key={idx}
-                      className="rounded-lg border border-zinc-200 bg-zinc-50 p-2.5 text-xs space-y-2 shadow-xs"
+                      id={`source-${s.id}`}
+                      className="space-y-2 py-3 text-xs first:pt-0"
                     >
                       <div className="flex items-center justify-between">
                         <span className="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 font-mono text-[11px] font-bold text-emerald-700">
                           {s.id}
                         </span>
                         <Link
-                          to={`/app/repos/${repoId}/explorer?path=${encodeURIComponent(
+                          to={`/app/repos/${repoId}/explorer?file=${encodeURIComponent(
                             s.path
                           )}#L${s.start_line}-L${s.end_line}`}
                           className="flex items-center gap-1 text-[11px] text-emerald-700 hover:underline font-medium"
@@ -1047,7 +1149,7 @@ export const ChatPage: React.FC = () => {
               </div>
             )}
 
-            {/* --- Tab 2: Trace --- */}
+            {/* --- Tab 2: Steps --- */}
             {evidenceTab === "trace" && (
               <div className="space-y-4 text-xs">
                 {displayedRoute ? (
@@ -1143,7 +1245,7 @@ export const ChatPage: React.FC = () => {
                         </div>
                         <div className="h-1.5 w-full bg-zinc-200 rounded-full overflow-hidden">
                           <div
-                            className="h-full bg-amber-500"
+                            className="h-full bg-emerald-700"
                             style={{ width: `${displayedConfidence.factors.k * 100}%` }}
                           />
                         </div>
@@ -1157,7 +1259,7 @@ export const ChatPage: React.FC = () => {
                           </div>
                           <div className="h-1.5 w-full bg-zinc-200 rounded-full overflow-hidden">
                             <div
-                              className="h-full bg-sky-500"
+                              className="h-full bg-emerald-700"
                               style={{ width: `${displayedConfidence.factors.g! * 100}%` }}
                             />
                           </div>

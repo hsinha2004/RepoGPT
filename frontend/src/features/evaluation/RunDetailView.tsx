@@ -10,12 +10,8 @@ import {
   ChevronUp,
   Search,
   GitCompare,
-  TrendingUp,
-  Percent,
-  Timer,
-  ShieldCheck,
-  Target,
 } from "lucide-react";
+import { StatList } from "../../components/ui/StatList";
 import {
   ResponsiveContainer,
   BarChart,
@@ -125,7 +121,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
 
   if (isLoading || !run) {
     return (
-      <div className="py-24 text-center text-zinc-500">Loading evaluation run details...</div>
+      <div className="py-24 text-center text-zinc-500">Loading the test run…</div>
     );
   }
 
@@ -221,11 +217,11 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
             <h1 className="text-xl font-bold text-zinc-900 text-balance">
               {run.benchmark_name}
             </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-medium capitalize bg-emerald-50 text-emerald-700 border border-emerald-200">
               {run.status}
             </span>
           </div>
-          <p className="text-xs text-zinc-500 mt-1 font-mono tabular-nums">
+          <p className="text-xs text-zinc-500 mt-1 tabular-nums">
             Took {run.duration_seconds.toFixed(1)} s •{" "}
             {new Date(run.created_at).toLocaleString()}
           </p>
@@ -259,7 +255,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
               title="Download as a spreadsheet (CSV)"
               className="px-2.5 py-1 rounded text-xs text-zinc-700 hover:text-zinc-900 hover:bg-zinc-50 transition-colors flex items-center gap-1 cursor-pointer"
             >
-              <FileSpreadsheet className="size-3.5 text-emerald-700" />
+              <FileSpreadsheet className="size-3.5 text-zinc-500" />
               CSV
             </button>
             <button
@@ -267,7 +263,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
               title="Download as a Markdown report"
               className="px-2.5 py-1 rounded text-xs text-zinc-700 hover:text-zinc-900 hover:bg-zinc-50 transition-colors flex items-center gap-1 cursor-pointer"
             >
-              <FileText className="size-3.5 text-blue-600" />
+              <FileText className="size-3.5 text-zinc-500" />
               MD
             </button>
             <button
@@ -275,7 +271,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
               title="Download raw data (JSON)"
               className="px-2.5 py-1 rounded text-xs text-zinc-700 hover:text-zinc-900 hover:bg-zinc-50 transition-colors flex items-center gap-1 cursor-pointer"
             >
-              <FileCode className="size-3.5 text-amber-700" />
+              <FileCode className="size-3.5 text-zinc-500" />
               JSON
             </button>
           </div>
@@ -319,94 +315,47 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
         ))}
       </div>
 
-      {/* KPI Cards Grid (§14.2) */}
       {activeMetrics && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          <div className="bg-white border border-zinc-200 rounded-xl p-3.5 shadow-xs">
-            <div className="text-xs text-zinc-500 flex items-center gap-1">
-              <Target className="w-3.5 h-3.5 text-emerald-700" />
-              Right file in top 5
-            </div>
-            <div className="text-2xl font-bold text-zinc-900 mt-1">
-              {(activeMetrics.hit_5 * 100).toFixed(1)}%
-            </div>
-            <div className="text-[11px] text-zinc-500 mt-0.5">
-              First place {(activeMetrics.hit_1 * 100).toFixed(0)}% · top 10{" "}
-              {(activeMetrics.hit_10 * 100).toFixed(0)}%
-            </div>
-            <div className="text-[11px] text-zinc-500 font-mono">Hit@5</div>
-          </div>
-
-          <div className="bg-white border border-zinc-200 rounded-xl p-3.5 shadow-xs">
-            <div className="text-xs text-zinc-500 flex items-center gap-1">
-              <TrendingUp className="w-3.5 h-3.5 text-indigo-600" />
-              How high it ranks
-            </div>
-            <div className="text-2xl font-bold text-zinc-900 mt-1">
-              {activeMetrics.mrr.toFixed(3)}
-            </div>
-            <div className="text-[11px] text-zinc-500 mt-0.5">1.0 means the right file is always first</div>
-            <div className="text-[11px] text-zinc-500 font-mono">MRR</div>
-          </div>
-
-          <div className="bg-white border border-zinc-200 rounded-xl p-3.5 shadow-xs">
-            <div className="text-xs text-zinc-500 flex items-center gap-1">
-              <Percent className="w-3.5 h-3.5 text-purple-600" />
-              Order of results
-            </div>
-            <div className="text-2xl font-bold text-zinc-900 mt-1">
-              {activeMetrics.ndcg_5.toFixed(3)}
-            </div>
-            <div className="text-[11px] text-zinc-500 mt-0.5">
-              1.0 means best files come first · top 10: {activeMetrics.ndcg_10.toFixed(3)}
-            </div>
-            <div className="text-[11px] text-zinc-500 font-mono">nDCG@5</div>
-          </div>
-
-          <div className="bg-white border border-zinc-200 rounded-xl p-3.5 shadow-xs">
-            <div className="text-xs text-zinc-500 flex items-center gap-1">
-              <ShieldCheck className="w-3.5 h-3.5 text-cyan-700" />
-              Citations point to real code
-            </div>
-            <div className="text-2xl font-bold text-zinc-900 mt-1">
-              {(activeMetrics.citation_validity * 100).toFixed(1)}%
-            </div>
-            <div className="text-[11px] text-zinc-500 mt-0.5">
-              Right files cited {(activeMetrics.citation_precision * 100).toFixed(0)}% · needed files cited{" "}
-              {(activeMetrics.citation_recall * 100).toFixed(0)}%
-            </div>
-            <div className="text-[11px] text-zinc-500 font-mono">Citation validity, precision, recall</div>
-          </div>
-
-          <div className="bg-white border border-zinc-200 rounded-xl p-3.5 shadow-xs">
-            <div className="text-xs text-zinc-500 flex items-center gap-1">
-              Correct answers
-            </div>
-            <div className="text-2xl font-bold text-zinc-900 mt-1">
-              {(activeMetrics.answer_correctness * 100).toFixed(1)}%
-            </div>
-            <div className="text-[11px] text-zinc-500 mt-0.5">
-              Key facts mentioned {(activeMetrics.must_mention_coverage * 100).toFixed(0)}%
-            </div>
-            <div className="text-[11px] text-zinc-500 font-mono">Answer accuracy</div>
-          </div>
-
-          <div className="bg-white border border-zinc-200 rounded-xl p-3.5 shadow-xs">
-            <div className="text-xs text-zinc-500 flex items-center gap-1">
-              <Timer className="w-3.5 h-3.5 text-rose-700" />
-              Confidence error
-            </div>
-            <div className="text-2xl font-bold text-zinc-900 mt-1">
-              {activeMetrics.ece.toFixed(3)}
-            </div>
-            <div className="text-[11px] text-zinc-500 mt-0.5">
-              Lower is better · usual time {activeMetrics.latency_p50.toFixed(0)} ms
-            </div>
-            <div className="text-[11px] text-zinc-500 font-mono">
-              ECE · Brier {activeMetrics.brier_score.toFixed(3)} · p50 latency
-            </div>
-          </div>
-        </div>
+        <StatList
+          stats={[
+            {
+              label: "Right file in top 5",
+              value: `${(activeMetrics.hit_5 * 100).toFixed(1)}%`,
+              note: `First place ${(activeMetrics.hit_1 * 100).toFixed(0)}%, top 10 ${(activeMetrics.hit_10 * 100).toFixed(0)}%`,
+              term: "Hit@5",
+            },
+            {
+              label: "How high it ranks",
+              value: activeMetrics.mrr.toFixed(3),
+              note: "1.0 means the right file is always first",
+              term: "MRR",
+            },
+            {
+              label: "Order of results",
+              value: activeMetrics.ndcg_5.toFixed(3),
+              note: `1.0 means the best files come first (top 10: ${activeMetrics.ndcg_10.toFixed(3)})`,
+              term: "nDCG@5",
+            },
+            {
+              label: "Citations point to real code",
+              value: `${(activeMetrics.citation_validity * 100).toFixed(1)}%`,
+              note: `Right files cited ${(activeMetrics.citation_precision * 100).toFixed(0)}%, needed files cited ${(activeMetrics.citation_recall * 100).toFixed(0)}%`,
+              term: "Citation validity, precision, recall",
+            },
+            {
+              label: "Correct answers",
+              value: `${(activeMetrics.answer_correctness * 100).toFixed(1)}%`,
+              note: `Key facts mentioned ${(activeMetrics.must_mention_coverage * 100).toFixed(0)}%`,
+              term: "Answer accuracy",
+            },
+            {
+              label: "Confidence error",
+              value: activeMetrics.ece.toFixed(3),
+              note: `Lower is better. Usual time per question ${(activeMetrics.latency_p50 / 1000).toFixed(1)} s`,
+              term: `ECE, Brier ${activeMetrics.brier_score.toFixed(3)}, p50 latency`,
+            },
+          ]}
+        />
       )}
 
       {/* Comparison Delta View (when comparison run is picked) */}
@@ -444,17 +393,18 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                           ? Object.values(compareRun.strategy_metrics || {})[0]
                           : compareRun.strategy_metrics[selectedStrategy];
 
-                      const renderDelta = (val1: number, val2: number | undefined, isPct = false) => {
+                      const renderDelta = (val1: number, val2: number | undefined, isPct = false, lowerIsBetter = false) => {
                         if (val2 === undefined) return "—";
                         const diff = val1 - val2;
                         const isPositive = diff >= 0;
+                        const improved = lowerIsBetter ? diff <= 0 : isPositive;
                         const formatted = isPct
                           ? `${(diff * 100).toFixed(1)}%`
                           : diff.toFixed(3);
                         return (
                           <span
                             className={
-                              isPositive ? "text-emerald-700 font-semibold" : "text-rose-700 font-semibold"
+                              improved ? "text-green-700 font-semibold" : "text-red-700 font-semibold"
                             }
                           >
                             {isPositive ? `+${formatted}` : formatted}
@@ -509,7 +459,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                               {cMetrics ? cMetrics.ece.toFixed(3) : "—"}
                             </td>
                             <td className="py-2 px-3 font-mono">
-                              {renderDelta(activeMetrics.ece, cMetrics?.ece, false)}
+                              {renderDelta(activeMetrics.ece, cMetrics?.ece, false, true)}
                             </td>
                           </tr>
                         </>
@@ -541,8 +491,8 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                   contentStyle={{ backgroundColor: "#ffffff", borderColor: "#e4e4e7", color: "#18181b", fontSize: "12px", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }}
                 />
                 <Legend wrapperStyle={{ fontSize: "11px" }} />
-                <Bar dataKey="Right file in top 5 (%)" fill="#10b981" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="Rank score ×100 (MRR)" fill="#6366f1" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Right file in top 5 (%)" fill="#047857" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Rank score ×100 (MRR)" fill="#a1a1aa" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="Correct answers (%)" fill="#f59e0b" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
@@ -566,7 +516,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                 />
                 <Legend wrapperStyle={{ fontSize: "11px" }} />
                 <Bar dataKey="Understanding the question" stackId="a" fill="#0284c7" />
-                <Bar dataKey="Searching the code" stackId="a" fill="#6366f1" />
+                <Bar dataKey="Searching the code" stackId="a" fill="#a1a1aa" />
                 <Bar dataKey="Double-checking results" stackId="a" fill="#a855f7" />
                 <Bar dataKey="Writing the answer" stackId="a" fill="#f43f5e" radius={[4, 4, 0, 0]} />
               </BarChart>
@@ -750,12 +700,12 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                         {q.hit_5 > 0 ? (
                           <span className="text-emerald-700 font-semibold">Yes</span>
                         ) : (
-                          <span className="text-rose-700 font-semibold">No</span>
+                          <span className="text-red-700 font-semibold">No</span>
                         )}
                       </td>
                       <td className="py-2.5 px-4 font-mono">
                         {q.citations?.length > 0 ? (
-                          <span className="text-blue-600 tabular-nums">{q.citations.length} cited</span>
+                          <span className="text-zinc-700 tabular-nums">{q.citations.length} cited</span>
                         ) : (
                           <span className="text-zinc-500">None</span>
                         )}
@@ -775,7 +725,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                         {(q.confidence_score * 100).toFixed(0)}%
                       </td>
                       <td className="py-2.5 px-4 font-mono text-zinc-500 tabular-nums">
-                        {q.latency_ms.toFixed(0)} ms
+                        {(q.latency_ms / 1000).toFixed(1)} s
                       </td>
                       <td className="py-2.5 px-4 text-right">
                         {isExpanded ? (
@@ -810,7 +760,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                                 </div>
                                 <div>
                                   <span className="text-zinc-500">Sources cited:</span>{" "}
-                                  <span className="text-blue-600">
+                                  <span className="text-zinc-700">
                                     {q.citations?.join(", ") || "None"}
                                   </span>
                                 </div>

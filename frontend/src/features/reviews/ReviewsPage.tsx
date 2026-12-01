@@ -1,3 +1,7 @@
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import rehypeSanitize from "rehype-sanitize";
+import { chatMarkdownComponents } from "../chat/ChatPage";
 import React, { useState } from "react";
 import { useParams, Link } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -374,13 +378,13 @@ export const ReviewsPage: React.FC = () => {
   const severityBadge = (severity: string) => {
     switch (severity) {
       case "critical":
-        return "bg-rose-50 text-rose-700 border-rose-200";
+        return "bg-red-700 text-white border-red-700";
       case "high":
         return "bg-amber-50 text-amber-700 border-amber-200";
       case "medium":
         return "bg-yellow-50 text-yellow-800 border-yellow-200";
       case "low":
-        return "bg-blue-50 text-blue-700 border-blue-200";
+        return "bg-zinc-100 text-zinc-700 border-zinc-200";
       default:
         return "bg-zinc-100 text-zinc-600 border-zinc-200";
     }
@@ -393,7 +397,11 @@ export const ReviewsPage: React.FC = () => {
       case "rejected":
         return "bg-zinc-100 text-zinc-500 line-through border-zinc-200";
       case "edited":
-        return "bg-indigo-50 text-indigo-700 border-indigo-200";
+        return "bg-emerald-50 text-emerald-700 border-emerald-200";
+      case "failed":
+        return "bg-red-50 text-red-700 border-red-200";
+      case "completed":
+        return "bg-zinc-100 text-zinc-600 border-zinc-200";
       default:
         return "bg-amber-50 text-amber-700 border-amber-200";
     }
@@ -492,7 +500,7 @@ export const ReviewsPage: React.FC = () => {
                 </div>
 
                 {prReviewMutation.isError && (
-                  <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-center gap-2">
+                  <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
                     <AlertTriangle className="w-4 h-4 shrink-0" />
                     <span>{(prReviewMutation.error as Error).message}</span>
                   </div>
@@ -506,7 +514,7 @@ export const ReviewsPage: React.FC = () => {
                   <button
                     type="submit"
                     disabled={!prUrl || prReviewMutation.isPending}
-                    className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-medium bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50 transition-all shadow-xs cursor-pointer"
+                    className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-medium bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50 transition-colors shadow-xs cursor-pointer"
                   >
                     {prReviewMutation.isPending ? (
                       <>
@@ -530,7 +538,7 @@ export const ReviewsPage: React.FC = () => {
                 }}
                 className="space-y-4"
               >
-                <div className="border-2 border-dashed border-zinc-200 hover:border-emerald-500/50 rounded-xl p-6 text-center transition-all bg-zinc-50/50">
+                <div className="border-2 border-dashed border-zinc-200 hover:border-emerald-500/50 rounded-xl p-6 text-center transition-colors bg-zinc-50/50">
                   <input
                     type="file"
                     id="patch-upload"
@@ -554,7 +562,7 @@ export const ReviewsPage: React.FC = () => {
                 </div>
 
                 {uploadReviewMutation.isError && (
-                  <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-center gap-2">
+                  <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
                     <AlertTriangle className="w-4 h-4 shrink-0" />
                     <span>{(uploadReviewMutation.error as Error).message}</span>
                   </div>
@@ -564,7 +572,7 @@ export const ReviewsPage: React.FC = () => {
                   <button
                     type="submit"
                     disabled={!selectedFile || uploadReviewMutation.isPending}
-                    className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-medium bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50 transition-all shadow-xs cursor-pointer"
+                    className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-medium bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50 transition-colors shadow-xs cursor-pointer"
                   >
                     {uploadReviewMutation.isPending ? (
                       <>
@@ -614,79 +622,57 @@ export const ReviewsPage: React.FC = () => {
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-2.5">
+              <ul className="divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-white">
                 {reviews.map((rev) => (
-                  <div
-                    key={rev.id}
-                    onClick={() => setSelectedReviewId(rev.id)}
-                    className="p-4 rounded-xl bg-white border border-zinc-200 hover:border-emerald-500/50 hover:shadow-xs transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 group"
-                  >
-                    <div className="flex items-start sm:items-center gap-3">
-                      <div
-                        className={`w-9 h-9 rounded-lg flex items-center justify-center font-bold text-xs border ${
-                          rev.risk_level === "critical"
-                            ? "bg-rose-50 text-rose-700 border-rose-200"
-                            : rev.risk_level === "high"
-                            ? "bg-amber-50 text-amber-700 border-amber-200"
-                            : rev.risk_level === "medium"
-                            ? "bg-yellow-50 text-yellow-800 border-yellow-200"
-                            : "bg-emerald-50 text-emerald-700 border-emerald-200"
-                        }`}
-                      >
-                        {rev.risk_level[0]}
-                      </div>
-
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-semibold text-zinc-900 group-hover:text-emerald-700 transition-colors">
+                  <li key={rev.id}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedReviewId(rev.id)}
+                      className="group flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-zinc-50"
+                    >
+                      <span className="min-w-0 space-y-1">
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span className="break-all text-sm font-semibold text-zinc-900">
                             {rev.source.type === "github"
-                              ? `Pull Request #${rev.source.pr_number || ""}`
-                              : rev.source.patch_filename || "Patch Diff"}
+                              ? `Pull request #${rev.source.pr_number || ""}`
+                              : rev.source.patch_filename || "Patch file"}
                           </span>
-
-                          <span
-                            className={`px-2 py-0.5 rounded text-xs font-semibold border ${statusBadge(
-                              rev.status
-                            )}`}
-                          >
-                            {rev.status}
-                          </span>
-
+                          {rev.status === "completed" ? (
+                            <span className={`rounded border px-2 py-0.5 text-[11px] font-semibold capitalize ${severityBadge(rev.risk_level)}`}>
+                              {rev.risk_level} risk
+                            </span>
+                          ) : (
+                            <span className={`rounded border px-2 py-0.5 text-[11px] font-semibold capitalize ${statusBadge(rev.status)}`}>
+                              {rev.status}
+                            </span>
+                          )}
                           {rev.published_to_github && (
-                            <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
                               Posted to GitHub
                             </span>
                           )}
-
                           {rev.indexed_commit_mismatch && (
-                            <span className="px-1.5 py-0.5 rounded text-[11px] font-mono bg-amber-50 text-amber-700 border border-amber-200">
+                            <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-700">
                               Code may be out of date
                             </span>
                           )}
-                        </div>
-
-                        <div className="flex items-center gap-3 text-xs text-zinc-500">
+                        </span>
+                        <span className="flex flex-wrap gap-x-3 text-xs text-zinc-500 tabular-nums">
+                          <span className="font-medium text-zinc-700">
+                            {rev.stats.findings_count} issue{rev.stats.findings_count === 1 ? "" : "s"}
+                            {rev.stats.findings_count > 0 && `, ${rev.stats.accepted_count} accepted`}
+                          </span>
                           <span>
-                            {rev.stats.files_changed} files (+{rev.stats.lines_added} / -{rev.stats.lines_deleted})
+                            {rev.stats.files_changed} file{rev.stats.files_changed === 1 ? "" : "s"} (+{rev.stats.lines_added} / -{rev.stats.lines_deleted})
                           </span>
-                          <span>•</span>
-                          <span className="text-zinc-700 font-medium">
-                            {rev.stats.findings_count} findings ({rev.stats.accepted_count} accepted)
-                          </span>
-                          <span>•</span>
                           <span>{new Date(rev.created_at).toLocaleString()}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 self-end sm:self-center">
-                      <span className="text-xs text-zinc-500 group-hover:text-zinc-900 flex items-center gap-1 transition-colors">
-                        View findings <ChevronRight className="w-3.5 h-3.5" />
+                        </span>
                       </span>
-                    </div>
-                  </div>
+                      <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-zinc-400 group-hover:text-emerald-700" />
+                    </button>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
           </div>
         </div>
@@ -742,7 +728,7 @@ export const ReviewsPage: React.FC = () => {
                     (review.stats.accepted_count === 0 &&
                       !review.findings.some((f) => f.status === "accepted" || f.status === "edited"))
                   }
-                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50 transition-all shadow-xs cursor-pointer"
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50 transition-colors shadow-xs cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>
@@ -817,8 +803,8 @@ export const ReviewsPage: React.FC = () => {
                     <div className="flex items-center gap-2.5">
                       <h2 className="text-lg font-bold text-zinc-900">
                         {review.source.type === "github"
-                          ? `PR Review #${review.source.pr_number || ""}`
-                          : review.source.patch_filename || "Unified Patch Review"}
+                          ? `Pull request #${review.source.pr_number || ""}`
+                          : review.source.patch_filename || "Patch file"}
                       </h2>
                       {review.source.pr_url && (
                         <a
@@ -832,7 +818,7 @@ export const ReviewsPage: React.FC = () => {
                       )}
                     </div>
                     <p className="text-xs text-zinc-500">
-                      Evaluated on {new Date(review.created_at).toLocaleString()}
+                      Reviewed on {new Date(review.created_at).toLocaleString()}
                     </p>
                   </div>
 
@@ -843,7 +829,7 @@ export const ReviewsPage: React.FC = () => {
                         Risk level
                       </div>
                       <span
-                        className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold border ${severityBadge(
+                        className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold capitalize border ${severityBadge(
                           review.risk_level
                         )}`}
                       >
@@ -857,7 +843,7 @@ export const ReviewsPage: React.FC = () => {
                       <div className="text-xs text-zinc-500 font-medium">
                         Accepted
                       </div>
-                      <div className="text-xs font-semibold text-emerald-700 tabular-nums font-mono">
+                      <div className="text-xs font-semibold text-zinc-900 tabular-nums">
                         {review.stats.accepted_count} / {review.stats.findings_count}
                       </div>
                     </div>
@@ -870,8 +856,10 @@ export const ReviewsPage: React.FC = () => {
                     <h3 className="text-xs font-semibold text-zinc-700 text-balance">
                       Summary
                     </h3>
-                    <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-700 leading-relaxed whitespace-pre-line text-pretty">
-                      {review.summary}
+                    <div className="markdown rounded-lg border border-zinc-200 bg-zinc-50 p-3.5 text-xs leading-relaxed text-zinc-700">
+                      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize]} components={chatMarkdownComponents}>
+                        {review.summary}
+                      </ReactMarkdown>
                     </div>
                   </div>
                 )}
@@ -880,7 +868,7 @@ export const ReviewsPage: React.FC = () => {
                 {review.file_walkthrough.length > 0 && (
                   <div className="space-y-1.5">
                     <h3 className="text-xs font-semibold text-zinc-700 text-balance">
-                      Changed Files Walkthrough ({review.file_walkthrough.length})
+                      Changed files ({review.file_walkthrough.length})
                     </h3>
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
                       {review.file_walkthrough.map((fw) => (
@@ -892,10 +880,10 @@ export const ReviewsPage: React.FC = () => {
                             {fw.path}
                           </span>
                           <div className="flex items-center gap-1.5 text-[11px] shrink-0 font-mono">
-                            <span className="text-emerald-700">+{fw.added_lines}</span>
-                            <span className="text-rose-700">-{fw.deleted_lines}</span>
+                            <span className="text-green-700">+{fw.added_lines}</span>
+                            <span className="text-red-700">-{fw.deleted_lines}</span>
                             {fw.findings_count > 0 && (
-                              <span className="px-1.5 py-0.2 rounded bg-rose-50 text-rose-700 font-sans font-semibold border border-rose-200">
+                              <span className="px-1.5 py-0.2 rounded bg-red-50 text-red-700 font-sans font-semibold border border-red-200">
                                 {fw.findings_count}
                               </span>
                             )}
@@ -980,7 +968,7 @@ export const ReviewsPage: React.FC = () => {
                   </div>
 
                   {/* Bulk Actions */}
-                  <div className="flex items-center gap-2 self-end md:self-auto">
+                  <div className={`${pendingShown === 0 ? "hidden" : "flex"} items-center gap-2 self-end md:self-auto`}>
                     <button
                       type="button"
                       onClick={() => handleBulkAction("accepted")}
@@ -996,7 +984,7 @@ export const ReviewsPage: React.FC = () => {
                       onClick={() => handleBulkAction("rejected")}
                       disabled={pendingShown === 0 || bulkMutation.isPending}
                       title="Reject the pending findings shown by the current filters"
-                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 disabled:opacity-50 transition-colors cursor-pointer"
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-red-50 border border-red-200 text-red-700 hover:bg-red-100 disabled:opacity-50 transition-colors cursor-pointer"
                     >
                       <X className="w-3 h-3" />
                       <span>Reject {pendingShown} pending</span>
@@ -1007,11 +995,20 @@ export const ReviewsPage: React.FC = () => {
                 {/* Findings List */}
                 {filteredFindings.length === 0 ? (
                   <div className="p-12 text-center rounded-xl bg-white border border-zinc-200 shadow-xs space-y-2">
-                    <CheckCircle2 className="w-8 h-8 text-emerald-700 mx-auto" />
-                    <div className="text-sm font-medium text-zinc-900">No issues match these filters</div>
-                    <p className="text-xs text-zinc-500">
-                      Change the filters, or every issue here has already been handled.
-                    </p>
+                    <CheckCircle2 className="w-8 h-8 text-green-700 mx-auto" />
+                    {review?.findings?.length ? (
+                      <>
+                        <div className="text-sm font-medium text-zinc-900">No issues match these filters</div>
+                        <p className="text-xs text-zinc-500">
+                          Change the filters, or every issue here has already been handled.
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <div className="text-sm font-medium text-zinc-900">No issues found in this change</div>
+                        <p className="text-xs text-zinc-500">The review found nothing to flag.</p>
+                      </>
+                    )}
                   </div>
                 ) : (
                   <div className="space-y-3">
@@ -1021,7 +1018,7 @@ export const ReviewsPage: React.FC = () => {
                       return (
                         <div
                           key={f.id}
-                          className={`p-5 rounded-xl border transition-all ${
+                          className={`p-5 rounded-xl border transition-colors ${
                             f.status === "rejected"
                               ? "bg-zinc-50 border-zinc-200 opacity-60"
                               : f.status === "accepted" || f.status === "edited"
@@ -1112,7 +1109,7 @@ export const ReviewsPage: React.FC = () => {
                                     })
                                   }
                                   title="Reject finding"
-                                  className="p-1.5 rounded-lg text-rose-700 hover:bg-rose-50 border border-rose-200 transition-colors cursor-pointer"
+                                  className="p-1.5 rounded-lg text-red-700 hover:bg-red-50 border border-red-200 transition-colors cursor-pointer"
                                 >
                                   <X className="w-4 h-4" />
                                 </button>
@@ -1176,7 +1173,7 @@ export const ReviewsPage: React.FC = () => {
                                       title="Copy suggested code"
                                     >
                                       {copiedCodeId === f.id ? (
-                                        <Check className="w-3.5 h-3.5 text-emerald-700" />
+                                        <Check className="w-3.5 h-3.5 text-green-700" />
                                       ) : (
                                         <Copy className="w-3.5 h-3.5" />
                                       )}
@@ -1280,7 +1277,7 @@ export const ReviewsPage: React.FC = () => {
                 </div>
 
                 {publishMutation.isError && (
-                  <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">
+                  <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
                     {(publishMutation.error as Error).message}
                   </div>
                 )}
@@ -1297,7 +1294,7 @@ export const ReviewsPage: React.FC = () => {
                     type="button"
                     onClick={() => publishMutation.mutate()}
                     disabled={publishMutation.isPending}
-                    className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50 transition-all shadow-xs cursor-pointer"
+                    className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50 transition-colors shadow-xs cursor-pointer"
                   >
                     {publishMutation.isPending ? (
                       <>

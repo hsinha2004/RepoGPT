@@ -22,6 +22,8 @@ interface RepositoryItem {
   display_name: string;
   description?: string;
   status: string;
+  source?: { type?: string };
+  stats?: { files_indexed?: number };
 }
 
 interface PaletteAction {
@@ -80,9 +82,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     if (isOpen) {
       setQuery("");
       setSelectedIndex(0);
-      setTimeout(() => {
-        inputRef.current?.focus();
-      }, 50);
     }
   }, [isOpen]);
 
@@ -100,23 +99,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           subtitle: `Find matching files, functions and code`,
           category: "search",
           icon: Code2,
-          badge: "Current Repo",
+          badge: "Current repository",
           onSelect: () => {
             navigate(`/app/repos/${currentRepoId}/search?q=${encodeURIComponent(query.trim())}`);
-            onClose();
-          },
-        });
-      } else if (repos.length > 0) {
-        const targetRepo = repos[0];
-        list.push({
-          id: `search-first-${targetRepo.id}`,
-          title: `Search code in ${targetRepo.display_name} for "${query.trim()}"`,
-          subtitle: `Find matching files, functions and code`,
-          category: "search",
-          icon: Code2,
-          badge: targetRepo.display_name,
-          onSelect: () => {
-            navigate(`/app/repos/${targetRepo.id}/search?q=${encodeURIComponent(query.trim())}`);
             onClose();
           },
         });
@@ -180,7 +165,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             subtitle: view.sub,
             category: "repo_views",
             icon: view.icon,
-            badge: "Repo View",
+            badge: "Page",
             onSelect: () => {
               navigate(view.path);
               onClose();
@@ -203,10 +188,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       list.push({
         id: `repo-${r.id}`,
         title: r.display_name,
-        subtitle: r.description || `Repository ID: ${r.id}`,
+        subtitle:
+          r.description ||
+          `${r.source?.type === "github" ? "GitHub" : "ZIP upload"}${r.stats?.files_indexed ? ` · ${r.stats.files_indexed} files` : ""}`,
         category: "repository",
         icon: FolderGit2,
-        badge: r.status,
+        badge: r.status.charAt(0).toUpperCase() + r.status.slice(1),
         onSelect: () => {
           navigate(`/app/repos/${r.id}/overview`);
           onClose();
@@ -308,7 +295,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      className="fixed inset-0 z-50 bg-zinc-950/40 flex items-start justify-center pt-[10vh] px-4 animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 bg-zinc-950/40 flex items-start justify-center pt-[10vh] px-4 animate-fade-in"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           onClose();
@@ -316,7 +303,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       }}
     >
       <div
-        className="w-full max-w-2xl rounded-xl border border-zinc-200 bg-white shadow-overlay flex flex-col overflow-hidden text-zinc-900 animate-in zoom-in-95 duration-150"
+        className="w-full max-w-2xl rounded-xl border border-zinc-200 bg-white shadow-overlay flex flex-col overflow-hidden text-zinc-900 animate-pop-in"
         onKeyDown={handleKeyDown}
       >
         <span id={titleId} className="sr-only">Command palette</span>
@@ -325,6 +312,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           <Search className="size-5 text-emerald-700 shrink-0" />
           <input
             ref={inputRef}
+            // Focus on first paint: a delayed focus dropped what fast typists typed after Ctrl+K.
+            autoFocus
             type="text"
             value={query}
             onChange={(e) => {
@@ -422,7 +411,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               select
             </span>
           </div>
-          <div className="font-mono text-[11px] text-emerald-700 font-medium">RepoGPT command palette</div>
         </div>
       </div>
     </div>

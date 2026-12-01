@@ -21,6 +21,7 @@ const SNIPPET_KIND: Record<string, string> = {
   docs: "Docs",
   config: "Config",
   summary: "File summary",
+  file_card: "File summary",
 };
 
 type StrategyOption = "auto" | "keyword" | "vector" | "hybrid" | "hybrid_rerank";
@@ -141,29 +142,6 @@ export const SearchPage: React.FC = () => {
 
   const data = searchMutation.data;
 
-  const getIntentBadgeColor = (intent: string) => {
-    switch (intent) {
-      case "locate":
-        return "bg-emerald-50 text-emerald-700 border-emerald-200";
-      case "explain":
-        return "bg-blue-50 text-blue-700 border-blue-200";
-      case "flow":
-        return "bg-purple-50 text-purple-700 border-purple-200";
-      case "architecture":
-        return "bg-amber-50 text-amber-700 border-amber-200";
-      case "dependency":
-        return "bg-indigo-50 text-indigo-700 border-indigo-200";
-      case "config":
-        return "bg-zinc-100 text-zinc-700 border-zinc-300";
-      case "general":
-        return "bg-zinc-100 text-zinc-700 border-zinc-200";
-      case "out_of_scope":
-        return "bg-rose-50 text-rose-700 border-rose-200";
-      default:
-        return "bg-zinc-100 text-zinc-700 border-zinc-200";
-    }
-  };
-
   return (
     <div className="space-y-6 pb-12 max-w-7xl mx-auto">
       {/* Header */}
@@ -207,7 +185,7 @@ export const SearchPage: React.FC = () => {
                 title={STRATEGIES[strategy as StrategyId].help}
                 value={strategy}
                 onChange={(e) => setStrategy(e.target.value as StrategyOption)}
-                className="px-3 py-2.5 rounded-lg bg-white border border-zinc-200 text-zinc-800 text-sm focus:outline-none focus:border-emerald-500 transition-colors cursor-pointer shadow-xs"
+                className="min-w-0 flex-1 px-3 py-2.5 rounded-lg bg-white border border-zinc-200 text-zinc-800 text-sm focus:outline-none focus:border-emerald-500 transition-colors cursor-pointer shadow-xs"
               >
                 {(["auto", "hybrid_rerank", "hybrid", "vector", "keyword"] as StrategyId[]).map((id) => (
                   <option key={id} value={id}>
@@ -332,9 +310,7 @@ export const SearchPage: React.FC = () => {
               </div>
               <div className="flex items-center gap-2">
                 <span
-                  className={`px-2.5 py-0.5 rounded-full text-xs font-medium border ${getIntentBadgeColor(
-                    data.route.intent
-                  )}`}
+                  className="px-2.5 py-0.5 rounded-full text-xs font-medium border border-zinc-200 bg-zinc-100 text-zinc-700"
                 >
                   {questionTypeLabel(data.route.intent)}
                 </span>
@@ -390,13 +366,16 @@ export const SearchPage: React.FC = () => {
                       Used file summaries
                     </span>
                   )}
-                  <span
-                    title="How much each method counted when combining results"
-                    className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-600"
-                  >
-                    Exact words {Math.round(data.route.weights.bm25 * 100)}% · Meaning{" "}
-                    {Math.round(data.route.weights.vector * 100)}%
-                  </span>
+                  {/* The mix only matters when two methods are combined. */}
+                  {data.route.strategy.startsWith("hybrid") && (
+                    <span
+                      title="How much each method counted when combining results"
+                      className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-600"
+                    >
+                      Exact words {Math.round(data.route.weights.bm25 * 100)}% · Meaning{" "}
+                      {Math.round(data.route.weights.vector * 100)}%
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -463,12 +442,12 @@ export const SearchPage: React.FC = () => {
                   >
                     {/* Header */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono text-xs font-semibold tabular-nums">
-                          #{idx + 1}
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span title={idx === 0 ? "The closest match" : `Match number ${idx + 1}`} className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold tabular-nums">
+                          {idx === 0 ? "Best match" : `#${idx + 1}`}
                         </span>
                         <FileCode className="size-4 text-zinc-500" />
-                        <span className="font-mono text-xs text-zinc-900 font-medium">
+                        <span className="min-w-0 break-all font-mono text-xs text-zinc-900 font-medium">
                           {chunk.path}:{chunk.start_line}-{chunk.end_line}
                         </span>
                         {chunk.symbol_name && (
@@ -496,12 +475,18 @@ export const SearchPage: React.FC = () => {
 
                     {/* Rank pills & Scores */}
                     <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="text-zinc-500 font-medium">Match score</span>
-                      <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono font-medium tabular-nums">
-                        {chunk.rerank_score !== null && chunk.rerank_score !== undefined
-                          ? `${chunk.rerank_score.toFixed(2)} (double-checked)`
-                          : chunk.score.toFixed(3)}
+                      {/* The raw score (0.010) means nothing to a reader; the position does. */}
+                      <span
+                        title={`Score ${chunk.rerank_score ?? chunk.score}`}
+                        className="text-zinc-500 font-medium"
+                      >
+                        Found by
                       </span>
+                      {chunk.rerank_score !== null && chunk.rerank_score !== undefined && (
+                        <span title="A second model re-checked and re-ordered the top results" className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px]">
+                          Double-checked
+                        </span>
+                      )}
 
                       {chunk.ranks.bm25 && (
                         <span title="Position in the exact-word search" className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-zinc-700 text-[11px] tabular-nums">
@@ -562,7 +547,7 @@ export const SearchPage: React.FC = () => {
                 >
                   {copiedContext ? (
                     <>
-                      <Check className="size-3.5 text-emerald-700" />
+                      <Check className="size-3.5 text-green-700" />
                       <span>Copied!</span>
                     </>
                   ) : (

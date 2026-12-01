@@ -13,6 +13,30 @@ from app.services.indexing.embeddings.base import EmbeddingProvider
 
 _registered_local: set[str] = set()
 
+# A batch is padded to its longest text and attention memory grows with batch * length^2.
+# Measured with jina-embeddings-v2-base-code: ~2 MB per 100,000 char^2 on top of the ~1.1 GB the
+# model takes, so this budget adds about 0.65 GB. A fixed batch of 64 ran the worker out of memory
+# on pallets/flask (longest snippet 10,941 characters).
+BATCH_CHAR_SQ_BUDGET = 32_000_000
+# A longer single text is cut: at this length one snippet alone peaks around 3.5 GB.
+MAX_EMBED_CHARS = 12_000
+
+
+def plan_batches(lengths: list[int], max_batch: int) -> list[list[int]]:
+    """Group text indexes by similar length so that size * longest^2 stays within budget."""
+    batches: list[list[int]] = []
+    current: list[int] = []
+    for i in sorted(range(len(lengths)), key=lambda i: lengths[i]):
+        # Ascending order: the text being added is the longest in its batch.
+        too_big = (len(current) + 1) * lengths[i] ** 2 > BATCH_CHAR_SQ_BUDGET
+        if current and (len(current) >= max_batch or too_big):
+            batches.append(current)
+            current = []
+        current.append(i)
+    if current:
+        batches.append(current)
+    return batches
+
 
 def register_local_embedder(name: str, path: str) -> int:
     """Register a fine-tuned ONNX embedder folder under ``name``; returns its dimension.
@@ -47,6 +71,7 @@ class FastEmbedProvider(EmbeddingProvider):
         if model_name:
             self.model = model_name
         settings = get_settings()
+        self.batch_size = max(1, settings.EMBEDDING_BATCH_SIZE)
         local_path = (
             settings.EMBEDDING_MODEL_PATH if self.model == settings.EMBEDDING_MODEL else None
         )
@@ -66,10 +91,13 @@ class FastEmbedProvider(EmbeddingProvider):
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             return []
-        vectors: list[list[float]] = []
-        # fastembed.embed generates numpy arrays
-        for v in self._model.embed(texts, batch_size=self.batch_size):
-            vectors.append(v.tolist())
+        clipped = [t[:MAX_EMBED_CHARS] for t in texts]
+        vectors: list[list[float]] = [[] for _ in clipped]
+        for batch in plan_batches([len(t) for t in clipped], self.batch_size):
+            # fastembed.embed generates numpy arrays, in the order of its input
+            out = self._model.embed([clipped[i] for i in batch], batch_size=len(batch))
+            for i, v in zip(batch, out, strict=True):
+                vectors[i] = v.tolist()
         return vectors
 
     def embed_query(self, text: str) -> list[float]:

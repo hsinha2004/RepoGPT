@@ -105,8 +105,8 @@ class EvalReportExporter:
 
         for q in question_results[:20]:
             cits = ", ".join(q.get("citations", [])) or "None"
-            hit_str = "✅" if q.get("hit_at_5") else "❌"
-            corr_str = "✅" if q.get("answer_correct") else "❌"
+            hit_str = "Yes" if q.get("hit_at_5") else "No"
+            corr_str = "Yes" if q.get("answer_correct") else "No"
             lines.append(
                 f"| {q.get('question_id')} | {q.get('category')} | {q.get('strategy')} | "
                 f"{q.get('predicted_intent')} | {hit_str} | {cits} | {corr_str} | {q.get('latency_ms', 0):.0f} ms |"

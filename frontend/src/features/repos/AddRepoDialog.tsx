@@ -106,7 +106,7 @@ export const AddRepoDialog: React.FC<AddRepoDialogProps> = ({ isOpen, onClose, o
 
   return (
     <DialogOverlay label="Add repository" onClose={onClose} className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
-      <div className="relative w-full max-w-lg bg-white border border-zinc-200 rounded-xl shadow-overlay p-6 text-zinc-900 animate-in fade-in zoom-in-95 duration-150">
+      <div className="relative w-full max-w-lg bg-white border border-zinc-200 rounded-xl shadow-overlay p-6 text-zinc-900">
         <button
           onClick={onClose}
           aria-label="Close dialog"

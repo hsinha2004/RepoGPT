@@ -447,7 +447,7 @@ class ReviewGraphRunner:
             highs = sum(1 for f in findings if f.get("severity") == "high")
             if criticals > 0 or highs > 0:
                 summary_lines.append(
-                    f"⚠️ **Attention Required:** {criticals} critical and {highs} high-severity issue(s) detected."
+                    f"**Attention required:** {criticals} critical and {highs} high-severity issue(s) found."
                 )
 
         return {

@@ -18,3 +18,23 @@ export function stripCitations(text: string, removed: string[]): string {
     return `${lead}[${kept.join(", ")}]`;
   });
 }
+
+/**
+ * Turn `[S1]` and `[S1, S3]` into markdown links (`#cite-S1`) so the answer shows them as chips.
+ * Text inside code is left alone.
+ */
+export function linkCitations(text: string): string {
+  return text
+    .split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/g)
+    .map((part, i) =>
+      i % 2 === 1
+        ? part
+        : part.replace(/\[(S\d+(?:\s*,\s*S\d+)*)\](?!\()/g, (_, group: string) =>
+            group
+              .split(",")
+              .map((id) => `[${id.trim()}](#cite-${id.trim()})`)
+              .join(" "),
+          ),
+    )
+    .join("");
+}

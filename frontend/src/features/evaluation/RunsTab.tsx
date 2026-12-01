@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { expectedRepoName, matchRepo } from "./benchmarkRepo";
 import {
   Play,
   Clock,
@@ -64,6 +65,18 @@ export const RunsTab: React.FC<RunsTabProps> = ({
       })
       .catch(() => setRepos([]));
   }, []);
+  // A test set only scores well on the repository it was written for: pick that one when imported.
+  const selectedBenchmark = benchmarks.find((b) => b.id === selectedBenchmarkId);
+  useEffect(() => {
+    const match = selectedBenchmark && matchRepo(selectedBenchmark, repos);
+    if (match) setSelectedRepoId(match.id);
+  }, [selectedBenchmark, repos]);
+  const selectedRepo = repos.find((r) => r.id === selectedRepoId);
+  const repoMismatch =
+    selectedBenchmark && selectedRepo && matchRepo(selectedBenchmark, [selectedRepo]) === undefined
+      ? expectedRepoName(selectedBenchmark)
+      : null;
+
   const [isStarting, setIsStarting] = useState(false);
   const [estimate, setEstimate] = useState<EvalEstimateResponse | null>(null);
   const [isEstimating, setIsEstimating] = useState(false);
@@ -151,7 +164,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
       });
 
       if (!res.ok) {
-        throw new Error(await readApiError(res, "Could not start the evaluation run"));
+        throw new Error(await readApiError(res, "Could not start the test run"));
       }
 
       const runSummary: EvalRunSummary = await res.json();
@@ -160,7 +173,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
       onRefresh();
       onSelectRun(runSummary.id);
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Could not start the evaluation run");
+      toast.error(err instanceof Error ? err.message : "Could not start the test run");
     } finally {
       setIsStarting(false);
     }
@@ -202,9 +215,9 @@ export const RunsTab: React.FC<RunsTabProps> = ({
   return (
     <div className="space-y-6">
       {/* Action Bar */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-zinc-900 text-balance">Evaluation runs</h2>
+          <h2 className="text-base font-semibold text-zinc-900 text-balance">Test runs</h2>
           <p className="text-xs text-zinc-500 text-pretty">
             Each run asks every question in a test set and scores how well RepoGPT found the right code and answered.
           </p>
@@ -215,13 +228,13 @@ export const RunsTab: React.FC<RunsTabProps> = ({
           className="flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-sm font-medium transition-colors shadow-xs cursor-pointer"
         >
           <Play className="size-4 fill-current" />
-          New evaluation run
+          New test run
         </button>
       </div>
 
       {/* Runs Table */}
       {isLoading ? (
-        <div className="py-16 text-center text-zinc-500">Loading evaluation runs...</div>
+        <div className="py-16 text-center text-zinc-500">Loading test runs…</div>
       ) : runs.length === 0 ? (
         <div className="py-16 text-center border border-dashed border-zinc-200 rounded-xl bg-white shadow-xs">
           <TrendingUp className="size-10 text-zinc-500 mx-auto mb-3" />
@@ -270,7 +283,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
                       <td className="py-3 px-4">
                         <div className="font-medium text-zinc-900 text-sm">{r.benchmark_name}</div>
                         <div className="text-[11px] font-mono text-zinc-500 mt-0.5">
-                          ID: {r.id.slice(0, 10)}... • {new Date(r.created_at).toLocaleDateString()}
+                          {new Date(r.created_at).toLocaleDateString()}
                         </div>
                       </td>
                       <td className="py-3 px-4">
@@ -329,11 +342,11 @@ export const RunsTab: React.FC<RunsTabProps> = ({
 
       {/* New Run Modal with Pre-flight Estimation */}
       {isNewRunOpen && (
-        <DialogOverlay label="Start evaluation run" onClose={() => setIsNewRunOpen(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
+        <DialogOverlay label="Start a test run" onClose={() => setIsNewRunOpen(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
           <div className="bg-white border border-zinc-200 rounded-xl max-w-xl w-full p-6 shadow-overlay flex flex-col max-h-[90vh]">
             <div className="flex items-center justify-between pb-3 border-b border-zinc-200 mb-4">
               <div>
-                <h3 className="text-base font-semibold text-zinc-900">Start evaluation run</h3>
+                <h3 className="text-base font-semibold text-zinc-900">Start a test run</h3>
                 <p className="text-xs text-zinc-500">
                   Pick a repository, a set of test questions and the search methods to compare.
                 </p>
@@ -393,6 +406,13 @@ export const RunsTab: React.FC<RunsTabProps> = ({
                     </option>
                   ))}
                 </select>
+                {repoMismatch && (
+                  <p role="status" className="mt-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800 text-pretty">
+                    These questions are about {repoMismatch}
+                    {repos.some((r) => r.display_name.toLowerCase() === repoMismatch) ? ", not this repository" : ", which isn't imported"}.
+                    Every answer will count as wrong.
+                  </p>
+                )}
               </div>
 
               {/* Strategy Checkboxes */}
@@ -539,7 +559,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
                 ) : (
                   <>
                     <Play className="size-4 fill-current" />
-                    Start evaluation run
+                    Start test run
                   </>
                 )}
               </button>

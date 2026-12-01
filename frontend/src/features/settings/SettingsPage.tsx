@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router";
+import { useConfirm } from "../../components/ui/useConfirm";
 import {
   User,
   Github,
@@ -53,6 +54,7 @@ interface UsageData {
 }
 
 export const SettingsPage: React.FC = () => {
+  const [confirm, confirmDialog] = useConfirm();
   const navigate = useNavigate();
   const { user: authUser, setUser, logout } = useAuthStore();
   const [deleteConfirm, setDeleteConfirm] = useState("");
@@ -230,7 +232,13 @@ export const SettingsPage: React.FC = () => {
 
   // Handle GitHub PAT Revocation
   const handleRevokePat = async () => {
-    if (!window.confirm("Are you sure you want to revoke your stored GitHub token?")) return;
+    const ok = await confirm({
+      title: "Remove your GitHub token?",
+      body: "RepoGPT will no longer be able to read your private repositories or post review comments.",
+      confirmLabel: "Remove token",
+      danger: true,
+    });
+    if (!ok) return;
     setIsRevokingPat(true);
     setGithubMessage(null);
     try {
@@ -301,7 +309,13 @@ export const SettingsPage: React.FC = () => {
 
   // Handle Logout All Devices
   const handleLogoutAll = async () => {
-    if (!window.confirm("Are you sure you want to log out of all active devices?")) return;
+    const ok = await confirm({
+      title: "Sign out everywhere?",
+      body: "Every browser signed in to this account, including this one, will be signed out.",
+      confirmLabel: "Sign out everywhere",
+      danger: true,
+    });
+    if (!ok) return;
     setIsLoggingOutAll(true);
     try {
       const token = getAccessToken();
@@ -325,6 +339,7 @@ export const SettingsPage: React.FC = () => {
 
   return (
     <div className="max-w-5xl mx-auto space-y-6">
+      {confirmDialog}
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-zinc-950 text-balance">Settings</h1>
@@ -334,7 +349,7 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-zinc-200 gap-2">
+      <div className="flex border-b border-zinc-200 gap-2 overflow-x-auto [&>button]:shrink-0 [&>button]:whitespace-nowrap">
         <button
           onClick={() => setActiveTab("profile")}
           className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px cursor-pointer ${
@@ -355,7 +370,7 @@ export const SettingsPage: React.FC = () => {
           }`}
         >
           <Github className="size-4" />
-          GitHub integration
+          GitHub
         </button>
         <button
           onClick={() => setActiveTab("security")}
@@ -377,7 +392,7 @@ export const SettingsPage: React.FC = () => {
           }`}
         >
           <Activity className="size-4" />
-          Usage & quotas
+          Usage
         </button>
       </div>
 
@@ -385,16 +400,16 @@ export const SettingsPage: React.FC = () => {
       {activeTab === "profile" && (
         <div className="bg-white border border-zinc-200 rounded-xl p-6 shadow-xs space-y-6">
           <div>
-            <h2 className="text-lg font-semibold text-zinc-900 text-balance">Public profile</h2>
-            <p className="text-sm text-zinc-500 text-pretty">Manage how your name and identity appear across RepoGPT.</p>
+            <h2 className="text-lg font-semibold text-zinc-900 text-balance">Profile</h2>
+            <p className="text-sm text-zinc-500 text-pretty">The name shown on your account.</p>
           </div>
 
           {profileMessage && (
             <div
               className={`p-3 rounded-lg flex items-center gap-2 text-sm ${
                 profileMessage.type === "success"
-                  ? "bg-emerald-50 border border-emerald-200 text-emerald-800"
-                  : "bg-rose-50 border border-rose-200 text-rose-700"
+                  ? "bg-green-50 border border-green-200 text-green-800"
+                  : "bg-red-50 border border-red-200 text-red-700"
               }`}
             >
               {profileMessage.type === "success" ? <CheckCircle2 className="size-4" /> : <AlertCircle className="size-4" />}
@@ -474,8 +489,8 @@ export const SettingsPage: React.FC = () => {
             <div
               className={`p-3 rounded-lg flex items-center gap-2 text-sm ${
                 githubMessage.type === "success"
-                  ? "bg-emerald-50 border border-emerald-200 text-emerald-800"
-                  : "bg-rose-50 border border-rose-200 text-rose-700"
+                  ? "bg-green-50 border border-green-200 text-green-800"
+                  : "bg-red-50 border border-red-200 text-red-700"
               }`}
             >
               {githubMessage.type === "success" ? <CheckCircle2 className="size-4" /> : <AlertCircle className="size-4" />}
@@ -510,7 +525,7 @@ export const SettingsPage: React.FC = () => {
               <button
                 onClick={handleRevokePat}
                 disabled={isRevokingPat}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 hover:bg-rose-100 text-red-700 border border-red-200 rounded-lg text-xs font-medium transition-colors cursor-pointer"
               >
                 {isRevokingPat ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
                 Revoke token
@@ -583,8 +598,8 @@ export const SettingsPage: React.FC = () => {
               <div
                 className={`p-3 rounded-lg flex items-center gap-2 text-sm ${
                   securityMessage.type === "success"
-                    ? "bg-emerald-50 border border-emerald-200 text-emerald-800"
-                    : "bg-rose-50 border border-rose-200 text-rose-700"
+                    ? "bg-green-50 border border-green-200 text-green-800"
+                    : "bg-red-50 border border-red-200 text-red-700"
                 }`}
               >
                 {securityMessage.type === "success" ? <CheckCircle2 className="size-4" /> : <AlertCircle className="size-4" />}
@@ -662,7 +677,7 @@ export const SettingsPage: React.FC = () => {
               <button
                 onClick={handleLogoutAll}
                 disabled={isLoggingOutAll}
-                className="inline-flex items-center gap-1.5 px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 bg-red-50 hover:bg-rose-100 text-red-700 border border-red-200 rounded-lg text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {isLoggingOutAll ? <Loader2 className="size-3.5 animate-spin" /> : <LogOut className="size-3.5" />}
                 Log out of all devices
@@ -738,77 +753,67 @@ export const SettingsPage: React.FC = () => {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Questions Quota */}
-            <QuotaCard
-              title="Questions asked"
-              current={usage?.quotas?.questions?.current ?? 0}
-              limit={usage?.quotas?.questions?.limit ?? 100}
-              unit="queries"
-            />
-
-            {/* Ingestions Quota */}
-            <QuotaCard
-              title="Repositories added"
-              current={usage?.quotas?.ingestions?.current ?? 0}
-              limit={usage?.quotas?.ingestions?.limit ?? 10}
-              unit="repos"
-            />
-
-            {/* PR Reviews Quota */}
-            <QuotaCard
-              title="Reviews started"
-              current={usage?.quotas?.reviews?.current ?? 0}
-              limit={usage?.quotas?.reviews?.limit ?? 20}
-              unit="reviews"
-            />
-
-            {/* Token Quota */}
-            <QuotaCard
-              title="AI tokens used"
-              current={usage?.quotas?.tokens?.current ?? 0}
-              limit={usage?.quotas?.tokens?.limit ?? 2000000}
-              unit="tokens"
-            />
-          </div>
+          {usage?.quotas ? (
+            <div className="divide-y divide-zinc-200 border-t border-zinc-200">
+              {(
+                [
+                  ["Questions asked", "questions", "questions"],
+                  ["Repositories added", "ingestions", "repositories"],
+                  ["Reviews started", "reviews", "reviews"],
+                  ["AI tokens used", "tokens", "tokens"],
+                ] as const
+              ).map(([title, key, unit]) => (
+                <QuotaRow
+                  key={key}
+                  title={title}
+                  current={usage.quotas[key]?.current}
+                  limit={usage.quotas[key]?.limit}
+                  unit={unit}
+                />
+              ))}
+            </div>
+          ) : (
+            <p role="status" className="border-t border-zinc-200 pt-4 text-sm text-zinc-600">
+              {isLoadingUsage ? "Loading your usage…" : "Could not load your usage. Use the refresh button to try again."}
+            </p>
+          )}
         </div>
       )}
     </div>
   );
 };
 
-interface QuotaCardProps {
+interface QuotaRowProps {
   title: string;
-  current: number;
-  limit: number;
+  current?: number;
+  limit?: number;
   unit: string;
 }
 
-const QuotaCard: React.FC<QuotaCardProps> = ({ title, current, limit, unit }) => {
-  const percentage = Math.min(100, Math.round((current / (limit || 1)) * 100));
+const QuotaRow: React.FC<QuotaRowProps> = ({ title, current, limit, unit }) => {
+  const known = current !== undefined && limit !== undefined;
+  const percentage = known ? Math.min(100, Math.round((current / (limit || 1)) * 100)) : 0;
 
   return (
-    <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-4 space-y-3">
-      <div className="flex items-center justify-between">
+    <div className="space-y-2 py-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
         <span className="text-sm font-medium text-zinc-900">{title}</span>
-        <span className="text-xs text-zinc-500 font-mono tabular-nums">
-          {current.toLocaleString()} / {limit.toLocaleString()} {unit}
+        <span className="text-xs text-zinc-600 tabular-nums">
+          {known ? `${current.toLocaleString()} of ${limit.toLocaleString()} ${unit}` : "—"}
         </span>
       </div>
-
-      {/* Progress Bar */}
-      <div className="w-full bg-zinc-200 rounded-full h-2 overflow-hidden">
+      <div
+        role="progressbar"
+        aria-label={title}
+        aria-valuenow={percentage}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-200"
+      >
         <div
-          className={`h-full transition-all duration-300 ${
-            percentage >= 90 ? "bg-rose-500" : percentage >= 75 ? "bg-amber-500" : "bg-emerald-700"
-          }`}
+          className={`h-full rounded-full ${percentage >= 90 ? "bg-red-700" : percentage >= 75 ? "bg-amber-500" : "bg-green-700"}`}
           style={{ width: `${percentage}%` }}
         />
-      </div>
-
-      <div className="flex justify-between items-center text-[11px] text-zinc-500">
-        <span className="tabular-nums">{percentage}% utilized</span>
-        <span>Resets at 00:00 UTC</span>
       </div>
     </div>
   );

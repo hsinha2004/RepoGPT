@@ -80,7 +80,7 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
       <div className="flex items-center justify-between px-4 py-2 bg-zinc-50 border-b border-zinc-200 text-zinc-600">
         <div className="flex items-center gap-2">
           <span className="text-[11px] text-zinc-500 font-sans tabular-nums">
-            {lines.length} lines · {content.length.toLocaleString()} bytes
+            {lines.length} lines
           </span>
           {highlightRange && (
             <span className="text-[11px] text-emerald-800 font-sans bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 font-medium tabular-nums">
@@ -120,7 +120,7 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
             className="flex items-center gap-1 px-2 py-1 bg-white border border-zinc-200 hover:bg-zinc-100 text-zinc-700 rounded text-xs transition-colors font-sans cursor-pointer shadow-xs"
           >
             {copied ? (
-              <Check className="size-3.5 text-emerald-700" />
+              <Check className="size-3.5 text-green-700" />
             ) : (
               <Copy className="size-3.5" />
             )}

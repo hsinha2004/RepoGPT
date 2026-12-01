@@ -4,7 +4,7 @@ from typing import Any
 
 
 class ReadingOrderGenerator:
-    """Generates a structured, deterministic 10-15 step codebase reading order (§8.8)."""
+    """A deterministic list (up to 15 files) of what to read first, each with a true reason."""
 
     def generate(
         self,
@@ -50,33 +50,31 @@ class ReadingOrderGenerator:
             add_item(
                 d,
                 "documentation",
-                "High-level repository overview, project goals, and system architecture",
+                "Explains what the project is"
+                if "readme" in d.lower()
+                else "Describes how the project is designed",
             )
 
         # 2. Application Entry Points
-        for ep in entry_points[:4]:
+        # Dockerfiles are listed with the settings below; here, the code that starts the app.
+        for ep in [e for e in entry_points if e.get("kind") != "container_entry"][:4]:
             ep_path = ep["path"]
             add_item(
                 ep_path,
                 "entry_point",
-                f"Application lifecycle bootstrap: {ep.get('description', 'Entry point')}",
+                f"Where the app starts: {ep.get('description', 'entry point')}",
             )
 
-        # 3. Top PageRank Modules (Highest incoming dependency centrality)
-        # Exclude already seen and non-code files
+        # 3. The most-imported files. Every file gets a small baseline PageRank, so a file that
+        # nothing imports (README, .gitignore) must not count as central: require fan_in > 0.
         ranked_files = sorted(
-            [f for f in all_files if f in file_metrics],
+            [f for f in all_files if file_metrics.get(f, {}).get("fan_in", 0) > 0],
             key=lambda f: file_metrics[f].get("pagerank", 0.0),
             reverse=True,
         )
-        for rf in ranked_files:
-            pr = file_metrics[rf].get("pagerank", 0.0)
-            if pr > 0:
-                add_item(
-                    rf, "core_module", f"Central architectural dependency (PageRank score {pr:.4f})"
-                )
-            if len(items) >= 9:
-                break
+        for rf in ranked_files[:4]:
+            n = file_metrics[rf]["fan_in"]
+            add_item(rf, "core_module", f"Used by {n} other file{'' if n == 1 else 's'}")
 
         # 4. Breadth-First search along imports from entry points
         # Build adjacency list: src -> list[targets]
@@ -95,7 +93,7 @@ class ReadingOrderGenerator:
                     add_item(
                         neighbor,
                         "flow_path",
-                        f"Direct dependency in the primary call flow from {curr}",
+                        f"Used by {curr}",
                     )
                     queue.append(neighbor)
                 if len(items) >= 12:
@@ -121,17 +119,9 @@ class ReadingOrderGenerator:
             add_item(
                 cfg,
                 "configuration",
-                "Runtime configuration, deployment setup, and environment specifications",
+                "Settings and how the app is run",
             )
             if len(items) >= 15:
                 break
-
-        # If fewer than 10 items, pad with remaining top files
-        if len(items) < 10:
-            for f in sorted(all_files):
-                if f not in seen_paths and not f.startswith("."):
-                    add_item(f, "general", "Source component in the project structure")
-                if len(items) >= 10:
-                    break
 
         return items

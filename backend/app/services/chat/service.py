@@ -332,7 +332,7 @@ class ChatService:
         ]
 
         for m in messages:
-            role_header = "### 👤 User" if m["role"] == "user" else "### 🤖 RepoGPT"
+            role_header = "### You" if m["role"] == "user" else "### RepoGPT"
             lines.append(f"\n{role_header}\n")
             lines.append(m.get("content", ""))
 

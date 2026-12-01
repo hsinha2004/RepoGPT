@@ -75,6 +75,17 @@ class CodeChunker:
         module header, and file card (§8.5).
         """
         chunks: list[dict[str, Any]] = []
+        used_ids: set[str] = set()
+
+        def unique_id(base: str, line: int) -> str:
+            """One file can define a name twice (overloads, property setters, if/else defs)."""
+            cid, n = base, 1
+            while cid in used_ids:
+                cid = f"{base}:L{line}" if n == 1 else f"{base}:L{line}:{n}"
+                n += 1
+            used_ids.add(cid)
+            return cid
+
         source_lines = redacted_source.splitlines()
         total_lines = len(source_lines)
         path = parsed_file.path
@@ -178,7 +189,9 @@ class CodeChunker:
 
             chunks.append(
                 {
-                    "_id": f"{repo_id}:{path}:{cls_sym.name}:skeleton",
+                    "_id": unique_id(
+                        f"{repo_id}:{path}:{cls_sym.name}:skeleton", cls_sym.start_line
+                    ),
                     "repo_id": repo_id,
                     "commit_sha": commit_sha,
                     "path": path,
@@ -295,7 +308,7 @@ class CodeChunker:
                     embed_text = f"{c_header} (part {p_idx}/{total_parts})\n\n{esc_text}"
                     t_count = self.count_tokens(embed_text)
 
-                    cid = f"{repo_id}:{path}:{sym.qualified_name}:p{p_idx}"
+                    cid = unique_id(f"{repo_id}:{path}:{sym.qualified_name}:p{p_idx}", p_start)
                     sym.chunk_ids.append(cid)
                     chunks.append(
                         {
@@ -329,7 +342,7 @@ class CodeChunker:
                 embed_text = f"{c_header}\n\n{esc_text}"
                 t_count = self.count_tokens(embed_text)
 
-                cid = f"{repo_id}:{path}:{sym.qualified_name}"
+                cid = unique_id(f"{repo_id}:{path}:{sym.qualified_name}", start_l)
                 sym.chunk_ids.append(cid)
                 chunks.append(
                     {
