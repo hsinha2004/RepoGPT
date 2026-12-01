@@ -7,6 +7,7 @@ from app.schemas.retrieval import (
     RouteResult,
     RouterWeights,
 )
+from app.services.retrieval import tuned_params
 from app.services.retrieval.symbol_lookup import extract_query_identifiers
 
 # Out of scope patterns (greetings, unrelated topics)
@@ -77,7 +78,7 @@ def _truncate_reason(reason: str) -> str:
     return " ".join(words[:25])
 
 
-def route_heuristically(query: str) -> RouteResult:
+def _route_by_rules(query: str) -> RouteResult:
     """Classifies user queries into intents, strategies, weights, and enrichments using deterministic rules."""
     q_clean = query.strip()
     identifiers = extract_query_identifiers(q_clean)
@@ -207,3 +208,13 @@ def route_heuristically(query: str) -> RouteResult:
         search_queries=search_queries,
         reason=_truncate_reason("Explaining codebase component implementation and functionality."),
     )
+
+
+def route_heuristically(query: str) -> RouteResult:
+    """Rule-based routing, with the word/meaning balance shifted by tuned parameters if any."""
+    result = _route_by_rules(query)
+    shift = tuned_params.weight_shift()
+    if shift:
+        vector = min(1.0, max(0.0, result.weights.vector + shift))
+        result.weights = RouterWeights(bm25=round(1.0 - vector, 3), vector=round(vector, 3))
+    return result

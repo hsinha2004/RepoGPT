@@ -7,6 +7,7 @@ from typing import Any, cast
 import structlog
 from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
+from pydantic import BaseModel, Field
 
 from app.agents.state import QAState
 from app.core.config import Settings
@@ -29,6 +30,20 @@ from app.services.retrieval.router.heuristic import route_heuristically
 from app.services.retrieval.service import RetrievalService
 
 logger = structlog.get_logger(__name__)
+
+
+class GroundingVerdict(BaseModel):
+    """Grounding check output (GROUNDING_SYSTEM_PROMPT)."""
+
+    verdict: str = "unsupported"
+    unsupported_claims: list[str] = Field(default_factory=list)
+
+
+class Reformulation(BaseModel):
+    """HyDE reformulation output (REFORMULATE_SYSTEM_PROMPT)."""
+
+    search_queries: list[str] = Field(default_factory=list)
+    hypothetical_snippet: str = ""
 
 
 def emit(event: str, data: Any) -> None:
@@ -490,10 +505,19 @@ class QAGraphRunner:
                 model=self.fast_model,
                 max_tokens=300,
                 temperature=0.3,
+                response_schema=Reformulation,
             )
-            data = res.parsed if res.parsed else {}
-            new_queries = data.get("search_queries", [f"{q} code"])
-        except Exception:
+            parsed = res.parsed if isinstance(res.parsed, Reformulation) else None
+            new_queries = [
+                x.strip() for x in (parsed.search_queries if parsed else []) if x.strip()
+            ]
+            if parsed and parsed.hypothetical_snippet.strip():
+                # HyDE: search with what the answer might look like, not only the question.
+                new_queries.append(parsed.hypothetical_snippet.strip()[:300])
+            if not new_queries:
+                new_queries = [f"{q} implementation", f"{q} definition"]
+        except Exception as e:
+            logger.warning("reformulate_failed", error=str(e))
             new_queries = [f"{q} implementation", f"{q} definition"]
 
         current_queries = state.get("queries", [q])
@@ -637,9 +661,16 @@ class QAGraphRunner:
                     model=self.fast_model,
                     max_tokens=200,
                     temperature=0.1,
+                    response_schema=GroundingVerdict,
                 )
-                g_data = g_res.parsed if g_res.parsed else {}
-                grounding_verdict = g_data.get("verdict", "supported")
+                # An unreadable reply is "unknown", never "supported".
+                verdict = g_res.parsed if isinstance(g_res.parsed, GroundingVerdict) else None
+                grounding_verdict = (
+                    verdict.verdict.strip().lower()
+                    if verdict
+                    and verdict.verdict.strip().lower() in {"supported", "partial", "unsupported"}
+                    else None
+                )
             except Exception as e:
                 logger.warning("grounding_check_failed", error=str(e))
                 # Unknown, not "supported": the confidence score is renormalised without G.

@@ -144,6 +144,7 @@ class ChatService:
             strategy=strategy,
             prompt_version=PROMPT_VERSION,
             question=content,
+            llm_model=f"{self.llm.name}:{self.qa_runner.primary_model}",
         )
 
         if is_first_turn:

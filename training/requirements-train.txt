@@ -1,0 +1,8 @@
+# Training-only dependencies, installed on the Windows host (not in the Docker images).
+# Install PyTorch with CUDA first, matching your driver, e.g. for CUDA 12.1:
+#   pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu121
+sentence-transformers==3.4.1
+transformers==4.48.3
+optimum[onnxruntime]==1.24.0
+# Same version as the app, so export_check.py proves the app can load the exported model.
+fastembed==0.9.0

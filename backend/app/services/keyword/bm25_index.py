@@ -58,7 +58,7 @@ class BM25Index:
 
         retriever = bm25s.BM25()
         tokens_to_index = corpus_tokens if corpus_tokens else [["__empty__"]]
-        retriever.index(tokens_to_index)
+        retriever.index(tokens_to_index, show_progress=False)
 
         # Persist index and chunk IDs
         retriever.save(str(index_path))
@@ -104,7 +104,9 @@ class BM25Index:
             return []
 
         # bm25s expects list of queries: [query_tokens]
-        doc_indices, scores = self.retriever.retrieve([query_tokens], k=actual_k)
+        doc_indices, scores = self.retriever.retrieve(
+            [query_tokens], k=actual_k, show_progress=False
+        )
 
         matches: list[BM25Match] = []
         for idx, score in zip(doc_indices[0], scores[0], strict=False):

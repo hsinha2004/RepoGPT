@@ -44,8 +44,8 @@ PRESETS: dict[str, ProviderPreset] = {
     "ollama": ProviderPreset(
         name="ollama",
         default_base_url="http://localhost:11434/v1",
-        default_model="llama3.2:3b",
-        default_fast_model="llama3.2:1b",
+        default_model="qwen2.5-coder:3b",
+        default_fast_model="qwen2.5-coder:3b",
     ),
     "fake": ProviderPreset(
         name="fake",

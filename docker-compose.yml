@@ -18,6 +18,8 @@ services:
       - model_cache:/models
       # Built-in benchmarks, seeded review patches and the TaskFlow fixture (§14.4).
       - ./eval:/app/eval:ro
+      # Fine-tuned search models and tuned_params.json (training/README.md); the tuner writes here.
+      - ./models/finetuned:/models/finetuned
     # No published port: production traffic goes through Caddy; the dev override
     # (docker-compose.dev.yml) publishes 127.0.0.1:8000 and mounts the source for --reload.
     networks:
@@ -53,6 +55,8 @@ services:
       - model_cache:/models
       # Built-in benchmarks, seeded review patches and the TaskFlow fixture (§14.4).
       - ./eval:/app/eval:ro
+      # Fine-tuned search models and tuned_params.json (training/README.md); the tuner writes here.
+      - ./models/finetuned:/models/finetuned
     networks:
       - edge
       - data

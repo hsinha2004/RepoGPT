@@ -1,0 +1,7 @@
+# RepoGPT's local model: Qwen2.5-Coder 3B with room for the answer prompt.
+# Create it once with:  ollama create repogpt-coder -f deploy/ollama/Modelfile
+# Ollama's default context window is too small for 8 code snippets (~4-5k tokens), which would
+# be cut off silently; 8192 fits in the RTX 3050's 4 GB together with the ~2 GB model.
+FROM qwen2.5-coder:3b
+PARAMETER num_ctx 8192
+PARAMETER temperature 0.1

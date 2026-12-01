@@ -42,6 +42,10 @@ class OpenAICompatibleProvider:
         self.limiter = limiter or LLMLimiter(provider=name)
         self.pricing_json = pricing_json
 
+    def _cost(self, **kwargs: Any) -> float | None:
+        """Price of one call; a local Ollama model is free whatever it is named."""
+        return 0.0 if self.name == "ollama" else calculate_cost(**kwargs)
+
     @retry_transient
     async def complete(
         self,
@@ -96,7 +100,7 @@ class OpenAICompatibleProvider:
             completion_tokens = (
                 response.usage.completion_tokens if response.usage else len(content_text.split())
             )
-            cost = calculate_cost(
+            cost = self._cost(
                 model=model,
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
@@ -205,7 +209,7 @@ class OpenAICompatibleProvider:
                     u = chunk.usage
                     p_tok = u.prompt_tokens
                     c_tok = u.completion_tokens
-                    cost = calculate_cost(
+                    cost = self._cost(
                         model=model,
                         prompt_tokens=p_tok,
                         completion_tokens=c_tok,
@@ -222,7 +226,7 @@ class OpenAICompatibleProvider:
                 full_text = "".join(collected_text)
                 prompt_tokens = sum(len(m.content.split()) for m in messages)
                 completion_tokens = len(full_text.split())
-                cost = calculate_cost(
+                cost = self._cost(
                     model=model,
                     prompt_tokens=prompt_tokens,
                     completion_tokens=completion_tokens,

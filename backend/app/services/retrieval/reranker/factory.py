@@ -21,6 +21,7 @@ def get_reranker_provider(settings: Settings) -> RerankerProvider:
         provider = FastEmbedRerankerProvider(
             model_name=settings.RERANKER_MODEL,
             cache_dir=settings.MODEL_CACHE_DIR,
+            local_path=settings.RERANKER_MODEL_PATH,
         )
     else:
         # Fallback to fake if unknown

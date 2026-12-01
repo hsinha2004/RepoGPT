@@ -7,6 +7,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from app.services.chat.citations import ValidCitation
+from app.services.retrieval import tuned_params
 
 ConfidenceLabel = Literal["High", "Medium", "Low", "N/A"]
 
@@ -136,7 +137,9 @@ def compute_confidence(
         # Renormalise weights: 0.35/0.7, 0.20/0.7, 0.15/0.7
         raw_score = (0.35 / 0.70) * r + (0.20 / 0.70) * c + (0.15 / 0.70) * k
 
-    final_score = min(raw_score, 0.35) if insufficient else raw_score
+    # Learned calibration (tuned_params.json) turns the raw score into an honest probability.
+    calibrated = tuned_params.calibrate(raw_score)
+    final_score = min(calibrated, 0.35) if insufficient else calibrated
     final_score = max(0.0, min(1.0, round(final_score, 4)))
 
     # Determine label
