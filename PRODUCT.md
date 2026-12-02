@@ -44,7 +44,7 @@ Interactive architectural visualization (dependency graphs, PageRank, cycles) co
 
 - **Name**: RepoGPT
 - **Tone & Voice**: Precise, calm, developer-friendly, and authoritative without marketing hype.
-- **Visual Identity**: Bitmap Specimen (see DESIGN.md): a single light theme on newsprint `#fafaf7` with ink `#0a0a0a` and one synthetic ultramarine accent `#2b2bff` for actions, citation keys and selection; Pixelify Sans for page titles and big numbers, Hanken Grotesk for UI text, JetBrains Mono for code; relevance and importance printed as halftone density; dense but legible typography (11 px floor). There is no dark theme.
+- **Visual Identity**: Ink Specimen (see DESIGN.md): a single light theme on newsprint `#fafaf7` with ink `#0a0a0a` and one synthetic ultramarine accent `#2b2bff` for actions, citation keys and selection; Hanken Grotesk for all text and numbers, JetBrains Mono for code only; relevance and importance printed as halftone density; dense but legible typography (11 px floor). There is no dark theme.
 
 ## Evidence on Hand
 

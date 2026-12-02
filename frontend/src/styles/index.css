@@ -4,8 +4,6 @@
 @import "@fontsource/hanken-grotesk/500.css";
 @import "@fontsource/hanken-grotesk/600.css";
 @import "@fontsource/hanken-grotesk/700.css";
-@import "@fontsource/pixelify-sans/500.css";
-@import "@fontsource/pixelify-sans/600.css";
 @import "@fontsource/jetbrains-mono/400.css";
 @import "@fontsource/jetbrains-mono/500.css";
 
@@ -19,7 +17,7 @@
  * Keyframes only describe the start, so content is in its final state if animation never runs.
  */
 /*
- * Bitmap Specimen palette (DESIGN.md "Colour"). Pages use Tailwind's zinc and emerald class
+ * Palette (DESIGN.md "Colour"). Pages use Tailwind's zinc and emerald class
  * names; both scales are redefined here: zinc = newsprint-to-ink neutrals, emerald = the one
  * synthetic ultramarine accent. Change the look here, not in pages.
  */
@@ -49,8 +47,6 @@
   --color-emerald-950: #0e0e5c;
 
   --font-sans: 'Hanken Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  /* Pixel face: wordmark, page titles and big numbers only (h1 picks it up below). */
-  --font-display: 'Pixelify Sans', 'Hanken Grotesk', sans-serif;
 
   /* Square world: every rounded-* utility below "full" resolves to 2px. */
   --radius-xs: 2px;
@@ -169,13 +165,6 @@ body {
   color: var(--color-zinc-500);
   box-shadow: inset 0 0 0 1px var(--color-zinc-300);
   opacity: 1;
-}
-
-/* Page titles are set in the pixel face, never tracked tighter (pixels must land on pixels). */
-h1 {
-  font-family: var(--font-display);
-  font-weight: 600;
-  letter-spacing: 0;
 }
 
 /*

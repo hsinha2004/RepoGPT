@@ -299,7 +299,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
                         </div>
                       </td>
                       <td className="py-3 px-4">
-                        <span className="font-display text-lg font-semibold text-zinc-950 tabular-nums">
+                        <span className="text-lg font-semibold text-zinc-950 tabular-nums">
                           {bestMetrics ? `${(bestMetrics.hit_5 * 100).toFixed(1)}%` : "—"}
                         </span>
                       </td>
@@ -513,7 +513,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
                     </div>
                     <div className="p-2 rounded bg-white border border-emerald-100 shadow-2xs">
                       <div className="text-xs text-zinc-500">Cost</div>
-                      <div className="font-display text-lg font-semibold text-zinc-950 mt-0.5 tabular-nums">
+                      <div className="text-lg font-semibold text-zinc-950 mt-0.5 tabular-nums">
                         {estimate.estimated_cost_usd === null
                           ? "Unknown"
                           : `$${estimate.estimated_cost_usd.toFixed(4)}`}
@@ -521,7 +521,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
                     </div>
                     <div className="p-2 rounded bg-white border border-emerald-100 shadow-2xs">
                       <div className="text-xs text-zinc-500">Time</div>
-                      <div className="font-display text-lg font-semibold text-zinc-950 mt-0.5 tabular-nums">
+                      <div className="text-lg font-semibold text-zinc-950 mt-0.5 tabular-nums">
                         ~{estimate.estimated_duration_seconds}s
                       </div>
                     </div>

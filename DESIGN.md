@@ -1,6 +1,6 @@
 ---
 name: RepoGPT
-description: Codebase understanding with cited answers, set as a bitmap type specimen on newsprint.
+description: Codebase understanding with cited answers, printed in ink on newsprint.
 colors:
   ultramarine: "#2b2bff"
   ultramarine-deep: "#1f1fd1"
@@ -21,19 +21,19 @@ colors:
   danger: "#dc2626"
 typography:
   display:
-    fontFamily: "Pixelify Sans, Hanken Grotesk, sans-serif"
+    fontFamily: "Hanken Grotesk, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif"
     fontSize: "32px"
     fontWeight: 600
     lineHeight: 1
-    letterSpacing: "0"
+    letterSpacing: "-0.01em"
   headline:
-    fontFamily: "Pixelify Sans, Hanken Grotesk, sans-serif"
+    fontFamily: "Hanken Grotesk, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif"
     fontSize: "1.5rem"
-    fontWeight: 600
+    fontWeight: 700
     lineHeight: 1.333
-    letterSpacing: "0"
+    letterSpacing: "-0.025em"
   numeral:
-    fontFamily: "Pixelify Sans, Hanken Grotesk, sans-serif"
+    fontFamily: "Hanken Grotesk, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif"
     fontSize: "1.25rem"
     fontWeight: 600
     lineHeight: 1
@@ -137,12 +137,11 @@ from `frontend/src/styles/index.css`; change the look there, not in pages.
 
 ## Overview
 
-**Creative North Star: "The Bitmap Specimen"**
+**Creative North Star: "The Ink Specimen"**
 
-Software set in its own native material. The interface is a type specimen printed on newsprint:
-rich black ink, square corners, 1px rules, and one synthetic ultramarine that marks what acts or
-points somewhere. Pixel-built display type carries names and numbers; halftone dot screens carry
-the facts RepoGPT measures, so a relevance score or a file's importance is read as ink density
+The interface is a specimen sheet printed on newsprint: rich black ink, one typeface, square
+corners, 1px rules, and one synthetic ultramarine that marks what acts or points somewhere. Large
+tabular numerals carry the counts; halftone dot screens carry the facts RepoGPT measures, so a relevance score or a file's importance is read as ink density
 with an exact readout beside it.
 
 The app is dense but legible, built for a developer working beside an IDE and for an evaluator
@@ -154,7 +153,7 @@ The world refuses the soft, rounded-card SaaS dashboard and the green-on-black t
 
 **Key Characteristics:**
 - Newsprint ground, black shell, one ultramarine accent; green, amber and red only for status.
-- Pixelify Sans for names, page titles and big numbers; Hanken Grotesk for everything else.
+- One typeface, Hanken Grotesk, for every word and number; JetBrains Mono only for code.
 - Square corners everywhere (2px), including dots, pills and avatars.
 - Halftone bars with numeric readouts for every relative measure.
 - Flat panels on 1px rules; one shadow, for things that float.
@@ -208,19 +207,17 @@ identity. Solid, light and dashed borders separate groups when there are more th
 
 ## Typography
 
-**Display Font:** Pixelify Sans (with Hanken Grotesk fallback), weights 500 and 600 loaded
-**Body Font:** Hanken Grotesk (with the system sans stack), weights 400 to 700
-**Label/Mono Font:** JetBrains Mono, weights 400 and 500
+**UI Font:** Hanken Grotesk (with the system sans stack), weights 400 to 700, for everything
+**Mono Font:** JetBrains Mono, weights 400 and 500, for code only
 
-**Character:** A bitmap face that looks built from the screen's own pixels, set only at sizes
-where it lands on whole pixels, against a calm grotesk that does all the reading work.
+**Character:** One calm grotesk does all the work, from page titles to labels; hierarchy comes
+from size and weight, not from a second display face.
 
 ### Hierarchy
 - **Display** (600, 32px, line-height 1): the repository name in the specimen strip and the big
-  numbers on the Overview. Landing section heads use the same face at 30 to 36px.
-- **Headline** (600, 24px): every page title. The global `h1` rule sets it in Pixelify Sans at
-  600 with zero tracking, whatever utilities the page adds. The landing hero `h1` scales up to
-  about 58px in the same face.
+  numbers on the Overview. Landing section heads are 30 to 36px.
+- **Headline** (700, 24px, `tracking-tight`): every page title. The landing hero `h1` scales up
+  to about 58px.
 - **Numeral** (600, 20 to 24px, line-height 1, tabular): readouts beside halftone bars, counts in
   specimen rows, the right column of `StatList`.
 - **Title** (Hanken Grotesk 600, 16px): section and empty-state headings inside a page.
@@ -231,9 +228,8 @@ where it lands on whole pixels, against a calm grotesk that does all the reading
   symbols, commit SHAs, citation keys (`S1`), keyboard hints.
 
 ### Named Rules
-**The Pixel Budget Rule.** Pixelify Sans is for the repository name in the specimen strip, page
-titles, section heads and big numbers only. Never body text, buttons, labels or inputs, and never
-tracked tighter: pixels must land on pixels.
+**The One Face Rule.** Hanken Grotesk is the only typeface for words and numbers. No display or
+decorative face; JetBrains Mono appears only for code, paths, symbols and citation keys.
 
 **The Honest Mono Rule.** Monospace marks code-like content (paths, symbols, identifiers, keys),
 never labels, headings, inputs or buttons. It is not a way to look technical.
@@ -251,7 +247,7 @@ says what the page does; no icon before the title.
   search trigger (Ctrl K) and service status (from 1024px). Below 768px the rail becomes a
   drop-down menu under the top bar.
 - **Repository pages:** a tab row on white sits on a 2px ink rule. Under it, from 768px, the
-  specimen strip: the repository name in display type, its real counts (files, lines, functions
+  specimen strip: the repository name at display size, its real counts (files, lines, functions
   and classes) in a graphite caption, and a right-aligned slot (`#strip-actions`) where a page
   portals its actions (Chat puts Export chat there). The Overview omits the strip because it
   leads with the same facts.
@@ -326,7 +322,7 @@ largest repository.
 
 ### Specimen rows (repository list)
 A ruled list between 2px ink rules, rows divided by Strong Rule hairlines on white. Each row: the
-repository name in display type (24px), real counts in numerals, a size halftone bar, status, and
+repository name at 24px, real counts in large numerals, a size halftone bar, status, and
 row actions on the right.
 
 ### Measurements (`StatList`)
@@ -350,7 +346,7 @@ the left, the number in the numeral style on the right. No grid of big-number ca
 
 ### Logo and wordmark
 The glass cube mark (`/logo-mark-64.png`, shown at 32px) and the wordmark "RepoGPT" set in Hanken
-Grotesk bold stay as they are. The wordmark is not set in the pixel face.
+Grotesk bold stay as they are.
 
 ### Dialogs and floating panels
 `DialogOverlay` handles focus trap, Escape and focus return. Panel: white, 1px rule, square,
@@ -386,6 +382,17 @@ content is complete if animation never runs. Reduced motion sets `--motion-shift
 only), makes transitions instant, and stops pulse and bounce loops; spinners keep turning.
 `animate-in`, `zoom-in-95` and `slide-in-from-*` need a plugin that is not installed.
 
+The landing page (a Persuade surface) has more motion than the app, all through `motion/react` with
+the same `cubic-bezier(0.16, 1, 0.3, 1)` ease:
+- **Load:** the hero assembles once in reading order (`Rise`): headline, text, buttons and the
+  stack line 80ms apart, then the example answer at 300ms.
+- **Scroll:** section intros, each feature row, the closing block and the facts list rise 28px into
+  place the first time they are 20% visible (`Reveal`, `once: true`); the four steps arrive 120ms
+  apart.
+- **Signature:** when the import graph is 40% visible its arrows draw in, then the files appear
+  from least to most important, ending on `config.py` with one ultramarine pulse.
+- The app keeps its rule: no scroll-triggered entrances inside working screens.
+
 ## Do's and Don'ts
 
 ### Do:
@@ -398,14 +405,14 @@ only), makes transitions instant, and stops pulse and bounce loops; spinners kee
 - **Do** keep hover to colour changes; movement is only for things that arrive.
 
 ### Don't:
-- **Don't** set body text, buttons, labels or inputs in Pixelify Sans, or track it tighter.
+- **Don't** add a second typeface; size and weight carry hierarchy.
 - **Don't** use the accent for "ok", for categories, or as a selected-nav fill; the current item is ink or white.
 - **Don't** colour data categories by hue; use the Ink Ramp and labels.
 - **Don't** use pencil grey (`#94948c`) or anything lighter for text.
 - **Don't** use rounded cards, pills, gradients, tinted glows, blur backdrops or a second accent.
 - **Don't** use monospace to look technical, uppercase or letter-spaced labels, or eyebrows above headings.
 - **Don't** put a coloured bar down one side of a card or finding.
-- **Don't** set the wordmark in the pixel face or restyle the glass cube logo.
+- **Don't** restyle the wordmark or the glass cube logo.
 
 ## Copy
 
@@ -444,4 +451,4 @@ only), makes transitions instant, and stops pulse and bounce loops; spinners kee
 
 - In the Docker dev stack, Vite polls for file changes (`VITE_USE_POLLING`) and proxies `/api` to the `api` container (`VITE_API_PROXY_TARGET`). Without these, edits don't appear and API calls fail.
 - Run the detector on the live page before shipping UI changes: `impeccable detect --json http://127.0.0.1:5173/ --viewport 1440x900` (and `390x844`).
-- The `h1`, `.rounded-full` and disabled-primary rules in `index.css` sit outside any `@layer`, so they beat every Tailwind utility regardless of specificity. That is how the pixel page title and square corners hold; any other unlayered rule there wins over utilities in the same way.
+- The `.rounded`/`.rounded-full`, focus and disabled-primary rules in `index.css` sit outside any `@layer`, so they beat every Tailwind utility regardless of specificity. That is how the square corners hold; any other unlayered rule there wins over utilities in the same way.

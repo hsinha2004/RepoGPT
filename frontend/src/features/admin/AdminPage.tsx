@@ -458,7 +458,7 @@ export const AdminPage: React.FC = () => {
               <span>Total accounts</span>
               <Users className="size-4 text-zinc-500" />
             </div>
-            <div className="font-display text-3xl font-semibold text-zinc-950 tabular-nums">{stats.total_users}</div>
+            <div className="text-3xl font-semibold text-zinc-950 tabular-nums">{stats.total_users}</div>
             <p className="text-[11px] text-zinc-500">People who signed up</p>
           </div>
 
@@ -467,7 +467,7 @@ export const AdminPage: React.FC = () => {
               <span>Repositories</span>
               <FolderGit2 className="size-4 text-zinc-500" />
             </div>
-            <div className="font-display text-3xl font-semibold text-zinc-950 tabular-nums">{stats.total_repositories}</div>
+            <div className="text-3xl font-semibold text-zinc-950 tabular-nums">{stats.total_repositories}</div>
             <p className="text-[11px] text-zinc-500">Projects added</p>
           </div>
 
@@ -476,7 +476,7 @@ export const AdminPage: React.FC = () => {
               <span>Background jobs</span>
               <Cpu className="size-4 text-zinc-500" />
             </div>
-            <div className="font-display text-3xl font-semibold text-zinc-950 tabular-nums">{stats.total_jobs}</div>
+            <div className="text-3xl font-semibold text-zinc-950 tabular-nums">{stats.total_jobs}</div>
             <p className="text-[11px] text-zinc-500">Importing and syncing</p>
           </div>
         </div>

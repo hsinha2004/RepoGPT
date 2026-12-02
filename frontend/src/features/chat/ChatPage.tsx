@@ -1181,7 +1181,7 @@ export const ChatPage: React.FC = () => {
                         <div className="halftone-track h-2.5 flex-1 text-zinc-950" aria-hidden="true">
                           <div className="halftone-fill" style={{ "--value": sourceRelevance[idx] } as React.CSSProperties} />
                         </div>
-                        <span className="w-14 text-right font-display text-xl leading-none font-semibold text-zinc-950 tabular-nums">
+                        <span className="w-14 text-right text-xl leading-none font-semibold text-zinc-950 tabular-nums">
                           <span className="sr-only">Relevance </span>
                           {Math.round(sourceRelevance[idx] * 100)}%
                         </span>
