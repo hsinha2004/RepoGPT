@@ -25,10 +25,10 @@ Add 3–4 public repositories in the app (Repositories → Add repository), for 
 or psf/requests**: they are the test sets, and the exporter skips them by default.
 
 ```powershell
-docker exec major-api-1 python -m app.scripts.export_training_pairs --out /tmp/training-data
+docker exec major-api-1 python -m app.scripts.export_training_pairs --out /data/training-data
 # optional: also ask the local model for natural questions (slower):
 #   ... --llm-questions 200
-docker cp major-api-1:/tmp/training-data/. training\data
+docker cp major-api-1:/data/training-data/. training\data
 ```
 
 Each line of `train.jsonl` / `dev.jsonl` is a question, the code that answers it, and three

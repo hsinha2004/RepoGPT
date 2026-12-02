@@ -7,7 +7,7 @@ from typing import Any
 import httpx
 
 from app.core.config import get_settings
-from app.core.errors import UnauthorizedError, UpstreamError, ValidationFailedError
+from app.core.errors import BadRequestError, UnauthorizedError, UpstreamError, ValidationFailedError
 from app.core.security import (
     encrypt_secret,
     hash_password,
@@ -48,7 +48,10 @@ class UserService:
 
         is_valid, _ = verify_password(current_password, pw_hash)
         if not is_valid:
-            raise UnauthorizedError("Current password does not match")
+            # 400, not 401: a wrong form value must not look like an expired session to the client.
+            raise BadRequestError(
+                "Current password does not match", code="INVALID_CURRENT_PASSWORD"
+            )
 
         validate_password_strength(new_password, user["email"])
         new_hash = hash_password(new_password)

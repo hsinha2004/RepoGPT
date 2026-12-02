@@ -561,6 +561,8 @@ export const GraphPage: React.FC = () => {
         >
           <Background color="#bdbdb4" gap={20} size={1} variant={BackgroundVariant.Dots} />
           <Controls className="!bg-white !border-zinc-200 !fill-zinc-700 shadow-xs" />
+          {/* A small graph fits on screen; the minimap would only cover its corner (and the files there). */}
+          {nodes.length > 40 && (
           <MiniMap
             nodeColor={(node) => {
               const data = node.data as unknown as GraphNodeData;
@@ -570,6 +572,7 @@ export const GraphPage: React.FC = () => {
             }}
             className="!hidden md:!block !bg-white !border-zinc-200 !rounded-xl overflow-hidden shadow-xs"
           />
+          )}
         </ReactFlow>
 
         {/* Side Inspector Drawer */}

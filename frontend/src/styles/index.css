@@ -138,6 +138,11 @@
   outline-offset: 2px;
 }
 
+/* Ultramarine on the black rail and header is under 3:1, so focus turns white there. */
+.bg-zinc-950 :focus-visible {
+  outline-color: #ffffff;
+}
+
 body {
   margin: 0;
   padding: 0;

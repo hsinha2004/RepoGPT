@@ -53,7 +53,10 @@ class PythonExtractor(BaseExtractor):
             if not block_node:
                 return None
             for child in block_node.children:
-                if child.type == "string":
+                if child.type in (
+                    "string",
+                    "docstring",
+                ):  # tree-sitter-language-pack >= 1.2x names it "docstring"
                     raw = get_node_text(child)
                     for q in ('"""', "'''", '"', "'"):
                         if raw.startswith(q) and raw.endswith(q) and len(raw) >= 2 * len(q):
@@ -74,7 +77,7 @@ class PythonExtractor(BaseExtractor):
 
         # Check module docstring
         for child in root.children:
-            if child.type == "string":
+            if child.type in ("string", "docstring"):
                 raw = get_node_text(child)
                 for q in ('"""', "'''", '"', "'"):
                     if raw.startswith(q) and raw.endswith(q) and len(raw) >= 2 * len(q):

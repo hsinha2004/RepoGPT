@@ -594,7 +594,9 @@ export const ChatPage: React.FC = () => {
             <div className="p-4 text-center text-xs text-zinc-500">Loading chats…</div>
           ) : filteredConversations.length === 0 ? (
             <div className="p-6 text-center text-xs text-zinc-500">
-              No conversations yet. Start one with New chat.
+              {searchFilter.trim()
+                ? `No chats match "${searchFilter.trim()}".`
+                : "No conversations yet. Start one with New chat."}
             </div>
           ) : (
             filteredConversations.map((c: ConversationUI) => {

@@ -35,7 +35,7 @@ def test_vectors_come_back_in_input_order(monkeypatch: pytest.MonkeyPatch) -> No
 
     monkeypatch.setattr(fp, "TextEmbedding", Model)
     provider = fp.FastEmbedProvider(model_name="some/model")
-    texts = ["x" * n for n in (9000, 10, 5000, 20, 20000)]
+    texts = ["x" * n for n in (5900, 10, 5000, 20, 20000)]
     out = provider.embed_documents(texts)
-    assert [v[0] for v in out] == [9000, 10, 5000, 20, fp.MAX_EMBED_CHARS]
+    assert [v[0] for v in out] == [5900, 10, 5000, 20, fp.MAX_EMBED_CHARS]
     assert len(seen) > 1  # long texts were not padded together with short ones
