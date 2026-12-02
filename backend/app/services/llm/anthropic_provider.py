@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from app.core.metrics import record_llm_call
 from app.services.llm.base import ChatMessage, LLMDelta, LLMResult, LLMUsage
+from app.services.llm.clients import track
 from app.services.llm.limiter import LLMLimiter
 from app.services.llm.pricing import calculate_cost
 from app.services.llm.retry import retry_transient, stream_with_retry
@@ -33,8 +34,8 @@ class AnthropicProvider:
         pricing_json: str | None = None,
         timeout_seconds: float = 90.0,
     ) -> None:
-        self.client = AsyncAnthropic(
-            api_key=api_key, timeout=timeout_seconds, max_retries=0
+        self.client = track(
+            AsyncAnthropic(api_key=api_key, timeout=timeout_seconds, max_retries=0)
         )  # retries: app.services.llm.retry
         self.limiter = limiter or LLMLimiter(provider="anthropic")
         self.pricing_json = pricing_json
