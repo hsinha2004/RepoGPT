@@ -1,7 +1,7 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { ArrowRight, Play, X } from "lucide-react";
-import { AnimatePresence, motion, useInView } from "motion/react";
+import { AnimatePresence, motion, useInView, useReducedMotion, useScroll, useTransform } from "motion/react";
 import { DialogOverlay } from "../../components/ui/DialogOverlay";
 
 /*
@@ -51,6 +51,25 @@ const Reveal: React.FC<{ delay?: number; className?: string; children: React.Rea
     {children}
   </motion.div>
 );
+
+/** The hero proof card: rises in on load, then lags the page slightly as the hero scrolls away. */
+const HeroCard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
+  const y = useTransform(scrollYProgress, [0, 1], [0, 90]);
+  const scale = useTransform(scrollYProgress, [0, 1], [1, 0.96]);
+  return (
+    <motion.div ref={ref} style={{ y, scale }}>
+      <motion.div
+        initial={{ opacity: 0, y: 24 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.8, ease: EASE, delay: 0.3 }}
+      >
+        {children}
+      </motion.div>
+    </motion.div>
+  );
+};
 
 const GRAPH_NODES: GraphNode[] = [
   { id: "main", label: "main.py", x: 50, y: 170, pagerank: 0.018 },
@@ -224,8 +243,41 @@ const SOURCES = [
   },
 ];
 
+// The example answer plays once like a live reply: question, streamed answer, then its sources.
+const Q_AT = 0.6;
+const ANSWER_AT = 1.15;
+const PIECE = 0.07;
+
 const AnswerPreview: React.FC = () => {
   const [active, setActive] = useState<number | null>(null);
+  const reduce = useReducedMotion();
+
+  // Once the reply has landed, point at each key in turn to show what a citation does.
+  useEffect(() => {
+    if (reduce) return;
+    const at = (ms: number, id: number | null) => window.setTimeout(() => setActive(id), ms);
+    const timers = [at(4600, 1), at(5600, 2), at(6600, null)];
+    return () => timers.forEach(window.clearTimeout);
+  }, [reduce]);
+
+  // Each piece of the answer arrives in order, like streamed tokens; layout never shifts.
+  // A plain function, not a component, so hover re-renders never remount (and replay) the stream.
+  let n = 0;
+  const piece = (children: React.ReactNode, pop = false) => {
+    const i = n++;
+    return (
+      <motion.span
+        key={i}
+        initial={pop ? { opacity: 0, scale: 0.4 } : { opacity: 0 }}
+        animate={pop ? { opacity: 1, scale: 1 } : { opacity: 1 }}
+        transition={{ duration: pop ? 0.35 : 0.25, ease: EASE, delay: ANSWER_AT + i * PIECE }}
+        style={pop ? { display: "inline-block" } : undefined}
+      >
+        {children}
+      </motion.span>
+    );
+  };
+  const words = (text: string) => text.split(/(?<= )/).map((w) => piece(w));
 
   const Cite: React.FC<{ id: number }> = ({ id }) => (
     <button
@@ -237,7 +289,7 @@ const AnswerPreview: React.FC = () => {
       aria-describedby={`source-${id}`}
       className={`mx-0.5 inline-flex items-center rounded border px-1 font-mono text-[11px] font-medium leading-5 align-baseline transition-colors cursor-default ${
         active === id
-          ? "border-emerald-700 bg-emerald-700 text-white"
+          ? "border-emerald-900 bg-emerald-900 text-white"
           : "border-emerald-700 bg-emerald-700 text-white"
       }`}
     >
@@ -261,29 +313,47 @@ const AnswerPreview: React.FC = () => {
       </figcaption>
 
       <div className="space-y-5 p-5 sm:p-6">
-        <p className="ml-auto w-fit max-w-[85%] rounded-lg rounded-br-sm bg-zinc-900 px-3.5 py-2 text-sm text-white">
+        <motion.p
+          className="ml-auto w-fit max-w-[85%] rounded-lg rounded-br-sm bg-zinc-900 px-3.5 py-2 text-sm text-white"
+          initial={{ opacity: 0, x: 24 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.5, ease: EASE, delay: Q_AT }}
+        >
           Where is the JWT access token created, and when does it expire?
-        </p>
+        </motion.p>
 
         <div className="space-y-3 text-sm leading-relaxed text-zinc-700">
           <p>
-            Tokens are created by <Code>create_access_token()</Code>
-            <Cite id={1} />. It copies the claims, sets <Code>exp</Code> to the current time plus{" "}
-            <Code>ACCESS_TOKEN_EXPIRE_MINUTES</Code>
-            <Cite id={2} />, which defaults to 60, unless the caller passes its own{" "}
-            <Code>expires_delta</Code>, and signs the result with HS256.
+            {words("Tokens are created by ")}
+            {piece(<Code>create_access_token()</Code>)}
+            {piece(<Cite id={1} />, true)}
+            {words(". It copies the claims, sets ")}
+            {piece(<Code>exp</Code>)}
+            {words(" to the current time plus ")}
+            {piece(<Code>ACCESS_TOKEN_EXPIRE_MINUTES</Code>)}
+            {piece(<Cite id={2} />, true)}
+            {words(", which defaults to 60, unless the caller passes its own ")}
+            {piece(<Code>expires_delta</Code>)}
+            {words(", and signs the result with HS256.")}
           </p>
         </div>
 
-        <div>
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.4, delay: ANSWER_AT + n * PIECE }}
+        >
           <p className="mb-1.5 text-xs font-medium text-zinc-500">Sources</p>
           <ol className="divide-y divide-zinc-100 border-y border-zinc-200">
-            {SOURCES.map((s) => (
-              <li
+            {SOURCES.map((s, i) => (
+              <motion.li
                 key={s.id}
                 id={`source-${s.id}`}
+                initial={{ opacity: 0, x: -16 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.45, ease: EASE, delay: ANSWER_AT + n * PIECE + 0.1 + i * 0.12 }}
                 className={`grid grid-cols-[auto_1fr_auto] items-baseline gap-x-3 px-2 py-2 transition-colors ${
-                  active === s.id ? "bg-emerald-50" : "bg-white"
+                  active === s.id ? "bg-emerald-100" : "bg-white"
                 }`}
               >
                 <span className="font-mono text-[11px] font-medium text-emerald-800">S{s.id}</span>
@@ -292,10 +362,10 @@ const AnswerPreview: React.FC = () => {
                   <span className="text-zinc-500">:{s.lines}</span>
                 </span>
                 <span className="hidden font-mono text-[11px] text-zinc-500 sm:inline">{s.symbol}</span>
-              </li>
+              </motion.li>
             ))}
           </ol>
-        </div>
+        </motion.div>
       </div>
     </figure>
   );
@@ -507,16 +577,12 @@ export const LandingPage: React.FC = () => {
             </Rise>
           </div>
 
-          <motion.div
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.8, ease: EASE, delay: 0.3 }}
-          >
+          <HeroCard>
             <AnswerPreview />
             <p className="mt-3 text-xs text-zinc-500">
               Hover or focus a citation to see its source. Paths and line numbers match the TaskFlow sample repository.
             </p>
-          </motion.div>
+          </HeroCard>
         </section>
 
         {/* Product: three real outputs, not three feature cards. */}
