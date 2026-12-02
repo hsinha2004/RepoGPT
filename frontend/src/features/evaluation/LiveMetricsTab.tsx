@@ -140,14 +140,14 @@ export const LiveMetricsTab: React.FC = () => {
                 data={metrics.questions_per_day}
                 margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" />
-                <XAxis dataKey="date" stroke="#71717a" fontSize={11} />
-                <YAxis stroke="#71717a" fontSize={11} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#d9d9d1" />
+                <XAxis dataKey="date" stroke="#63635c" fontSize={11} />
+                <YAxis stroke="#63635c" fontSize={11} />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: "#ffffff",
-                    borderColor: "#e4e4e7",
-                    color: "#18181b",
+                    backgroundColor: "#fafaf7",
+                    borderColor: "#d9d9d1",
+                    color: "#0a0a0a",
                     fontSize: "12px",
                     boxShadow: "0 1px 3px rgba(0,0,0,0.1)",
                   }}
@@ -156,8 +156,8 @@ export const LiveMetricsTab: React.FC = () => {
                   type="monotone"
                   dataKey="count"
                   name="Questions"
-                  stroke="#047857"
-                  fill="#047857"
+                  stroke="#2b2bff"
+                  fill="#2b2bff"
                   fillOpacity={0.15}
                 />
               </AreaChart>
@@ -181,14 +181,14 @@ export const LiveMetricsTab: React.FC = () => {
                 data={latency}
                 margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" />
-                <XAxis dataKey="date" stroke="#71717a" fontSize={11} />
-                <YAxis stroke="#71717a" fontSize={11} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#d9d9d1" />
+                <XAxis dataKey="date" stroke="#63635c" fontSize={11} />
+                <YAxis stroke="#63635c" fontSize={11} />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: "#ffffff",
-                    borderColor: "#e4e4e7",
-                    color: "#18181b",
+                    backgroundColor: "#fafaf7",
+                    borderColor: "#d9d9d1",
+                    color: "#0a0a0a",
                     fontSize: "12px",
                     boxShadow: "0 1px 3px rgba(0,0,0,0.1)",
                   }}
@@ -199,7 +199,7 @@ export const LiveMetricsTab: React.FC = () => {
                   dataKey="p50"
                   connectNulls
                   name="Usual time"
-                  stroke="#047857"
+                  stroke="#2b2bff"
                   strokeWidth={2}
                 />
                 <Line
@@ -233,14 +233,14 @@ export const LiveMetricsTab: React.FC = () => {
                 data={metrics.confidence_distribution}
                 margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" />
-                <XAxis dataKey="range" stroke="#71717a" fontSize={11} />
-                <YAxis stroke="#71717a" fontSize={11} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#d9d9d1" />
+                <XAxis dataKey="range" stroke="#63635c" fontSize={11} />
+                <YAxis stroke="#63635c" fontSize={11} />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: "#ffffff",
-                    borderColor: "#e4e4e7",
-                    color: "#18181b",
+                    backgroundColor: "#fafaf7",
+                    borderColor: "#d9d9d1",
+                    color: "#0a0a0a",
                     fontSize: "12px",
                     boxShadow: "0 1px 3px rgba(0,0,0,0.1)",
                   }}
@@ -248,8 +248,8 @@ export const LiveMetricsTab: React.FC = () => {
                 <Bar
                   dataKey="count"
                   name="Answers"
-                  fill="#047857"
-                  radius={[4, 4, 0, 0]}
+                  fill="#2b2bff"
+                  radius={0}
                 />
               </BarChart>
             </ResponsiveContainer>

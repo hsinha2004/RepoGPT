@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useParams, useNavigate, useSearchParams, Link } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../../api/client";
@@ -32,6 +33,7 @@ import {
 } from "lucide-react";
 import { DialogOverlay } from "../../components/ui/DialogOverlay";
 import { useConfirm } from "../../components/ui/useConfirm";
+import { relativeRelevance } from "./relevance";
 import { linkCitations, stripCitations } from "./citations";
 import { prefillFromParams } from "./prefill";
 import { STRATEGIES, StrategyId, questionTypeLabel, stepLabel, strategyLabel } from "../../components/plainLanguage";
@@ -133,7 +135,7 @@ export const chatMarkdownComponents = {
           href={`#source-${id}`}
           data-cite={id}
           aria-label={`Show source ${id}`}
-          className="mx-0.5 inline-block rounded border border-emerald-200 bg-emerald-50 px-1 align-baseline font-mono text-[11px] font-semibold text-emerald-800 hover:border-emerald-600"
+          className="mx-0.5 inline-block bg-emerald-700 px-1 align-baseline font-mono text-[11px] font-semibold text-white hover:bg-emerald-900"
         >
           {children}
         </a>
@@ -369,6 +371,10 @@ export const ChatPage: React.FC = () => {
     },
   });
 
+  // The layout's specimen strip exposes a slot for page actions; it exists once the layout has mounted.
+  const [stripActions, setStripActions] = useState<HTMLElement | null>(null);
+  useEffect(() => setStripActions(document.getElementById("strip-actions")), []);
+
   // 7. Export conversation handler
   const handleExport = async (cId: string) => {
     try {
@@ -505,7 +511,15 @@ export const ChatPage: React.FC = () => {
   const activeMessage =
     (messages as MessageUI[]).find((m: MessageUI) => m.id === activeMessageId) ||
     (messages as MessageUI[])[messages.length - 1];
-  const displayedSources = isStreaming ? streamingSources : activeMessage?.sources || [];
+  // Sources the answer actually cites come first, so each key's source is visible without scrolling.
+  const rawSources = isStreaming ? streamingSources : activeMessage?.sources || [];
+  const citedIds = new Set((isStreaming ? streamingCitations : activeMessage?.citations || []).map((c) => c.source_id));
+  const rawRelevance = relativeRelevance(rawSources.map((s) => s.scores));
+  const sourceOrder = rawSources
+    .map((_, i) => i)
+    .sort((a, b) => Number(citedIds.has(rawSources[b].id)) - Number(citedIds.has(rawSources[a].id)));
+  const displayedSources = sourceOrder.map((i) => rawSources[i]);
+  const sourceRelevance = sourceOrder.map((i) => rawRelevance[i]);
   const displayedRoute = isStreaming ? streamingRoute : activeMessage?.route || null;
   const displayedConfidence = isStreaming
     ? streamingConfidence
@@ -519,6 +533,19 @@ export const ChatPage: React.FC = () => {
   return (
     <div className="relative flex flex-1 min-h-0 w-full overflow-hidden bg-white text-zinc-900">
       {confirmDialog}
+      {stripActions &&
+        conversationId &&
+        createPortal(
+          <button
+            type="button"
+            onClick={() => void handleExport(conversationId)}
+            className="inline-flex items-center gap-1.5 border border-zinc-950 bg-white px-3 py-1.5 text-xs font-medium text-zinc-950 hover:bg-zinc-950 hover:text-white transition-colors cursor-pointer"
+          >
+            <Download className="size-3.5" />
+            Export chat
+          </button>,
+          stripActions,
+        )}
       {/* ======================================================== */}
       {/* 1. LEFT PANE: CONVERSATION LIST (Sidebar)              */}
       {/* ======================================================== */}
@@ -781,7 +808,7 @@ export const ChatPage: React.FC = () => {
                       const row = document.getElementById(`source-${cite.dataset.cite}`);
                       row?.scrollIntoView({ block: "nearest" });
                       // A colour fade, not movement, so it also serves reduced-motion users.
-                      row?.animate([{ backgroundColor: "#a7f3d0" }, { backgroundColor: "transparent" }], {
+                      row?.animate([{ backgroundColor: "#dedeff" }, { backgroundColor: "transparent" }], {
                         duration: 1600,
                         easing: "ease-in",
                       });
@@ -817,11 +844,11 @@ export const ChatPage: React.FC = () => {
 
                   {/* Message Bubble */}
                   <div
-                    className={`max-w-2xl rounded-xl px-4 py-3 text-xs leading-relaxed ${
+                    className={
                       isAssistant
-                        ? "border border-zinc-200 bg-white text-zinc-800 shadow-xs"
-                        : "bg-emerald-700 text-white shadow-xs"
-                    }`}
+                        ? "w-full max-w-[70ch] text-[15px] leading-7 text-zinc-900"
+                        : "max-w-2xl border border-zinc-200 bg-zinc-100 px-4 py-3 text-sm leading-relaxed text-zinc-950"
+                    }
                   >
                     {/* Metadata Header for Assistant */}
                     {isAssistant && (
@@ -946,7 +973,7 @@ export const ChatPage: React.FC = () => {
               !(messages as MessageUI[]).some((m) => m.role === "user" && m.content === pendingQuestion)) && (
               <div className="flex flex-col items-end gap-2">
                 <div className="text-[11px] text-zinc-500">You</div>
-                <div className="max-w-2xl whitespace-pre-wrap rounded-xl bg-emerald-700 px-4 py-3 text-xs leading-relaxed text-white shadow-xs">
+                <div className="max-w-2xl whitespace-pre-wrap border border-zinc-200 bg-zinc-100 px-4 py-3 text-xs leading-relaxed text-zinc-950">
                   {pendingQuestion}
                 </div>
               </div>
@@ -990,7 +1017,7 @@ export const ChatPage: React.FC = () => {
                     {streamingCitations.map((c: CitationUI) => (
                       <span
                         key={c.source_id}
-                        className="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 font-mono text-[11px] text-emerald-700"
+                        className="rounded bg-emerald-700 border border-emerald-700 px-1.5 py-0.5 font-mono text-[11px] text-white"
                       >
                         [{c.source_id}] {c.path}:{c.start_line}-{c.end_line}
                       </span>
@@ -1057,33 +1084,39 @@ export const ChatPage: React.FC = () => {
         <aside className="absolute inset-y-0 right-0 z-20 flex w-full flex-col border-l border-zinc-200 bg-white shadow-overlay max-xl:animate-in-right sm:w-96 xl:static xl:shrink-0 xl:shadow-none">
           {/* Header & Tabs */}
           <div className="flex items-center justify-between border-b border-zinc-200 p-3">
-            <div className="flex items-center gap-1 rounded-lg bg-zinc-100 p-0.5 text-xs">
+            <div className="flex items-center text-xs" role="tablist" aria-label="Evidence">
               <button
                 onClick={() => setEvidenceTab("sources")}
-                className={`rounded-md px-2.5 py-1 font-medium transition-colors cursor-pointer ${
+                role="tab"
+                aria-selected={evidenceTab === "sources"}
+                className={`border-b-2 px-2.5 py-1.5 font-medium transition-colors cursor-pointer ${
                   evidenceTab === "sources"
-                    ? "bg-white text-zinc-900 shadow-xs"
-                    : "text-zinc-600 hover:text-zinc-900"
+                    ? "border-zinc-950 text-zinc-950"
+                    : "border-transparent text-zinc-600 hover:text-zinc-950"
                 }`}
               >
                 Sources ({displayedSources.length})
               </button>
               <button
                 onClick={() => setEvidenceTab("trace")}
-                className={`rounded-md px-2.5 py-1 font-medium transition-colors cursor-pointer ${
+                role="tab"
+                aria-selected={evidenceTab === "trace"}
+                className={`border-b-2 px-2.5 py-1.5 font-medium transition-colors cursor-pointer ${
                   evidenceTab === "trace"
-                    ? "bg-white text-zinc-900 shadow-xs"
-                    : "text-zinc-600 hover:text-zinc-900"
+                    ? "border-zinc-950 text-zinc-950"
+                    : "border-transparent text-zinc-600 hover:text-zinc-950"
                 }`}
               >
                 Steps
               </button>
               <button
                 onClick={() => setEvidenceTab("confidence")}
-                className={`rounded-md px-2.5 py-1 font-medium transition-colors cursor-pointer ${
+                role="tab"
+                aria-selected={evidenceTab === "confidence"}
+                className={`border-b-2 px-2.5 py-1.5 font-medium transition-colors cursor-pointer ${
                   evidenceTab === "confidence"
-                    ? "bg-white text-zinc-900 shadow-xs"
-                    : "text-zinc-600 hover:text-zinc-900"
+                    ? "border-zinc-950 text-zinc-950"
+                    : "border-transparent text-zinc-600 hover:text-zinc-950"
                 }`}
               >
                 Confidence
@@ -1116,7 +1149,12 @@ export const ChatPage: React.FC = () => {
                       className="space-y-2 py-3 text-xs first:pt-0"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 font-mono text-[11px] font-bold text-emerald-700">
+                        <span
+                          title={citedIds.has(s.id) ? "Cited in the answer" : "Found, but not cited"}
+                          className={`px-1.5 py-0.5 font-mono text-[11px] font-bold ${
+                            citedIds.has(s.id) ? "bg-emerald-700 text-white" : "border border-zinc-300 text-zinc-600"
+                          }`}
+                        >
                           {s.id}
                         </span>
                         <Link
@@ -1131,6 +1169,20 @@ export const ChatPage: React.FC = () => {
 
                       <div className="text-[11px] text-zinc-900 font-mono break-all tabular-nums">
                         {s.path}:{s.start_line}-{s.end_line}
+                      </div>
+
+                      {/* Relevance as halftone density, compared with the best match in this answer. */}
+                      <div
+                        className="relative flex items-center gap-2"
+                        title="How relevant this snippet was, compared with the best match in this answer"
+                      >
+                        <div className="halftone-track h-2.5 flex-1 text-zinc-950" aria-hidden="true">
+                          <div className="halftone-fill" style={{ "--value": sourceRelevance[idx] } as React.CSSProperties} />
+                        </div>
+                        <span className="w-14 text-right font-display text-xl leading-none font-semibold text-zinc-950 tabular-nums">
+                          <span className="sr-only">Relevance </span>
+                          {Math.round(sourceRelevance[idx] * 100)}%
+                        </span>
                       </div>
 
                       {s.symbol && (

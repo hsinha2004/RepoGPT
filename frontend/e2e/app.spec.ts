@@ -73,12 +73,12 @@ test("chat answers a question with evidence", async () => {
     await chip.click();
     await expect(s.page.locator(`#source-${id}`)).toBeVisible();
   }
-  if (!(await s.page.getByRole("button", { name: "Steps" }).isVisible())) {
-    await s.page.getByRole("button", { name: "Evidence" }).click();
+  if (!(await s.page.getByRole("tab", { name: "Steps" }).isVisible())) {
+    await s.page.getByRole("button", { name: "Evidence", exact: true }).click();
   }
-  await s.page.getByRole("button", { name: "Steps" }).click();
+  await s.page.getByRole("tab", { name: "Steps" }).click();
   await expect(s.page.getByText("How RepoGPT handled your question")).toBeVisible();
-  await s.page.getByRole("button", { name: "Confidence" }).click();
+  await s.page.getByRole("tab", { name: "Confidence" }).click();
 });
 
 test("files show code, outline and ask-about-file", async () => {

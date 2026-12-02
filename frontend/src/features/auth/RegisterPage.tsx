@@ -91,7 +91,7 @@ export const RegisterPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="bg-white border border-zinc-200 rounded-xl p-7 shadow-overlay">
+        <div className="bg-white border border-zinc-200 rounded-xl p-7">
           {serverError && (
             <div role="alert" className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 flex items-center gap-2 text-sm text-red-700">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -194,7 +194,7 @@ export const RegisterPage: React.FC = () => {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full mt-2 bg-emerald-700 hover:bg-emerald-800 text-white font-medium py-2.5 rounded-lg text-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50 shadow-md shadow-emerald-600/20 cursor-pointer"
+              className="w-full mt-2 bg-emerald-700 hover:bg-emerald-800 text-white font-medium py-2.5 rounded-lg text-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
             >
               {isSubmitting ? (
                 <>

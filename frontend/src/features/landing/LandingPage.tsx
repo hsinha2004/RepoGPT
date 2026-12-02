@@ -77,11 +77,18 @@ const DependencyGraph: React.FC = () => {
       </desc>
       <defs>
         <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0,0 L8,4 L0,8 z" fill="#a1a1aa" />
+          <path d="M0,0 L8,4 L0,8 z" fill="#94948c" />
         </marker>
         <marker id="arrow-accent" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0,0 L8,4 L0,8 z" fill="#047857" />
+          <path d="M0,0 L8,4 L0,8 z" fill="#0a0a0a" />
         </marker>
+        {/* Halftone screens: dot size grows with importance (DESIGN.md signature move). */}
+        {[1.1, 1.6, 2.1, 2.6].map((dot, i) => (
+          <pattern key={i} id={`halftone-${i}`} width="6" height="6" patternUnits="userSpaceOnUse">
+            <rect width="6" height="6" fill="#ffffff" />
+            <circle cx="3" cy="3" r={dot} fill="#0a0a0a" />
+          </pattern>
+        ))}
       </defs>
 
       {GRAPH_EDGES.map(([from, to]) => {
@@ -100,7 +107,7 @@ const DependencyGraph: React.FC = () => {
             y1={a.y + (dy / len) * ra}
             x2={b.x - (dx / len) * rb}
             y2={b.y - (dy / len) * rb}
-            stroke={accent ? "#047857" : "#d4d4d8"}
+            stroke={accent ? "#0a0a0a" : "#bdbdb4"}
             strokeWidth={accent ? 1.75 : 1.25}
             markerEnd={accent ? "url(#arrow-accent)" : "url(#arrow)"}
           />
@@ -110,16 +117,16 @@ const DependencyGraph: React.FC = () => {
       {GRAPH_NODES.map((n) => {
         const r = radius(n.pagerank);
         const isTop = n.id === TOP_NODE;
-        // Fill strength follows PageRank so the ranking reads before the labels do.
-        const strength = Math.min(1, (n.pagerank - 0.05) / 0.12);
+        // Halftone density follows PageRank so the ranking reads before the labels do.
+        const strength = Math.max(0, Math.min(1, (n.pagerank - 0.05) / 0.12));
         return (
           <g key={n.id}>
             <circle
               cx={n.x}
               cy={n.y}
               r={r}
-              fill={isTop ? "#047857" : n.orphan ? "#ffffff" : `rgba(4, 120, 87, ${0.08 + strength * 0.4})`}
-              stroke={n.orphan ? "#71717a" : "#047857"}
+              fill={isTop ? "#2b2bff" : n.orphan ? "#ffffff" : `url(#halftone-${Math.min(3, Math.floor(strength * 4))})`}
+              stroke={n.orphan ? "#94948c" : "#0a0a0a"}
               strokeWidth={1.25}
               strokeDasharray={n.orphan ? "3 3" : undefined}
             />
@@ -129,7 +136,7 @@ const DependencyGraph: React.FC = () => {
               textAnchor="middle"
               fontSize="13.5"
               fontFamily="'JetBrains Mono', monospace"
-              fill={isTop ? "#064e3b" : "#3f3f46"}
+              fill={isTop ? "#0e0e5c" : "#383834"}
               fontWeight={isTop ? 600 : 400}
               stroke="#ffffff"
               strokeWidth={4}
@@ -173,7 +180,7 @@ const AnswerPreview: React.FC = () => {
       className={`mx-0.5 inline-flex items-center rounded border px-1 font-mono text-[11px] font-medium leading-5 align-baseline transition-colors cursor-default ${
         active === id
           ? "border-emerald-700 bg-emerald-700 text-white"
-          : "border-emerald-200 bg-emerald-50 text-emerald-800"
+          : "border-emerald-700 bg-emerald-700 text-white"
       }`}
     >
       S{id}
@@ -187,7 +194,7 @@ const AnswerPreview: React.FC = () => {
   );
 
   return (
-    <figure className="w-full overflow-hidden rounded-xl border border-zinc-200 bg-white text-left shadow-[0_24px_48px_-24px_rgba(24,24,27,0.18)]">
+    <figure className="w-full overflow-hidden rounded-xl border border-zinc-200 bg-white text-left">
       <figcaption className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-4 py-2.5">
         <span className="text-xs font-medium text-zinc-700">
           TaskFlow <span aria-hidden="true" className="text-zinc-500">/</span> Chat
@@ -245,7 +252,7 @@ const DiffPreview: React.FC = () => {
     { n: 18, kind: " ", text: "    return pwd_context.verify(plain_password, hashed_password)" },
   ];
   return (
-    <figure className="w-full overflow-hidden rounded-xl border border-zinc-200 bg-white text-left shadow-[0_24px_48px_-24px_rgba(24,24,27,0.18)]">
+    <figure className="w-full overflow-hidden rounded-xl border border-zinc-200 bg-white text-left">
       <figcaption className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-4 py-2.5">
         <span className="font-mono text-xs text-zinc-800">backend/app/auth/security.py</span>
         <span className="font-mono text-xs">
@@ -285,7 +292,7 @@ const DiffPreview: React.FC = () => {
 };
 
 const BenchmarkPreview: React.FC = () => (
-  <figure className="w-full overflow-hidden rounded-xl border border-zinc-200 bg-white text-left shadow-[0_24px_48px_-24px_rgba(24,24,27,0.18)]">
+  <figure className="w-full overflow-hidden rounded-xl border border-zinc-200 bg-white text-left">
     <figcaption className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-4 py-2.5">
       <span className="font-mono text-xs text-zinc-800">eval/benchmarks/sample_repo.yaml</span>
       <span className="text-xs text-zinc-500">question 1 of 30</span>
@@ -365,18 +372,18 @@ export const LandingPage: React.FC = () => {
 
   return (
     <div className="flex min-h-dvh flex-col bg-zinc-50 text-zinc-900">
-      <header className="sticky top-0 z-50 border-b border-zinc-200 bg-white">
+      <header className="sticky top-0 z-50 bg-zinc-950 text-white">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
           <Link to="/" className="flex items-center gap-2.5 rounded-md">
             <img src="/logo-mark-64.png" alt="" className="size-8 object-contain" />
-            <span className="text-lg font-bold tracking-tight text-zinc-950">RepoGPT</span>
+            <span className="text-lg font-bold tracking-tight text-white">RepoGPT</span>
           </Link>
 
           <nav aria-label="Primary" className="flex items-center gap-3 md:gap-7">
-            <a href="#product" className="hidden text-sm text-zinc-600 transition-colors hover:text-zinc-950 md:inline">
+            <a href="#product" className="hidden text-sm text-zinc-300 transition-colors hover:text-white md:inline">
               Product
             </a>
-            <a href="#how-it-works" className="hidden text-sm text-zinc-600 transition-colors hover:text-zinc-950 md:inline">
+            <a href="#how-it-works" className="hidden text-sm text-zinc-300 transition-colors hover:text-white md:inline">
               How it works
             </a>
             <button
@@ -384,11 +391,11 @@ export const LandingPage: React.FC = () => {
               id="top-nav-demo-btn"
               data-testid="top-nav-demo-btn"
               onClick={openDemo}
-              className="hidden cursor-pointer text-sm text-zinc-600 transition-colors hover:text-zinc-950 md:inline"
+              className="hidden cursor-pointer text-sm text-zinc-300 transition-colors hover:text-white md:inline"
             >
               Watch demo
             </button>
-            <Link to="/login" className="whitespace-nowrap text-sm font-medium text-zinc-700 transition-colors hover:text-zinc-950">
+            <Link to="/login" className="whitespace-nowrap text-sm font-medium text-white transition-colors hover:text-zinc-300">
               Sign in
             </Link>
             <Link
@@ -449,10 +456,10 @@ export const LandingPage: React.FC = () => {
         </section>
 
         {/* Product: three real outputs, not three feature cards. */}
-        <section id="product" className="scroll-mt-16 border-t border-zinc-200 bg-white py-20 lg:py-28">
+        <section id="product" className="scroll-mt-16 border-t-2 border-zinc-950 py-20 lg:py-28">
           <div className="mx-auto max-w-7xl px-4 sm:px-6">
             <div className="max-w-2xl">
-              <h2 className="text-3xl font-bold tracking-tight text-zinc-950 text-balance sm:text-4xl">
+              <h2 className="font-display text-3xl font-semibold text-zinc-950 text-balance sm:text-4xl">
                 What RepoGPT shows you
               </h2>
               <p className="mt-4 text-lg text-zinc-600 text-pretty">
@@ -473,7 +480,7 @@ export const LandingPage: React.FC = () => {
                   </p>
                   <p className="mt-4 text-sm text-zinc-500">tree-sitter · NetworkX · ELK layout</p>
                 </div>
-                <figure className="overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-[0_24px_48px_-24px_rgba(24,24,27,0.18)]">
+                <figure className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
                   <figcaption className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-4 py-2.5">
                     <span className="text-xs font-medium text-zinc-700">TaskFlow · backend/app imports</span>
                     <span className="text-xs text-zinc-500">circle size = PageRank</span>
@@ -537,15 +544,15 @@ export const LandingPage: React.FC = () => {
                   <dl className="mt-6 flex flex-wrap gap-x-8 gap-y-3 text-sm">
                     <div>
                       <dt className="text-zinc-500">TaskFlow</dt>
-                      <dd className="font-medium tabular-nums text-zinc-900">30 questions</dd>
+                      <dd className="font-display text-xl font-semibold tabular-nums text-zinc-950">30 questions</dd>
                     </div>
                     <div>
                       <dt className="text-zinc-500">psf/requests</dt>
-                      <dd className="font-medium tabular-nums text-zinc-900">15 questions</dd>
+                      <dd className="font-display text-xl font-semibold tabular-nums text-zinc-950">15 questions</dd>
                     </div>
                     <div>
                       <dt className="text-zinc-500">Code review</dt>
-                      <dd className="font-medium tabular-nums text-zinc-900">6 seeded patches</dd>
+                      <dd className="font-display text-xl font-semibold tabular-nums text-zinc-950">6 seeded patches</dd>
                     </div>
                   </dl>
                 </div>
@@ -556,9 +563,9 @@ export const LandingPage: React.FC = () => {
         </section>
 
         {/* Pipeline: the order matters, so the steps are numbered. */}
-        <section id="how-it-works" className="scroll-mt-16 border-t border-zinc-200 py-20 lg:py-28">
+        <section id="how-it-works" className="scroll-mt-16 border-t-2 border-zinc-950 py-20 lg:py-28">
           <div className="mx-auto max-w-7xl px-4 sm:px-6">
-            <h2 className="max-w-2xl text-3xl font-bold tracking-tight text-zinc-950 text-balance sm:text-4xl">
+            <h2 className="max-w-2xl font-display text-3xl font-semibold text-zinc-950 text-balance sm:text-4xl">
               From repository to cited answer
             </h2>
             <ol className="mt-14 grid gap-10 sm:grid-cols-2 lg:grid-cols-4 lg:gap-8">
@@ -574,10 +581,10 @@ export const LandingPage: React.FC = () => {
         </section>
 
         {/* Close: one concrete invitation and the questions a tech lead asks first. */}
-        <section className="border-t border-zinc-200 bg-white py-20 lg:py-28">
+        <section className="border-t-2 border-zinc-950 py-20 lg:py-28">
           <div className="mx-auto grid max-w-7xl gap-12 px-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:gap-20">
             <div className="max-w-md">
-              <h2 className="text-3xl font-bold tracking-tight text-zinc-950 text-balance sm:text-4xl">
+              <h2 className="font-display text-3xl font-semibold text-zinc-950 text-balance sm:text-4xl">
                 Try it on your own repository
               </h2>
               <p className="mt-4 text-lg text-zinc-600 text-pretty">
@@ -609,7 +616,7 @@ export const LandingPage: React.FC = () => {
         </section>
       </main>
 
-      <footer className="border-t border-zinc-200 bg-zinc-50 py-10">
+      <footer className="border-t-2 border-zinc-950 py-10">
         <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 text-xs text-zinc-600 sm:px-6 md:flex-row md:items-start md:justify-between">
           <div>
             <div className="mb-2 flex items-center gap-2">
@@ -659,7 +666,7 @@ export const LandingPage: React.FC = () => {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 12 }}
                 transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-                className="relative flex w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-2xl"
+                className="relative flex w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-overlay"
               >
                 <div className="flex h-12 shrink-0 items-center justify-between border-b border-zinc-200 bg-zinc-50 px-4">
                   <span className="text-sm font-semibold text-zinc-950">Product walkthrough</span>

@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { questionTypeLabel } from "../../components/plainLanguage";
 import {
   FileCode2,
   Upload,
@@ -102,24 +103,8 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
     }
   };
 
-  const getCategoryColor = (cat: string) => {
-    switch (cat.toLowerCase()) {
-      case "locate":
-        return "bg-blue-500/10 text-blue-700 border-blue-500/20";
-      case "explain":
-        return "bg-emerald-700/10 text-emerald-700 border-emerald-500/20";
-      case "flow":
-        return "bg-purple-500/10 text-purple-700 border-purple-500/20";
-      case "architecture":
-        return "bg-amber-500/10 text-amber-700 border-amber-500/20";
-      case "dependency":
-        return "bg-cyan-500/10 text-cyan-700 border-cyan-500/20";
-      case "config":
-        return "bg-rose-500/10 text-rose-700 border-rose-500/20";
-      default:
-        return "bg-zinc-500/10 text-zinc-500 border-zinc-500/20";
-    }
-  };
+  // Question types read by their label, not by hue (DESIGN.md: one accent, no category colours in chrome).
+  const getCategoryColor = (_cat: string) => "bg-white text-zinc-800 border-zinc-300";
 
   return (
     <div className="space-y-6">
@@ -175,7 +160,7 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
                     </p>
                   </div>
                   {b.is_builtin ? (
-                    <span className="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <span className="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-medium bg-white text-zinc-800 border border-zinc-300">
                       Built-in
                     </span>
                   ) : (
@@ -271,7 +256,7 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
                       </span>
                     </div>
                     <span className="text-[11px] text-zinc-500">
-                      Expected Intent: {q.expected_intent}
+                      Question type: {questionTypeLabel(q.expected_intent)}
                     </span>
                   </div>
                   <p className="text-sm font-medium text-zinc-900">{q.question}</p>
@@ -287,7 +272,7 @@ export const BenchmarksTab: React.FC<BenchmarksTabProps> = ({
                     {q.expected_symbols?.map((sym) => (
                       <span
                         key={sym}
-                        className="font-mono text-[11px] px-2 py-0.5 bg-emerald-50 text-emerald-700 rounded border border-emerald-200"
+                        className="font-mono text-[11px] px-2 py-0.5 bg-white text-zinc-800 rounded border border-zinc-300"
                       >
                         sym: {sym}
                       </span>

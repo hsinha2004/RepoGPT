@@ -152,7 +152,7 @@ export const IngestionStepper: React.FC<IngestionStepperProps> = ({
                   state === "active"
                     ? "bg-emerald-50 border-emerald-500 text-emerald-950 font-medium shadow-xs"
                     : state === "completed"
-                    ? "bg-emerald-50/60 border-emerald-200 text-emerald-700"
+                    ? "bg-green-50 border-green-200 text-green-800"
                     : state === "error"
                     ? "bg-red-50 border-red-200 text-red-700"
                     : "bg-zinc-50 border-zinc-200 text-zinc-500"
@@ -183,15 +183,11 @@ export const IngestionStepper: React.FC<IngestionStepperProps> = ({
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={progressPercent}
-            className="w-full bg-zinc-200 rounded-full h-2.5 overflow-hidden"
+            className="halftone-track w-full h-2.5 overflow-hidden"
           >
             <div
-              className={`h-full transition-all duration-500 ${
-                jobStatus === "failed"
-                  ? "bg-red-500"
-                  : jobStatus === "succeeded"
-                  ? "bg-emerald-700"
-                  : "bg-emerald-700"
+              className={`halftone-fill transition-[width] duration-500 ${
+                jobStatus === "failed" ? "text-red-600" : jobStatus === "succeeded" ? "text-green-700" : "text-zinc-950"
               }`}
               style={{ width: `${progressPercent}%` }}
             />

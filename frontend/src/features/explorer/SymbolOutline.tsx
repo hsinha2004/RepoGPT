@@ -92,7 +92,7 @@ export const SymbolOutline: React.FC<SymbolOutlineProps> = ({
                 onClick={() => onSelectSymbol(s)}
                 className={`flex items-center gap-2 w-full text-left py-1.5 px-2 rounded text-xs transition-colors group cursor-pointer ${
                   isSelected
-                    ? "bg-emerald-50 text-emerald-800 font-semibold border-l-2 border-emerald-600"
+                    ? "bg-emerald-50 text-emerald-800 font-semibold"
                     : "hover:bg-zinc-100 text-zinc-700"
                 } ${isChild ? "pl-5" : ""}`}
               >

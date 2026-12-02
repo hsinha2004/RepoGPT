@@ -393,11 +393,11 @@ export const ReviewsPage: React.FC = () => {
   const statusBadge = (status: string) => {
     switch (status) {
       case "accepted":
-        return "bg-emerald-50 text-emerald-700 border-emerald-200";
+        return "bg-green-50 text-green-800 border-green-200";
       case "rejected":
         return "bg-zinc-100 text-zinc-500 line-through border-zinc-200";
       case "edited":
-        return "bg-emerald-50 text-emerald-700 border-emerald-200";
+        return "bg-green-50 text-green-800 border-green-200";
       case "failed":
         return "bg-red-50 text-red-700 border-red-200";
       case "completed":
@@ -547,7 +547,7 @@ export const ReviewsPage: React.FC = () => {
                     className="hidden"
                   />
                   <label htmlFor="patch-upload" className="cursor-pointer space-y-2 block">
-                    <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center mx-auto border border-emerald-200">
+                    <div className="w-10 h-10 rounded-xl bg-zinc-50 text-zinc-800 flex items-center justify-center mx-auto border border-zinc-200">
                       <Upload className="w-5 h-5" />
                     </div>
                     <div className="text-sm font-medium text-zinc-900">
@@ -647,7 +647,7 @@ export const ReviewsPage: React.FC = () => {
                             </span>
                           )}
                           {rev.published_to_github && (
-                            <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                            <span className="rounded border border-green-200 bg-green-50 px-2 py-0.5 text-[11px] font-semibold text-green-800">
                               Posted to GitHub
                             </span>
                           )}
@@ -1258,7 +1258,7 @@ export const ReviewsPage: React.FC = () => {
                       , each on its line, with any suggested fix
                     </li>
                   </ul>
-                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800">
+                  <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-800">
                     RepoGPT only comments. It never approves, blocks, changes or merges the pull request.
                   </div>
 

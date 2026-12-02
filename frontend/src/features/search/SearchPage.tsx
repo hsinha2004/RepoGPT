@@ -316,7 +316,7 @@ export const SearchPage: React.FC = () => {
                 </span>
                 <span
                   title={STRATEGIES[data.route.strategy as StrategyId]?.help}
-                  className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200"
+                  className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-white text-zinc-800 border border-zinc-300"
                 >
                   {strategyLabel(data.route.strategy)}
                 </span>
@@ -336,7 +336,7 @@ export const SearchPage: React.FC = () => {
                     data.route.identifiers.map((ident) => (
                       <span
                         key={ident}
-                        className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono text-[11px]"
+                        className="px-2 py-0.5 rounded bg-white border border-zinc-300 text-zinc-800 font-mono text-[11px]"
                       >
                         {ident}
                       </span>
@@ -352,7 +352,7 @@ export const SearchPage: React.FC = () => {
                 <span className="text-zinc-500 font-medium">Extra steps</span>
                 <div className="flex flex-wrap gap-1.5 text-[11px] tabular-nums">
                   {data.route.enrich.symbol_lookup && (
-                    <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700">
+                    <span className="px-1.5 py-0.5 rounded bg-white border border-zinc-300 text-zinc-800">
                       Looked up function names
                     </span>
                   )}
@@ -443,7 +443,7 @@ export const SearchPage: React.FC = () => {
                     {/* Header */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex min-w-0 flex-wrap items-center gap-2">
-                        <span title={idx === 0 ? "The closest match" : `Match number ${idx + 1}`} className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold tabular-nums">
+                        <span title={idx === 0 ? "The closest match" : `Match number ${idx + 1}`} className="px-2 py-0.5 rounded bg-white text-zinc-800 border border-zinc-300 text-xs font-semibold tabular-nums">
                           {idx === 0 ? "Best match" : `#${idx + 1}`}
                         </span>
                         <FileCode className="size-4 text-zinc-500" />
@@ -483,7 +483,7 @@ export const SearchPage: React.FC = () => {
                         Found by
                       </span>
                       {chunk.rerank_score !== null && chunk.rerank_score !== undefined && (
-                        <span title="A second model re-checked and re-ordered the top results" className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px]">
+                        <span title="A second model re-checked and re-ordered the top results" className="px-1.5 py-0.5 rounded bg-white border border-zinc-300 text-zinc-800 text-[11px]">
                           Double-checked
                         </span>
                       )}
@@ -499,7 +499,7 @@ export const SearchPage: React.FC = () => {
                         </span>
                       )}
                       {chunk.ranks.symbol && (
-                        <span title="Position in the function-name lookup" className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] tabular-nums">
+                        <span title="Position in the function-name lookup" className="px-1.5 py-0.5 rounded bg-white border border-zinc-300 text-zinc-800 text-[11px] tabular-nums">
                           Name #{chunk.ranks.symbol}
                         </span>
                       )}

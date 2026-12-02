@@ -1,15 +1,17 @@
 @import "tailwindcss";
 
-@import "@fontsource/instrument-sans/400.css";
-@import "@fontsource/instrument-sans/500.css";
-@import "@fontsource/instrument-sans/600.css";
-@import "@fontsource/instrument-sans/700.css";
+@import "@fontsource/hanken-grotesk/400.css";
+@import "@fontsource/hanken-grotesk/500.css";
+@import "@fontsource/hanken-grotesk/600.css";
+@import "@fontsource/hanken-grotesk/700.css";
+@import "@fontsource/pixelify-sans/500.css";
+@import "@fontsource/pixelify-sans/600.css";
 @import "@fontsource/jetbrains-mono/400.css";
 @import "@fontsource/jetbrains-mono/500.css";
 
 /* One elevation for anything floating above the page (dialogs, popovers, previews). */
 @utility shadow-overlay {
-  box-shadow: 0 24px 48px -24px rgb(20 24 38 / 0.25), 0 2px 6px rgb(20 24 38 / 0.04);
+  box-shadow: 0 18px 40px -18px rgb(10 10 10 / 0.35), 0 2px 6px rgb(10 10 10 / 0.06);
 }
 
 /*
@@ -17,39 +19,50 @@
  * Keyframes only describe the start, so content is in its final state if animation never runs.
  */
 /*
- * Palette (DESIGN.md "Colour"). Pages use Tailwind's zinc and emerald class names; they are
- * redefined here, so zinc = graphite neutrals with the logo's blue cast and emerald = the
- * logo's ultramarine "pointer" accent. Change the look here, not in pages.
+ * Bitmap Specimen palette (DESIGN.md "Colour"). Pages use Tailwind's zinc and emerald class
+ * names; both scales are redefined here: zinc = newsprint-to-ink neutrals, emerald = the one
+ * synthetic ultramarine accent. Change the look here, not in pages.
  */
 @theme {
-  --color-zinc-50: #f5f6f9;
-  --color-zinc-100: #eceef3;
-  --color-zinc-200: #dde0e8;
-  --color-zinc-300: #c4c8d4;
-  --color-zinc-400: #9399a8;
-  --color-zinc-500: #626979;
-  --color-zinc-600: #4a5163;
-  --color-zinc-700: #3a4051;
-  --color-zinc-800: #272c3a;
-  --color-zinc-900: #1c2030;
-  --color-zinc-950: #141826;
+  --color-zinc-50: #fafaf7;
+  --color-zinc-100: #f1f1ec;
+  --color-zinc-200: #d9d9d1;
+  --color-zinc-300: #bdbdb4;
+  --color-zinc-400: #94948c;
+  --color-zinc-500: #63635c;
+  --color-zinc-600: #4b4b46;
+  --color-zinc-700: #383834;
+  --color-zinc-800: #262623;
+  --color-zinc-900: #171715;
+  --color-zinc-950: #0a0a0a;
 
   --color-emerald-50: #eeeeff;
-  --color-emerald-100: #e0e0fe;
-  --color-emerald-200: #c6c5fd;
-  --color-emerald-300: #a3a1fb;
-  --color-emerald-400: #7a77f7;
-  --color-emerald-500: #5653f5;
-  --color-emerald-600: #4744ee;
-  --color-emerald-700: #3532d8;
-  --color-emerald-800: #2b28b0;
-  --color-emerald-900: #232191;
-  --color-emerald-950: #16145a;
+  --color-emerald-100: #dedeff;
+  --color-emerald-200: #c2c2ff;
+  --color-emerald-300: #9a9aff;
+  --color-emerald-400: #6c6cff;
+  --color-emerald-500: #4646ff;
+  --color-emerald-600: #3535ff;
+  --color-emerald-700: #2b2bff;
+  --color-emerald-800: #1f1fd1;
+  --color-emerald-900: #1818a3;
+  --color-emerald-950: #0e0e5c;
 
-  --font-sans: 'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  /* Instrument Sans is narrow: headings need less negative tracking than Inter did. */
-  --tracking-tight: -0.012em;
-  --tracking-tighter: -0.02em;
+  --font-sans: 'Hanken Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  /* Pixel face: wordmark, page titles and big numbers only (h1 picks it up below). */
+  --font-display: 'Pixelify Sans', 'Hanken Grotesk', sans-serif;
+
+  /* Square world: every rounded-* utility below "full" resolves to 2px. */
+  --radius-xs: 2px;
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --radius-xl: 2px;
+  --radius-2xl: 2px;
+
+  /* Panels sit on rules, not shadows; only floating things lift (shadow-overlay). */
+  --shadow-xs: 0 0 #0000;
+  --shadow-sm: 0 0 #0000;
 }
 
 @theme {
@@ -78,20 +91,20 @@
 :root {
   /* 1 = move and fade; 0 (reduced motion) = fade only. */
   --motion-shift: 1;
-  --font-sans: 'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Hanken Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
 
   /* Single light theme (see DESIGN.md) */
-  --bg-surface: #ffffff;
-  --bg-panel: #f5f6f9;
-  --border-subtle: #dde0e8;
-  --border-default: #c4c8d4;
-  --text-main: #141826;
-  --text-muted: #626979;
+  --bg-surface: #fafaf7;
+  --bg-panel: #f1f1ec;
+  --border-subtle: #d9d9d1;
+  --border-default: #bdbdb4;
+  --text-main: #0a0a0a;
+  --text-muted: #63635c;
 
-  --accent: #3532d8;
-  --accent-hover: #2b28b0;
-  --accent-focus: rgba(86, 83, 245, 0.3);
+  --accent: #2b2bff;
+  --accent-hover: #1f1fd1;
+  --accent-focus: rgba(43, 43, 255, 0.3);
 
   --success: #16a34a;
   --warning: #d97706;
@@ -105,14 +118,19 @@
   --severity-info: #64748b;
 }
 
-* {
-  box-sizing: border-box;
-  border-color: var(--border-default);
+/* Default rule colour lives in the base layer so border-* utilities (ink rules) can override it. */
+@layer base {
+  *,
+  ::before,
+  ::after {
+    box-sizing: border-box;
+    border-color: var(--border-default);
+  }
 }
 
 ::selection {
-  background: rgba(86, 83, 245, 0.2);
-  color: #16145a;
+  background: #2b2bff;
+  color: #ffffff;
 }
 
 :focus-visible {
@@ -128,11 +146,46 @@ body {
   font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.5;
-  letter-spacing: 0.006em;
-  caret-color: #3532d8;
+  caret-color: #2b2bff;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  font-variant-numeric: tabular-nums;
+}
+
+/* Square world: bare rounded, pills, dots and avatars are 2px too (status dots read as single pixels). */
+.rounded,
+.rounded-full {
+  border-radius: 2px;
+}
+
+/* A disabled primary action is ink-outlined, never a washed-out accent. */
+.bg-emerald-700:disabled {
+  background-color: var(--color-zinc-100);
+  color: var(--color-zinc-500);
+  box-shadow: inset 0 0 0 1px var(--color-zinc-300);
+  opacity: 1;
+}
+
+/* Page titles are set in the pixel face, never tracked tighter (pixels must land on pixels). */
+h1 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+/*
+ * Signature move: relevance printed as halftone density. The track is a sparse screen; the
+ * fill is a dense screen whose width is the value (set --value: 0..1 inline).
+ */
+.halftone-track {
+  background-image: radial-gradient(circle, var(--color-zinc-300) 0.75px, transparent 1px);
+  background-size: 4px 4px;
+}
+.halftone-fill {
+  width: calc(var(--value, 0) * 100%);
+  height: 100%;
+  background-image: radial-gradient(circle, currentColor 1.6px, transparent 1.7px);
+  background-size: 4px 4px;
 }
 
 code, pre, kbd, .font-mono {
@@ -160,11 +213,11 @@ code, pre, kbd, .font-mono {
 .markdown :where(ol) { list-style: decimal; padding-left: 1.6em; }
 .markdown :where(li) { margin-block: 0.25em; }
 .markdown :where(strong) { color: var(--text-main); font-weight: 600; }
-.markdown :where(pre) { overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-panel); padding: 0.75em; }
+.markdown :where(pre) { overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: 2px; background: var(--bg-panel); padding: 0.75em; }
 .markdown pre code { border: 0; background: none; padding: 0; }
 .markdown :where(table) { display: block; overflow-x: auto; border-collapse: collapse; }
 .markdown :where(th, td) { border: 1px solid var(--border-subtle); padding: 0.35em 0.6em; text-align: left; }
-.markdown :where(blockquote) { color: #4a5163; font-style: italic; }
+.markdown :where(blockquote) { color: #4b4b46; font-style: italic; }
 
 /* Scrollbars */
 ::-webkit-scrollbar {
@@ -177,13 +230,13 @@ code, pre, kbd, .font-mono {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #c4c8d4;
-  border-radius: 9999px;
+  background: #bdbdb4;
+  border-radius: 0;
   border: 1px solid transparent;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #9399a8;
+  background: #94948c;
 }
 
 /*
