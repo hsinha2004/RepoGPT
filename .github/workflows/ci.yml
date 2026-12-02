@@ -129,6 +129,11 @@ jobs:
           RATE_LIMIT_AUTH_PER_MINUTE=100
           EOF
 
+      # Before the stack: its frontend container mounts an anonymous /app/node_modules volume,
+      # which makes Docker create frontend/node_modules as root, and npm ci then cannot replace it.
+      - name: Install Playwright
+        run: cd frontend && npm ci && npx playwright install --with-deps chromium
+
       - name: Start the dev stack
         run: |
           docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
@@ -137,9 +142,6 @@ jobs:
             sleep 5
           done
           curl -sf http://127.0.0.1:5173/api/v1/health/live
-
-      - name: Install Playwright
-        run: cd frontend && npm ci && npx playwright install --with-deps chromium
 
       - name: Run end-to-end tests
         run: cd frontend && npm run test:e2e
