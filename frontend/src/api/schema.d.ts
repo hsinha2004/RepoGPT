@@ -174,7 +174,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get your profile
+         * @description The signed-in user's profile, including GitHub token status (never the token).
+         */
+        get: operations["get_profile_api_v1_users_me_get"];
         put?: never;
         post?: never;
         /** Delete user account and all owned assets */
@@ -3264,6 +3268,26 @@ export interface operations {
         };
     };
     get_me_api_v1_auth_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+        };
+    };
+    get_profile_api_v1_users_me_get: {
         parameters: {
             query?: never;
             header?: never;
