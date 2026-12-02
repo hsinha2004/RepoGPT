@@ -475,8 +475,8 @@ export const SettingsPage: React.FC = () => {
           </div>
 
           {/* Scopes Reminder Banner */}
-          <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4 flex items-start gap-3 text-sm text-emerald-800">
-            <Github className="size-5 text-emerald-700 shrink-0 mt-0.5" />
+          <div className="bg-zinc-50 border border-zinc-200 rounded-lg p-4 flex items-start gap-3 text-sm text-zinc-800">
+            <Github className="size-5 text-zinc-800 shrink-0 mt-0.5" />
             <div>
               <p className="font-semibold text-zinc-900">Permissions to give the token</p>
               <p className="text-xs text-emerald-700 mt-0.5 text-pretty">

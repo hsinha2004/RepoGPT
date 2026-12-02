@@ -45,6 +45,8 @@ interface GraphNodeData {
   isSelected?: boolean;
   /** Every node has the same importance (folder view), so the number says nothing. */
   hideRank?: boolean;
+  /** Importance as a share of the most important file (0..1), drawn as halftone density. */
+  rankShare?: number;
 }
 
 interface GraphEdgeData {
@@ -70,17 +72,18 @@ interface GraphApiResponse {
 }
 
 const DIR_COLORS: Record<string, { bg: string; border: string; text: string; dot: string }> = {
-  backend: { bg: "bg-sky-50", border: "border-sky-300", text: "text-sky-800", dot: "bg-sky-700" },
-  app: { bg: "bg-sky-50", border: "border-sky-300", text: "text-sky-800", dot: "bg-sky-700" },
-  frontend: { bg: "bg-teal-50", border: "border-teal-300", text: "text-teal-800", dot: "bg-teal-700" },
-  src: { bg: "bg-violet-50", border: "border-violet-300", text: "text-violet-800", dot: "bg-violet-600" },
-  services: { bg: "bg-sky-50", border: "border-sky-300", text: "text-sky-800", dot: "bg-sky-700" },
-  api: { bg: "bg-teal-50", border: "border-teal-300", text: "text-teal-800", dot: "bg-teal-700" },
-  db: { bg: "bg-amber-50", border: "border-amber-300", text: "text-amber-800", dot: "bg-amber-600" },
-  models: { bg: "bg-sky-50", border: "border-sky-300", text: "text-sky-800", dot: "bg-sky-700" },
-  tests: { bg: "bg-teal-50", border: "border-teal-300", text: "text-teal-800", dot: "bg-teal-700" },
-  default: { bg: "bg-white", border: "border-zinc-300", text: "text-zinc-800", dot: "bg-zinc-500" },
-  external: { bg: "bg-zinc-100", border: "border-dashed border-zinc-400", text: "text-zinc-600", dot: "bg-zinc-500" },
+  // Folder groups read as ink weights, not hues (one-accent palette): solid, light, dashed.
+  backend: { bg: "bg-white", border: "border-zinc-950", text: "text-zinc-950", dot: "bg-zinc-950" },
+  app: { bg: "bg-white", border: "border-zinc-950", text: "text-zinc-950", dot: "bg-zinc-950" },
+  services: { bg: "bg-white", border: "border-zinc-950", text: "text-zinc-950", dot: "bg-zinc-950" },
+  models: { bg: "bg-white", border: "border-zinc-950", text: "text-zinc-950", dot: "bg-zinc-950" },
+  frontend: { bg: "bg-zinc-100", border: "border-zinc-500", text: "text-zinc-800", dot: "bg-zinc-500" },
+  api: { bg: "bg-zinc-100", border: "border-zinc-500", text: "text-zinc-800", dot: "bg-zinc-500" },
+  tests: { bg: "bg-zinc-100", border: "border-zinc-500", text: "text-zinc-800", dot: "bg-zinc-500" },
+  src: { bg: "bg-zinc-100", border: "border-zinc-500", text: "text-zinc-800", dot: "bg-zinc-500" },
+  db: { bg: "bg-white", border: "border-dashed border-zinc-950", text: "text-zinc-950", dot: "bg-zinc-700" },
+  default: { bg: "bg-white", border: "border-zinc-300", text: "text-zinc-800", dot: "bg-zinc-400" },
+  external: { bg: "bg-zinc-50", border: "border-dashed border-zinc-400", text: "text-zinc-600", dot: "bg-zinc-400" },
 };
 
 function getDirColor(topDir?: string | null, isExternal?: boolean) {
@@ -97,16 +100,16 @@ const CustomGraphNode: React.FC<{ data: GraphNodeData }> = ({ data }) => {
 
   return (
     <div
-      className={`px-3 py-2 rounded-xl border transition-colors min-w-[200px] max-w-[280px] shadow-sm ${
+      className={`px-3 py-2 border transition-colors min-w-[200px] max-w-[280px] ${
         colors.bg
       } ${colors.border} ${
-        data.isSelected ? "ring-2 ring-emerald-500 border-transparent shadow-emerald-500/20" : ""
+        data.isSelected ? "ring-2 ring-emerald-700 border-transparent" : ""
       } ${data.in_cycle ? "ring-2 ring-rose-500" : ""}`}
     >
       <Handle
         type="target"
         position={Position.Left}
-        className="!size-2 !bg-emerald-700 !border-none"
+        className="!size-2 !bg-zinc-950 !border-none"
       />
 
       <div className="flex items-center justify-between gap-1.5 mb-1">
@@ -138,9 +141,12 @@ const CustomGraphNode: React.FC<{ data: GraphNodeData }> = ({ data }) => {
         </div>
         {!data.hideRank && (
           <span
-            className="text-emerald-700 font-semibold"
+            className="flex items-center gap-1.5 text-zinc-950 font-semibold"
             title="Importance: how much of the code depends on this file, directly or indirectly (PageRank)"
           >
+            <span className="halftone-track inline-block h-2 w-12" aria-hidden="true">
+              <span className="halftone-fill block" style={{ "--value": data.rankShare ?? 0 } as React.CSSProperties} />
+            </span>
             {(data.pagerank * 100).toFixed(1)}%
           </span>
         )}
@@ -149,7 +155,7 @@ const CustomGraphNode: React.FC<{ data: GraphNodeData }> = ({ data }) => {
       <Handle
         type="source"
         position={Position.Right}
-        className="!size-2 !bg-emerald-700 !border-none"
+        className="!size-2 !bg-zinc-950 !border-none"
       />
     </div>
   );
@@ -230,6 +236,7 @@ export const GraphPage: React.FC = () => {
     );
     const ranks = filteredNodes.map((n) => n.pagerank);
     const hideRank = ranks.length > 1 && Math.max(...ranks) - Math.min(...ranks) < 1e-6;
+    const maxRank = Math.max(0, ...ranks);
 
     if (filteredNodes.length === 0) {
       setNodes([]);
@@ -287,6 +294,7 @@ export const GraphPage: React.FC = () => {
           data: {
             ...n,
             hideRank,
+            rankShare: maxRank > 0 ? n.pagerank / maxRank : 0,
             isSelected: selectedNode?.id === n.id,
           },
         }));
@@ -301,7 +309,7 @@ export const GraphPage: React.FC = () => {
             target: e.target,
             animated: inCycle,
             style: {
-              stroke: inCycle ? "#e11d48" : isCall ? "#5653f5" : "#8a91a2",
+              stroke: inCycle ? "#dc2626" : isCall ? "#2b2bff" : "#94948c",
               strokeWidth: inCycle ? 2.5 : isCall ? 1.5 : 2,
               strokeDasharray: isCall ? "4 4" : undefined,
               opacity: 0.8,
@@ -310,7 +318,7 @@ export const GraphPage: React.FC = () => {
               type: MarkerType.ArrowClosed,
               width: 14,
               height: 14,
-              color: inCycle ? "#e11d48" : isCall ? "#5653f5" : "#8a91a2",
+              color: inCycle ? "#dc2626" : isCall ? "#2b2bff" : "#94948c",
             },
             data: e as unknown as Record<string, unknown>,
           };
@@ -330,6 +338,7 @@ export const GraphPage: React.FC = () => {
           data: {
             ...n,
             hideRank,
+            rankShare: maxRank > 0 ? n.pagerank / maxRank : 0,
             isSelected: selectedNode?.id === n.id,
           },
         }));
@@ -493,7 +502,7 @@ export const GraphPage: React.FC = () => {
           {focus && (
             <button
               onClick={() => setFocus("")}
-              className="flex items-center gap-1 px-2 py-0.5 rounded text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors cursor-pointer"
+              className="flex items-center gap-1 px-2 py-0.5 rounded text-xs bg-white text-zinc-800 border border-zinc-300 hover:bg-emerald-100 transition-colors cursor-pointer"
             >
               <span>Showing: {focus.split("/").pop()}</span>
               <X className="size-3" />
@@ -550,14 +559,14 @@ export const GraphPage: React.FC = () => {
           attributionPosition="bottom-left"
           className="bg-zinc-50"
         >
-          <Background color="#c4c8d4" gap={20} size={1} variant={BackgroundVariant.Dots} />
+          <Background color="#bdbdb4" gap={20} size={1} variant={BackgroundVariant.Dots} />
           <Controls className="!bg-white !border-zinc-200 !fill-zinc-700 shadow-xs" />
           <MiniMap
             nodeColor={(node) => {
               const data = node.data as unknown as GraphNodeData;
-              if (data?.in_cycle) return "#e11d48";
-              if (data?.is_external) return "#c4c8d4";
-              return "#8a91a2";
+              if (data?.in_cycle) return "#dc2626";
+              if (data?.is_external) return "#bdbdb4";
+              return "#94948c";
             }}
             className="!hidden md:!block !bg-white !border-zinc-200 !rounded-xl overflow-hidden shadow-xs"
           />

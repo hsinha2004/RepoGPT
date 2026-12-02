@@ -143,9 +143,9 @@ export const FileTree: React.FC<FileTreeProps> = ({
                 <ChevronRight className="size-3.5 text-zinc-500 shrink-0" />
               )}
               {isExpanded ? (
-                <FolderOpen className="size-4 text-amber-700 shrink-0" />
+                <FolderOpen className="size-4 text-zinc-950 shrink-0" />
               ) : (
-                <Folder className="size-4 text-amber-700 shrink-0" />
+                <Folder className="size-4 text-zinc-950 shrink-0" />
               )}
               <span className="truncate">{node.name}</span>
             </button>
@@ -172,7 +172,7 @@ export const FileTree: React.FC<FileTreeProps> = ({
           isSkipped
             ? "opacity-50 cursor-not-allowed text-zinc-500"
             : isSelected
-              ? "bg-emerald-50 text-emerald-800 font-semibold border-l-2 border-emerald-600"
+              ? "bg-emerald-50 text-emerald-800 font-semibold"
               : "hover:bg-zinc-100 text-zinc-600 hover:text-zinc-900"
         }`}
         style={{ paddingLeft: `${depth * 12 + 20}px` }}
@@ -208,7 +208,7 @@ export const FileTree: React.FC<FileTreeProps> = ({
             <span className="tabular-nums font-mono">{files.length} indexed files</span>
             <button
               onClick={() => setShowSkipped(!showSkipped)}
-              className="hover:text-amber-700 transition-colors text-[11px] underline underline-offset-2 tabular-nums font-mono cursor-pointer"
+              className="hover:text-emerald-700 transition-colors text-[11px] underline underline-offset-2 tabular-nums font-mono cursor-pointer"
             >
               {showSkipped ? "Hide skipped" : `+${skippedFiles.length} skipped`}
             </button>

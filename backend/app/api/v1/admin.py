@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from bson import ObjectId
 from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, Field
 
@@ -60,6 +61,17 @@ def get_chunk_repo() -> ChunkRepository:
     return ChunkRepository()
 
 
+def plain(value: Any) -> Any:
+    """Mongo documents as JSON-safe values: ObjectIds become strings, at any depth."""
+    if isinstance(value, ObjectId):
+        return str(value)
+    if isinstance(value, dict):
+        return {k: plain(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [plain(v) for v in value]
+    return value
+
+
 # -----------------------------------------------------------------------------
 # 1. User Management
 # -----------------------------------------------------------------------------
@@ -84,7 +96,7 @@ async def list_users(
             del u_dict["password_hash"]
         if "github_pat_encrypted" in u_dict:
             del u_dict["github_pat_encrypted"]
-        results.append(u_dict)
+        results.append(plain(u_dict))
     return results
 
 
@@ -117,7 +129,7 @@ async def update_user(
     out["id"] = str(out["_id"])
     out.pop("password_hash", None)
     out.pop("github_pat_encrypted", None)
-    return out
+    return plain(out)
 
 
 @router.post("/users/{user_id}/reset-password", status_code=status.HTTP_204_NO_CONTENT)
@@ -166,7 +178,7 @@ async def list_jobs(
     for j in jobs:
         j_dict = dict(j)
         j_dict["id"] = str(j_dict["_id"])
-        results.append(j_dict)
+        results.append(plain(j_dict))
     return results
 
 
@@ -312,9 +324,10 @@ async def list_audit_logs(
     audit_repo: AuditLogRepository = Depends(get_audit_repo),
 ) -> list[dict[str, Any]]:
     """Retrieves security and compliance audit logs (§11.15, §12)."""
-    return await audit_repo.list_events(
+    events = await audit_repo.list_events(
         limit=limit,
         skip=skip,
         action=action,
         actor_id=actor_id,
     )
+    return plain(events)

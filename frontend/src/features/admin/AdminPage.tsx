@@ -1,6 +1,5 @@
 import { useState, useEffect } from "react";
 import {
-  ShieldAlert,
   Users,
   Activity,
   Server,
@@ -222,9 +221,6 @@ export const AdminPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-zinc-200">
         <div>
           <div className="flex items-center gap-2.5">
-            <div className="size-8 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 flex items-center justify-center font-bold">
-              <ShieldAlert className="size-5" />
-            </div>
             <h1 className="text-2xl font-bold tracking-tight text-zinc-950 text-balance">Administration</h1>
           </div>
           <p className="text-xs text-zinc-500 mt-1 text-pretty">
@@ -242,7 +238,7 @@ export const AdminPage: React.FC = () => {
       </div>
 
       {successMessage && (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-700 flex items-center gap-2">
+        <div className="p-3 bg-green-50 border border-green-200 rounded-lg text-xs text-green-800 flex items-center gap-2">
           <CheckCircle2 className="size-4 shrink-0" />
           <span>{successMessage}</span>
         </div>
@@ -341,7 +337,7 @@ export const AdminPage: React.FC = () => {
                         className={`px-2 py-0.5 rounded-full text-xs  font-semibold border cursor-pointer ${
                           u.role === "admin"
                             ? "bg-rose-50 text-rose-700 border-rose-200"
-                            : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : "bg-green-50 text-green-800 border-green-200"
                         }`}
                       >
                         {u.role}
@@ -422,7 +418,7 @@ export const AdminPage: React.FC = () => {
                           j.status === "completed"
                             ? "bg-green-50 text-green-700 border-green-200"
                             : j.status === "running"
-                            ? "bg-blue-50 text-blue-700 border-blue-200"
+                            ? "bg-emerald-50 text-emerald-800 border-emerald-200"
                             : j.status === "failed"
                             ? "bg-rose-50 text-rose-700 border-rose-200"
                             : "bg-zinc-100 text-zinc-600 border-zinc-200"
@@ -460,27 +456,27 @@ export const AdminPage: React.FC = () => {
           <div className="bg-white border border-zinc-200 rounded-xl p-5 space-y-2 shadow-xs">
             <div className="text-xs text-zinc-500 flex items-center justify-between">
               <span>Total accounts</span>
-              <Users className="size-4 text-emerald-700" />
+              <Users className="size-4 text-zinc-500" />
             </div>
-            <div className="text-3xl font-bold text-zinc-900 tabular-nums">{stats.total_users}</div>
+            <div className="font-display text-3xl font-semibold text-zinc-950 tabular-nums">{stats.total_users}</div>
             <p className="text-[11px] text-zinc-500">People who signed up</p>
           </div>
 
           <div className="bg-white border border-zinc-200 rounded-xl p-5 space-y-2 shadow-xs">
             <div className="text-xs text-zinc-500 flex items-center justify-between">
               <span>Repositories</span>
-              <FolderGit2 className="size-4 text-emerald-700" />
+              <FolderGit2 className="size-4 text-zinc-500" />
             </div>
-            <div className="text-3xl font-bold text-zinc-900 tabular-nums">{stats.total_repositories}</div>
+            <div className="font-display text-3xl font-semibold text-zinc-950 tabular-nums">{stats.total_repositories}</div>
             <p className="text-[11px] text-zinc-500">Projects added</p>
           </div>
 
           <div className="bg-white border border-zinc-200 rounded-xl p-5 space-y-2 shadow-xs">
             <div className="text-xs text-zinc-500 flex items-center justify-between">
               <span>Background jobs</span>
-              <Cpu className="size-4 text-amber-700" />
+              <Cpu className="size-4 text-zinc-500" />
             </div>
-            <div className="text-3xl font-bold text-zinc-900 tabular-nums">{stats.total_jobs}</div>
+            <div className="font-display text-3xl font-semibold text-zinc-950 tabular-nums">{stats.total_jobs}</div>
             <p className="text-[11px] text-zinc-500">Importing and syncing</p>
           </div>
         </div>

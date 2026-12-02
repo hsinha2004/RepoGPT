@@ -51,6 +51,8 @@ export const AppLayout: React.FC = () => {
   const currentRepoName = currentRepoMissing
     ? "Not found"
     : ((currentRepo as { display_name?: string } | undefined)?.display_name ?? "…");
+  const repoStats = (currentRepo as { stats?: { files_total?: number; loc?: number; symbols?: number } } | undefined)
+    ?.stats;
 
   // Global Ctrl+K / Cmd+K Command Palette listener
   useEffect(() => {
@@ -127,13 +129,13 @@ export const AppLayout: React.FC = () => {
 
   return (
     <div
-      className={`${isWorkbenchView ? "h-dvh overflow-hidden" : "min-h-dvh"} bg-zinc-50 text-zinc-900 flex font-sans antialiased`}
+      className={`${isWorkbenchView ? "h-dvh overflow-clip" : "min-h-dvh"} bg-zinc-50 text-zinc-900 flex font-sans antialiased`}
     >
       {/* Sidebar - Desktop */}
-      <aside className="hidden md:flex w-60 border-r border-zinc-200 bg-white flex-col justify-between shrink-0 sticky top-0 h-dvh">
+      <aside className="hidden md:flex w-56 bg-zinc-950 text-white flex-col justify-between shrink-0 sticky top-0 h-dvh">
         <div>
           {/* Brand Logo Header */}
-          <div className="h-16 border-b border-zinc-200 px-5 flex items-center justify-between">
+          <div className="h-16 border-b border-zinc-800 px-5 flex items-center justify-between">
             <Link to="/app" className="flex items-center gap-2.5">
               <img
                 src="/logo-mark-64.png"
@@ -141,7 +143,7 @@ export const AppLayout: React.FC = () => {
                 className="size-8 object-contain shrink-0"
               />
               <div>
-                <span className="font-bold text-lg tracking-tight text-zinc-950 block leading-tight">
+                <span className="font-bold text-lg text-white block leading-tight">
                   RepoGPT
                 </span>
               </div>
@@ -149,25 +151,25 @@ export const AppLayout: React.FC = () => {
           </div>
 
           {/* Primary Navigation Links */}
-          <nav className="p-3 space-y-1">
+          <nav className="p-3 space-y-0.5">
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive =
                 item.path === "/app"
-                  ? location.pathname === "/app"
+                  ? location.pathname === "/app" || location.pathname.startsWith("/app/repos/")
                   : location.pathname.startsWith(item.path);
 
               return (
                 <Link
                   key={item.path}
                   to={item.path}
-                  className={`flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                  className={`flex items-center gap-3 px-3 py-2 text-sm font-medium transition-colors ${
                     isActive
-                      ? "bg-emerald-50 text-emerald-900"
-                      : "text-zinc-600 hover:bg-zinc-100/70 hover:text-zinc-900"
+                      ? "bg-white text-zinc-950"
+                      : "text-zinc-300 hover:bg-zinc-800 hover:text-white"
                   }`}
                 >
-                  <Icon className={`size-4 ${isActive ? "text-emerald-700" : "text-zinc-500"}`} />
+                  <Icon className={`size-4 ${isActive ? "text-zinc-950" : "text-zinc-400"}`} />
                   <span>{item.label}</span>
                 </Link>
               );
@@ -176,17 +178,17 @@ export const AppLayout: React.FC = () => {
         </div>
 
         {/* User Profile & Sign Out Footer */}
-        <div className="p-3 border-t border-zinc-200">
+        <div className="p-3 border-t border-zinc-800">
           <div className="flex items-center justify-between p-2">
             <div className="flex items-center gap-2.5 overflow-hidden">
-              <div className="size-7 rounded-full bg-zinc-100 border border-zinc-300 flex items-center justify-center text-xs font-semibold text-zinc-700 shrink-0">
+              <div className="size-7 bg-white flex items-center justify-center text-xs font-semibold text-zinc-950 shrink-0">
                 {user?.name ? user.name[0].toUpperCase() : "U"}
               </div>
               <div className="truncate">
-                <p className="text-xs font-medium text-zinc-900 truncate leading-tight">
+                <p className="text-xs font-medium text-white truncate leading-tight">
                   {user?.name}
                 </p>
-                <p className="text-[11px] text-zinc-500 truncate">
+                <p className="text-[11px] text-zinc-400 truncate">
                   {user?.email}
                 </p>
               </div>
@@ -195,7 +197,7 @@ export const AppLayout: React.FC = () => {
               onClick={() => void handleLogout()}
               title="Sign out"
               aria-label="Sign out"
-              className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 transition-colors cursor-pointer"
+              className="p-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
             >
               <LogOut className="size-3.5" />
             </button>
@@ -240,7 +242,7 @@ export const AppLayout: React.FC = () => {
               type="button"
               onClick={() => setCommandPaletteOpen(true)}
               aria-label="Search files, functions and pages (Ctrl K)"
-              className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 hover:border-zinc-300 text-xs text-zinc-500 hover:text-zinc-900 transition-all cursor-pointer shadow-xs group"
+              className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 hover:border-zinc-300 text-xs text-zinc-500 hover:text-zinc-900 transition-colors cursor-pointer group"
             >
               <Search className="size-3.5 text-zinc-500 group-hover:text-emerald-700 transition-colors" />
               <span>Search files, functions, pages…</span>
@@ -266,7 +268,7 @@ export const AppLayout: React.FC = () => {
               role="status"
               className="hidden lg:flex items-center gap-2 text-xs text-zinc-600"
             >
-              <span aria-hidden="true" className={`size-1.5 rounded-full ${readinessDot}`} />
+              <span aria-hidden="true" className={`size-2 ${readinessDot}`} />
               <span className="font-medium">{readinessLabel}</span>
             </div>
           </div>
@@ -274,7 +276,7 @@ export const AppLayout: React.FC = () => {
 
         {/* Repository Context Sub-Navigation Tabs */}
         {currentRepoId && (
-          <div className="border-b border-zinc-200 bg-white px-6 shrink-0 overflow-x-auto flex gap-1">
+          <div className="border-b-2 border-zinc-950 bg-white px-3 sm:px-6 shrink-0 overflow-x-auto flex">
             {repoNavTabs.map((tab) => {
               const TabIcon = tab.icon;
               const isActive =
@@ -283,17 +285,31 @@ export const AppLayout: React.FC = () => {
                 <Link
                   key={tab.path}
                   to={tab.path}
-                  className={`flex items-center gap-2 px-3.5 py-2.5 text-xs font-medium border-b-2 transition-all whitespace-nowrap ${
-                    isActive
-                      ? "border-emerald-600 text-emerald-800 bg-emerald-50/70 font-semibold"
-                      : "border-transparent text-zinc-600 hover:text-zinc-950 hover:border-zinc-300"
+                  aria-current={isActive ? "page" : undefined}
+                  className={`flex items-center gap-2 px-3.5 py-2.5 text-[13px] font-medium transition-colors whitespace-nowrap ${
+                    isActive ? "bg-zinc-950 text-white" : "text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950"
                   }`}
                 >
-                  <TabIcon className={`size-3.5 ${isActive ? "text-emerald-700" : "text-zinc-500"}`} />
+                  <TabIcon className={`size-3.5 ${isActive ? "text-white" : "text-zinc-500"}`} />
                   <span>{tab.label}</span>
                 </Link>
               );
             })}
+          </div>
+        )}
+
+        {/* Specimen strip: the repository's name in pixel type over its real counts. */}
+        {currentRepoId && !currentRepoMissing && !location.pathname.endsWith("/overview") && (
+          <div className="hidden md:flex items-baseline gap-4 shrink-0 border-b border-zinc-200 bg-zinc-50 px-6 py-3">
+            <span className="font-display font-semibold text-[32px] leading-none text-zinc-950">{currentRepoName}</span>
+            {repoStats && (
+              <span className="text-xs text-zinc-600 tabular-nums">
+                {(repoStats.files_total ?? 0).toLocaleString()} files · {(repoStats.loc ?? 0).toLocaleString()} lines ·{" "}
+                {(repoStats.symbols ?? 0).toLocaleString()} functions and classes
+              </span>
+            )}
+            {/* Pages put their strip actions here (Chat: Export chat). */}
+            <div id="strip-actions" className="ml-auto flex items-center gap-2" />
           </div>
         )}
 
@@ -325,7 +341,7 @@ export const AppLayout: React.FC = () => {
         {/* Main Content Area */}
         <main
           className={`flex-1 ${
-            isWorkbenchView ? "min-h-0 flex flex-col overflow-hidden" : "p-4 sm:p-6 md:p-8"
+            isWorkbenchView ? "min-h-0 flex flex-col overflow-clip" : "p-4 sm:p-6 md:p-8"
           }`}
         >
           {currentRepoMissing ? (
@@ -337,7 +353,7 @@ export const AppLayout: React.FC = () => {
               </p>
               <Link
                 to="/app"
-                className="mt-5 inline-flex rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800"
+                className="mt-5 inline-flex bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800"
               >
                 Back to repositories
               </Link>

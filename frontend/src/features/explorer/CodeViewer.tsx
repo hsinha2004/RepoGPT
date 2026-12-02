@@ -83,7 +83,7 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
             {lines.length} lines
           </span>
           {highlightRange && (
-            <span className="text-[11px] text-emerald-800 font-sans bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 font-medium tabular-nums">
+            <span className="text-[11px] text-zinc-800 font-sans bg-white px-2 py-0.5 rounded border border-zinc-300 font-medium tabular-nums">
               Lines {highlightRange.start}
               {highlightRange.end !== highlightRange.start && `–${highlightRange.end}`} selected
             </span>

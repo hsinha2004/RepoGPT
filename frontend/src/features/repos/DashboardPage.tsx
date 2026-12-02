@@ -136,6 +136,7 @@ export const DashboardPage: React.FC = () => {
       r.display_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       (r.description && r.description.toLowerCase().includes(searchTerm.toLowerCase()))
   );
+  const maxLoc = Math.max(0, ...repos.map((r) => r.stats?.loc ?? 0));
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
@@ -207,139 +208,122 @@ export const DashboardPage: React.FC = () => {
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        // Ruled specimen rows: name in pixel type, real counts, and size as halftone density.
+        <ul className="border-y-2 border-zinc-950 divide-y divide-zinc-300 bg-white">
           {filteredRepos.map((repo) => {
             const languages = Object.entries(repo.stats?.languages || {})
               .filter(([name]) => name !== "generic")
               .sort(([, a], [, b]) => b - a)
               .map(([name]) => name);
+            const sizeShare = maxLoc > 0 ? (repo.stats?.loc ?? 0) / maxLoc : 0;
             return (
-              <div
+              <li
                 key={repo.id}
-                className="bg-white border border-zinc-200 hover:border-emerald-400/80 rounded-xl p-5 flex flex-col justify-between transition-colors group"
+                className="grid grid-cols-1 gap-4 px-4 py-5 sm:px-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_25rem] lg:items-center hover:bg-zinc-50 transition-colors"
               >
-                <div>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                      <FolderGit2 className="size-5 text-emerald-700" />
-                      <h3 className="text-base font-semibold text-zinc-950 group-hover:text-emerald-700 transition-colors text-balance">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <h3 className="font-display text-2xl font-semibold leading-none text-zinc-950">
+                      <Link to={`/app/repos/${repo.id}/overview`} className="hover:text-emerald-700 transition-colors">
                         {repo.display_name}
-                      </h3>
-                    </div>
-
-                    {/* Status Badge */}
+                      </Link>
+                    </h3>
                     <StatusBadge status={repo.status} />
                   </div>
-
-                  <p className="text-xs text-zinc-600 mt-2 line-clamp-2 min-h-[32px] text-pretty">
+                  <p className="mt-2 text-xs text-zinc-600 line-clamp-2 text-pretty">
                     {repo.description || repo.status_message || "No description provided."}
                   </p>
-
-                  {/* Ref & SHA badge */}
-                  <div className="flex items-center gap-3 mt-3 text-xs text-zinc-500">
-                    <div className="flex items-center gap-1 font-mono">
-                      <GitBranch className="size-3.5 text-zinc-500" />
-                      <span>{repo.source?.ref || "main"}</span>
-                    </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-zinc-500">
+                    <span className="flex items-center gap-1 font-mono">
+                      <GitBranch className="size-3.5" />
+                      {repo.source?.ref || "main"}
+                    </span>
                     {repo.commit_sha && !repo.commit_sha.startsWith("upload") && (
-                      <span className="font-mono bg-zinc-100 border border-zinc-200 px-1.5 py-0.5 rounded text-[11px] text-zinc-700 tabular-nums">
-                        @{repo.commit_sha.slice(0, 7)}
+                      <span className="font-mono text-[11px] text-zinc-700 tabular-nums">@{repo.commit_sha.slice(0, 7)}</span>
+                    )}
+                    <span>{repo.source?.type === "github" ? "GitHub" : "ZIP upload"}</span>
+                    {languages.length > 0 && (
+                      <span className="text-zinc-600">
+                        {languages.slice(0, 4).join(", ")}
+                        {languages.length > 4 && <span className="tabular-nums"> +{languages.length - 4}</span>}
                       </span>
                     )}
-                    <span>
-                      {repo.source?.type === "github" ? "GitHub" : "ZIP upload"}
-                    </span>
                   </div>
-
-                  {/* Inline Stats Summary */}
-                  <div className="flex flex-wrap items-center gap-x-3 mt-4 text-xs text-zinc-500 tabular-nums">
-                    <span>
-                      <strong className="text-zinc-900 font-semibold">{repo.stats?.files_indexed ?? 0}</strong> files
-                    </span>
-                    <span className="text-zinc-500">·</span>
-                    <span>
-                      <strong className="text-zinc-900 font-semibold">
-                        {repo.stats?.loc ? repo.stats.loc.toLocaleString() : 0}
-                      </strong> lines
-                    </span>
-                    {!!repo.stats?.redactions && (
-                      <>
-                        <span className="text-zinc-400">·</span>
-                        <span title="Passwords and keys are hidden before anything is stored">
-                          {repo.stats.redactions} secret{repo.stats.redactions === 1 ? "" : "s"} hidden
-                        </span>
-                      </>
-                    )}
-                  </div>
-
-                  {/* Languages Tags */}
-                  {languages.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 mt-3">
-                      {languages.slice(0, 4).map((lang) => (
-                        <span
-                          key={lang}
-                          className="px-2 py-0.5 bg-zinc-50 border border-zinc-200 rounded-md text-[11px] text-zinc-700"
-                        >
-                          {lang}
-                        </span>
-                      ))}
-                      {languages.length > 4 && (
-                        <span className="text-[11px] text-zinc-500 self-center tabular-nums">
-                          +{languages.length - 4}
-                        </span>
-                      )}
-                    </div>
-                  )}
                 </div>
 
-                {/* Card Footer Actions */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-4 mt-4 border-t border-zinc-100">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium">
+                <div className="min-w-0 space-y-2">
+                  <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs text-zinc-600">
+                    <span>
+                      <strong className="font-display text-xl font-semibold text-zinc-950">
+                        {(repo.stats?.files_indexed ?? 0).toLocaleString()}
+                      </strong>{" "}
+                      files
+                    </span>
+                    <span>
+                      <strong className="font-display text-xl font-semibold text-zinc-950">
+                        {(repo.stats?.loc ?? 0).toLocaleString()}
+                      </strong>{" "}
+                      lines
+                    </span>
+                    {!!repo.stats?.redactions && (
+                      <span title="Passwords and keys are hidden before anything is stored">
+                        {repo.stats.redactions} secret{repo.stats.redactions === 1 ? "" : "s"} hidden
+                      </span>
+                    )}
+                  </div>
+                  <div
+                    className="halftone-track h-2.5 w-full max-w-xs text-zinc-950"
+                    title="Size compared with your largest repository"
+                    aria-hidden="true"
+                  >
+                    <div className="halftone-fill" style={{ "--value": sizeShare } as React.CSSProperties} />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2 lg:justify-end">
+                  <div className="flex items-center gap-3 text-xs font-medium">
                     {[
                       ["Chat", "chat"],
                       ["Files", "explorer"],
                       ["Search", "search"],
                       ["File map", "graph"],
                     ].map(([label, page]) => (
-                      <Link key={page} to={`/app/repos/${repo.id}/${page}`} className="text-zinc-600 hover:text-emerald-800 hover:underline">
+                      <Link key={page} to={`/app/repos/${repo.id}/${page}`} className="text-zinc-700 hover:text-emerald-700 hover:underline">
                         {label}
                       </Link>
                     ))}
                   </div>
-
-                  <div className="flex items-center gap-2">
-                    {repo.source.type === "github" && (
-                      <button
-                        type="button"
-                        onClick={() => handleSync(repo.id)}
-                        disabled={repo.status !== "ready"}
-                        className="p-1.5 text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 rounded-lg transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-                        title="Get the latest changes from GitHub"
-                        aria-label={`Sync repository ${repo.display_name}`}
-                      >
-                        <RefreshCw className={`size-4 ${repo.status === "syncing" ? "animate-spin" : ""}`} />
-                      </button>
-                    )}
-                    <Link
-                      to={`/app/repos/${repo.id}/settings`}
-                      className="p-1.5 text-zinc-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
-                      title="Delete repository"
-                      aria-label={`Delete repository ${repo.display_name}`}
+                  {repo.source.type === "github" && (
+                    <button
+                      type="button"
+                      onClick={() => handleSync(repo.id)}
+                      disabled={repo.status !== "ready"}
+                      className="p-1.5 text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                      title="Get the latest changes from GitHub"
+                      aria-label={`Sync repository ${repo.display_name}`}
                     >
-                      <Trash2 className="size-4" />
-                    </Link>
-                    <Link
-                      to={`/app/repos/${repo.id}/overview`}
-                      className="inline-flex items-center gap-1 px-3 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-semibold transition-colors"
-                    >
-                      Open
-                    </Link>
-                  </div>
+                      <RefreshCw className={`size-4 ${repo.status === "syncing" ? "animate-spin" : ""}`} />
+                    </button>
+                  )}
+                  <Link
+                    to={`/app/repos/${repo.id}/settings`}
+                    className="p-1.5 text-zinc-500 hover:text-red-700 hover:bg-red-50 transition-colors"
+                    title="Delete repository"
+                    aria-label={`Delete repository ${repo.display_name}`}
+                  >
+                    <Trash2 className="size-4" />
+                  </Link>
+                  <Link
+                    to={`/app/repos/${repo.id}/overview`}
+                    className="inline-flex items-center border border-zinc-950 px-3 py-1 text-xs font-semibold text-zinc-950 hover:bg-zinc-950 hover:text-white transition-colors"
+                  >
+                    Open
+                  </Link>
                 </div>
-              </div>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
 
       {/* Add Repository Modal */}

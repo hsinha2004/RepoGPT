@@ -183,14 +183,14 @@ export const RunsTab: React.FC<RunsTabProps> = ({
     switch (status) {
       case "completed":
         return (
-          <span className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+          <span className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-50 text-green-800 border border-green-200">
             <CheckCircle2 className="size-3.5" />
             Completed
           </span>
         );
       case "running":
         return (
-          <span className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+          <span className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-white text-zinc-800 border border-zinc-300">
             <Loader2 className="size-3.5 animate-spin" />
             Running
           </span>
@@ -299,7 +299,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
                         </div>
                       </td>
                       <td className="py-3 px-4">
-                        <span className="font-semibold text-emerald-700 tabular-nums">
+                        <span className="font-display text-lg font-semibold text-zinc-950 tabular-nums">
                           {bestMetrics ? `${(bestMetrics.hit_5 * 100).toFixed(1)}%` : "—"}
                         </span>
                       </td>
@@ -488,7 +488,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
               )}
 
               {/* Pre-Flight Estimate Card (§14.3) */}
-              <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/50 space-y-2.5">
+              <div className="p-3.5 rounded-xl border border-zinc-200 bg-zinc-50 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-emerald-800 flex items-center gap-1.5">
                     <Cpu className="size-3.5" />
@@ -513,7 +513,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
                     </div>
                     <div className="p-2 rounded bg-white border border-emerald-100 shadow-2xs">
                       <div className="text-xs text-zinc-500">Cost</div>
-                      <div className="text-sm font-bold text-emerald-700 mt-0.5 tabular-nums">
+                      <div className="font-display text-lg font-semibold text-zinc-950 mt-0.5 tabular-nums">
                         {estimate.estimated_cost_usd === null
                           ? "Unknown"
                           : `$${estimate.estimated_cost_usd.toFixed(4)}`}
@@ -521,7 +521,7 @@ export const RunsTab: React.FC<RunsTabProps> = ({
                     </div>
                     <div className="p-2 rounded bg-white border border-emerald-100 shadow-2xs">
                       <div className="text-xs text-zinc-500">Time</div>
-                      <div className="text-sm font-bold text-emerald-700 mt-0.5 tabular-nums">
+                      <div className="font-display text-lg font-semibold text-zinc-950 mt-0.5 tabular-nums">
                         ~{estimate.estimated_duration_seconds}s
                       </div>
                     </div>

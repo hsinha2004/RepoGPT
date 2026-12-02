@@ -217,7 +217,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
             <h1 className="text-xl font-bold text-zinc-900 text-balance">
               {run.benchmark_name}
             </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-medium capitalize bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-medium capitalize bg-green-50 text-green-800 border border-green-200">
               {run.status}
             </span>
           </div>
@@ -360,7 +360,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
 
       {/* Comparison Delta View (when comparison run is picked) */}
       {compareRun && (
-        <div className="p-4 bg-emerald-50/50 border border-emerald-200 rounded-xl space-y-3 shadow-xs">
+        <div className="p-4 bg-zinc-50 border border-zinc-200 rounded-xl space-y-3 shadow-xs">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-semibold text-emerald-800 flex items-center gap-1.5">
               <GitCompare className="size-3.5" />
@@ -484,16 +484,16 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={comparisonBarData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" />
-                <XAxis dataKey="strategy" stroke="#71717a" fontSize={11} />
-                <YAxis stroke="#71717a" fontSize={11} domain={[0, 100]} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#d9d9d1" />
+                <XAxis dataKey="strategy" stroke="#63635c" fontSize={11} />
+                <YAxis stroke="#63635c" fontSize={11} domain={[0, 100]} />
                 <Tooltip
-                  contentStyle={{ backgroundColor: "#ffffff", borderColor: "#e4e4e7", color: "#18181b", fontSize: "12px", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }}
+                  contentStyle={{ backgroundColor: "#fafaf7", borderColor: "#d9d9d1", color: "#0a0a0a", fontSize: "12px", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }}
                 />
                 <Legend wrapperStyle={{ fontSize: "11px" }} />
-                <Bar dataKey="Right file in top 5 (%)" fill="#047857" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="Rank score ×100 (MRR)" fill="#a1a1aa" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="Correct answers (%)" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Right file in top 5 (%)" fill="#2b2bff" radius={0} />
+                <Bar dataKey="Rank score ×100 (MRR)" fill="#bdbdb4" radius={0} />
+                <Bar dataKey="Correct answers (%)" fill="#0a0a0a" radius={0} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -508,17 +508,17 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={latencyStackedData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" />
-                <XAxis dataKey="strategy" stroke="#71717a" fontSize={11} />
-                <YAxis stroke="#71717a" fontSize={11} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#d9d9d1" />
+                <XAxis dataKey="strategy" stroke="#63635c" fontSize={11} />
+                <YAxis stroke="#63635c" fontSize={11} />
                 <Tooltip
-                  contentStyle={{ backgroundColor: "#ffffff", borderColor: "#e4e4e7", color: "#18181b", fontSize: "12px", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }}
+                  contentStyle={{ backgroundColor: "#fafaf7", borderColor: "#d9d9d1", color: "#0a0a0a", fontSize: "12px", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }}
                 />
                 <Legend wrapperStyle={{ fontSize: "11px" }} />
-                <Bar dataKey="Understanding the question" stackId="a" fill="#0284c7" />
-                <Bar dataKey="Searching the code" stackId="a" fill="#a1a1aa" />
-                <Bar dataKey="Double-checking results" stackId="a" fill="#a855f7" />
-                <Bar dataKey="Writing the answer" stackId="a" fill="#f43f5e" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Understanding the question" stackId="a" fill="#0a0a0a" />
+                <Bar dataKey="Searching the code" stackId="a" fill="#bdbdb4" />
+                <Bar dataKey="Double-checking results" stackId="a" fill="#63635c" />
+                <Bar dataKey="Writing the answer" stackId="a" fill="#2b2bff" radius={0} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -544,18 +544,18 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={calibrationChartData} margin={{ top: 10, right: 20, left: -10, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" />
-                <XAxis dataKey="label" stroke="#71717a" fontSize={11} />
-                <YAxis stroke="#71717a" fontSize={11} domain={[0, 100]} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#d9d9d1" />
+                <XAxis dataKey="label" stroke="#63635c" fontSize={11} />
+                <YAxis stroke="#63635c" fontSize={11} domain={[0, 100]} />
                 <Tooltip
-                  contentStyle={{ backgroundColor: "#ffffff", borderColor: "#e4e4e7", color: "#18181b", fontSize: "12px", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }}
+                  contentStyle={{ backgroundColor: "#fafaf7", borderColor: "#d9d9d1", color: "#0a0a0a", fontSize: "12px", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }}
                 />
                 <Legend wrapperStyle={{ fontSize: "11px" }} />
                 <ReferenceLine stroke="#d4d4d8" strokeDasharray="4 4" />
                 <Line
                   type="monotone"
                   dataKey="Ideal"
-                  stroke="#a1a1aa"
+                  stroke="#bdbdb4"
                   strokeDasharray="4 4"
                   name="Perfectly honest"
                   dot={false}
@@ -563,18 +563,18 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                 <Line
                   type="monotone"
                   dataKey="Accuracy"
-                  stroke="#10b981"
+                  stroke="#0a0a0a"
                   strokeWidth={2}
                   name="Actually correct (%)"
-                  dot={{ r: 4, fill: "#10b981" }}
+                  dot={{ r: 4, fill: "#0a0a0a" }}
                 />
                 <Line
                   type="monotone"
                   dataKey="Confidence"
-                  stroke="#6366f1"
+                  stroke="#2b2bff"
                   strokeWidth={2}
                   name="Average confidence (%)"
-                  dot={{ r: 4, fill: "#6366f1" }}
+                  dot={{ r: 4, fill: "#2b2bff" }}
                 />
               </LineChart>
             </ResponsiveContainer>
@@ -605,12 +605,12 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                 <tr key={cat} className="hover:bg-zinc-50">
                   <td className="py-2.5 px-4 font-medium text-zinc-900 capitalize">{cat}</td>
                   <td className="py-2.5 px-4 text-zinc-700 font-mono tabular-nums">{stats.count}</td>
-                  <td className="py-2.5 px-4 font-mono text-emerald-700 tabular-nums">
+                  <td className="py-2.5 px-4 font-mono text-zinc-950 tabular-nums">
                     {stats.count > 0
                       ? `${((stats.hit5Count / stats.count) * 100).toFixed(1)}%`
                       : "—"}
                   </td>
-                  <td className="py-2.5 px-4 font-mono text-emerald-700 tabular-nums">
+                  <td className="py-2.5 px-4 font-mono text-zinc-950 tabular-nums">
                     {stats.count > 0
                       ? `${((stats.correctCount / stats.count) * 100).toFixed(1)}%`
                       : "—"}
@@ -698,7 +698,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                       <td className="py-2.5 px-4 text-zinc-600">{strategyLabel(q.strategy)}</td>
                       <td className="py-2.5 px-4 font-mono">
                         {q.hit_5 > 0 ? (
-                          <span className="text-emerald-700 font-semibold">Yes</span>
+                          <span className="text-green-700 font-semibold">Yes</span>
                         ) : (
                           <span className="text-red-700 font-semibold">No</span>
                         )}
@@ -712,7 +712,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                       </td>
                       <td className="py-2.5 px-4">
                         {q.is_correct ? (
-                          <span className="flex items-center gap-1 text-emerald-700 font-medium">
+                          <span className="flex items-center gap-1 text-green-700 font-medium">
                             <CheckCircle2 className="size-3.5" /> Correct
                           </span>
                         ) : (
@@ -724,7 +724,7 @@ export const RunDetailView: React.FC<RunDetailViewProps> = ({
                       <td className="py-2.5 px-4 font-mono text-zinc-800 tabular-nums">
                         {(q.confidence_score * 100).toFixed(0)}%
                       </td>
-                      <td className="py-2.5 px-4 font-mono text-zinc-500 tabular-nums">
+                      <td className="py-2.5 px-4 font-mono text-zinc-500 tabular-nums whitespace-nowrap">
                         {(q.latency_ms / 1000).toFixed(1)} s
                       </td>
                       <td className="py-2.5 px-4 text-right">
