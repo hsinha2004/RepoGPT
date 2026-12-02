@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from app.core.metrics import record_llm_call
 from app.services.llm.base import ChatMessage, LLMDelta, LLMResult, LLMUsage
+from app.services.llm.clients import track
 from app.services.llm.limiter import LLMLimiter
 from app.services.llm.pricing import calculate_cost
 from app.services.llm.retry import retry_transient, stream_with_retry
@@ -36,8 +37,10 @@ class OpenAICompatibleProvider:
         self.name = name
         # Ollama and local models do not require a real API key
         resolved_key = api_key or "sk-dummy-key"
-        self.client = AsyncOpenAI(
-            api_key=resolved_key, base_url=base_url, timeout=timeout_seconds, max_retries=0
+        self.client = track(
+            AsyncOpenAI(
+                api_key=resolved_key, base_url=base_url, timeout=timeout_seconds, max_retries=0
+            )
         )
         self.limiter = limiter or LLMLimiter(provider=name)
         self.pricing_json = pricing_json

@@ -13,6 +13,7 @@ from pymongo import AsyncMongoClient
 
 from app.core.config import get_settings
 from app.db import mongo, redis
+from app.services.llm import clients as llm_clients
 
 logger = structlog.get_logger(__name__)
 
@@ -36,10 +37,13 @@ async def _execute_with_isolated_clients(coro_fn: Any, *args: Any, **kwargs: Any
         decode_responses=True,
     )
     redis._redis_client = redis_client
+    clients_before = llm_clients.snapshot()
 
     try:
         return await coro_fn(*args, **kwargs)
     finally:
+        # Close AI SDK clients while this loop is still running (see llm/clients.py).
+        await llm_clients.close_opened_since(clients_before)
         try:
             await mongo_client.close()
         except Exception:

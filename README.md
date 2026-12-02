@@ -494,6 +494,8 @@ To fine-tune the search models and calibrate the confidence score on your own da
 
 The fine-tuned reranker is worth using (`RERANKER_MODEL=repogpt/rerank`, `RERANKER_MODEL_PATH=/models/finetuned/repogpt-rerank`). The fine-tuned embedder improved on held-out pairs from its own training repositories (MRR 0.826 → 0.929) but lost on unseen code, most likely because the generated training questions are repetitive, so jina stays. A grid search of the fusion settings (`app.services.eval.tune search`) did not beat the defaults on the 10 held-out questions (MRR 0.850 both), so `TUNED_PARAMS_PATH` stays empty.
 
+Confidence calibration (2 December 2026): a TaskFlow run that wrote answers with the local `qwen2.5-coder:3b` model scored 73% correct answers (MRR 0.876, right file in top 5 for every question) but a poor calibration error (ECE 0.237): eleven answers rated about 26% confident were 73% right. Fitting `app.services.eval.tune calibrate` on 20 questions made the 10 held-out questions worse (ECE 0.265 → 0.311); 30 answers are too few for an isotonic fit, so no calibration is enabled. A larger answer set (more benchmark questions or several runs) is needed before this is worth turning on.
+
 ### 7.4 Quality Gates & Automated Verification
 
 Execute full quality checks locally prior to committing:
