@@ -301,7 +301,7 @@ export const AppLayout: React.FC = () => {
         {/* Specimen strip: the repository's name in pixel type over its real counts. */}
         {currentRepoId && !currentRepoMissing && !location.pathname.endsWith("/overview") && (
           <div className="hidden md:flex items-baseline gap-4 shrink-0 border-b border-zinc-200 bg-zinc-50 px-6 py-3">
-            <span className="font-display font-semibold text-[32px] leading-none text-zinc-950">{currentRepoName}</span>
+            <span className="font-semibold text-[32px] leading-none text-zinc-950">{currentRepoName}</span>
             {repoStats && (
               <span className="text-xs text-zinc-600 tabular-nums">
                 {(repoStats.files_total ?? 0).toLocaleString()} files · {(repoStats.loc ?? 0).toLocaleString()} lines ·{" "}

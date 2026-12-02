@@ -1,7 +1,7 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Link } from "react-router";
 import { ArrowRight, Play, X } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useInView } from "motion/react";
 import { DialogOverlay } from "../../components/ui/DialogOverlay";
 
 /*
@@ -24,6 +24,33 @@ type GraphNode = {
   labelAbove?: boolean;
   orphan?: boolean;
 };
+
+const EASE = [0.16, 1, 0.3, 1] as const;
+
+/** Hero entrance: one sequence on load, in reading order. */
+const Rise: React.FC<{ delay?: number; className?: string; children: React.ReactNode }> = ({ delay = 0, className, children }) => (
+  <motion.div
+    className={className}
+    initial={{ opacity: 0, y: 18 }}
+    animate={{ opacity: 1, y: 0 }}
+    transition={{ duration: 0.7, ease: EASE, delay }}
+  >
+    {children}
+  </motion.div>
+);
+
+/** Rises into place once, the first time it scrolls into view. */
+const Reveal: React.FC<{ delay?: number; className?: string; children: React.ReactNode }> = ({ delay = 0, className, children }) => (
+  <motion.div
+    className={className}
+    initial={{ opacity: 0, y: 28 }}
+    whileInView={{ opacity: 1, y: 0 }}
+    viewport={{ once: true, amount: 0.2 }}
+    transition={{ duration: 0.7, ease: EASE, delay }}
+  >
+    {children}
+  </motion.div>
+);
 
 const GRAPH_NODES: GraphNode[] = [
   { id: "main", label: "main.py", x: 50, y: 170, pagerank: 0.018 },
@@ -63,8 +90,14 @@ const TOP_NODE = "config";
 
 const DependencyGraph: React.FC = () => {
   const byId = Object.fromEntries(GRAPH_NODES.map((n) => [n.id, n]));
+  // Drawn when it scrolls into view: arrows first, then files from least to most important.
+  const ref = useRef<SVGSVGElement>(null);
+  const seen = useInView(ref, { once: true, amount: 0.4 });
+  const rankOrder = [...GRAPH_NODES].sort((a, b) => a.pagerank - b.pagerank).map((n) => n.id);
+  const edgeTime = GRAPH_EDGES.length * 0.035 + 0.4;
   return (
     <svg
+      ref={ref}
       viewBox="0 0 720 340"
       role="img"
       aria-labelledby="graph-title graph-desc"
@@ -91,7 +124,7 @@ const DependencyGraph: React.FC = () => {
         ))}
       </defs>
 
-      {GRAPH_EDGES.map(([from, to]) => {
+      {GRAPH_EDGES.map(([from, to], i) => {
         const a = byId[from];
         const b = byId[to];
         const dx = b.x - a.x;
@@ -101,8 +134,11 @@ const DependencyGraph: React.FC = () => {
         const rb = radius(b.pagerank) + 4;
         const accent = to === TOP_NODE;
         return (
-          <line
+          <motion.line
             key={`${from}-${to}`}
+            initial={{ pathLength: 0, opacity: 0 }}
+            animate={seen ? { pathLength: 1, opacity: 1 } : undefined}
+            transition={{ duration: 0.5, ease: EASE, delay: i * 0.035 }}
             x1={a.x + (dx / len) * ra}
             y1={a.y + (dy / len) * ra}
             x2={b.x - (dx / len) * rb}
@@ -119,8 +155,30 @@ const DependencyGraph: React.FC = () => {
         const isTop = n.id === TOP_NODE;
         // Halftone density follows PageRank so the ranking reads before the labels do.
         const strength = Math.max(0, Math.min(1, (n.pagerank - 0.05) / 0.12));
+        const delay = edgeTime + rankOrder.indexOf(n.id) * 0.07;
         return (
-          <g key={n.id}>
+          <motion.g
+            key={n.id}
+            style={{ transformBox: "fill-box", transformOrigin: "center" }}
+            initial={{ opacity: 0, scale: 0.5 }}
+            animate={seen ? { opacity: 1, scale: 1 } : undefined}
+            transition={{ duration: 0.45, ease: EASE, delay }}
+          >
+            {isTop && (
+              // One pulse on the most important file once the map is complete.
+              <motion.circle
+                cx={n.x}
+                cy={n.y}
+                r={r}
+                fill="none"
+                stroke="#2b2bff"
+                strokeWidth={2}
+                style={{ transformBox: "fill-box", transformOrigin: "center" }}
+                initial={{ scale: 1, opacity: 0 }}
+                animate={seen ? { scale: [1, 1.9], opacity: [0.7, 0] } : undefined}
+                transition={{ duration: 1.1, ease: "easeOut", delay: delay + 0.35 }}
+              />
+            )}
             <circle
               cx={n.x}
               cy={n.y}
@@ -144,7 +202,7 @@ const DependencyGraph: React.FC = () => {
             >
               {n.label}
             </text>
-          </g>
+          </motion.g>
         );
       })}
     </svg>
@@ -412,14 +470,18 @@ export const LandingPage: React.FC = () => {
         {/* Hero: the promise on the left, the proof on the right. */}
         <section className="mx-auto grid w-full max-w-7xl grid-cols-[minmax(0,1fr)] items-center gap-12 px-4 pb-20 pt-14 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)] lg:gap-16 lg:pb-28 lg:pt-20">
           <div className="max-w-xl">
+            <Rise>
             <h1 className="text-[2.5rem] font-bold leading-[1.05] tracking-[-0.03em] text-zinc-950 text-balance sm:text-5xl lg:text-[3.6rem]">
               Understand any codebase, with exact citations.
             </h1>
+            </Rise>
+            <Rise delay={0.08}>
             <p className="mt-6 max-w-[34rem] text-lg leading-relaxed text-zinc-600 text-pretty">
               Point RepoGPT at a repository and ask questions in plain English. Every answer names the file and
               line range it came from, so you can check it in one click.
             </p>
-            <div className="mt-8 flex flex-wrap items-center gap-3">
+            </Rise>
+            <Rise delay={0.16} className="mt-8 flex flex-wrap items-center gap-3">
               <Link
                 to="/register"
                 className="group inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-5 py-3 font-medium text-white transition-colors hover:bg-emerald-800"
@@ -437,16 +499,18 @@ export const LandingPage: React.FC = () => {
                 <Play aria-hidden="true" className="size-4 fill-emerald-700 text-emerald-700" />
                 Watch demo
               </button>
-            </div>
+            </Rise>
+            <Rise delay={0.24}>
             <p className="mt-8 text-sm text-zinc-500">
               Python, TypeScript, JavaScript, Java and Go · Self-hosted with Docker Compose
             </p>
+            </Rise>
           </div>
 
           <motion.div
-            initial={{ opacity: 0, y: 16 }}
+            initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: 0.8, ease: EASE, delay: 0.3 }}
           >
             <AnswerPreview />
             <p className="mt-3 text-xs text-zinc-500">
@@ -458,17 +522,17 @@ export const LandingPage: React.FC = () => {
         {/* Product: three real outputs, not three feature cards. */}
         <section id="product" className="scroll-mt-16 border-t-2 border-zinc-950 py-20 lg:py-28">
           <div className="mx-auto max-w-7xl px-4 sm:px-6">
-            <div className="max-w-2xl">
-              <h2 className="font-display text-3xl font-semibold text-zinc-950 text-balance sm:text-4xl">
+            <Reveal className="max-w-2xl">
+              <h2 className="text-3xl font-semibold text-zinc-950 text-balance sm:text-4xl">
                 What RepoGPT shows you
               </h2>
               <p className="mt-4 text-lg text-zinc-600 text-pretty">
                 Three views of TaskFlow, the small multi-language repository bundled with the evaluation suite.
               </p>
-            </div>
+            </Reveal>
 
             <div className="mt-16 space-y-24 lg:mt-20 lg:space-y-32">
-              <article className="grid grid-cols-[minmax(0,1fr)] items-center gap-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-16">
+              <Reveal><article className="grid grid-cols-[minmax(0,1fr)] items-center gap-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-16">
                 <div className="max-w-md">
                   <h3 className="text-2xl font-semibold tracking-tight text-zinc-950 text-balance">
                     See which files hold the project together
@@ -511,9 +575,9 @@ export const LandingPage: React.FC = () => {
                     </div>
                   </div>
                 </figure>
-              </article>
+              </article></Reveal>
 
-              <article className="grid grid-cols-[minmax(0,1fr)] items-center gap-10 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-16">
+              <Reveal><article className="grid grid-cols-[minmax(0,1fr)] items-center gap-10 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-16">
                 <div className="max-w-md lg:order-2">
                   <h3 className="text-2xl font-semibold tracking-tight text-zinc-950 text-balance">
                     Catch the risky line before it merges
@@ -530,9 +594,9 @@ export const LandingPage: React.FC = () => {
                 <div className="lg:order-1">
                   <DiffPreview />
                 </div>
-              </article>
+              </article></Reveal>
 
-              <article className="grid grid-cols-[minmax(0,1fr)] items-center gap-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-16">
+              <Reveal><article className="grid grid-cols-[minmax(0,1fr)] items-center gap-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-16">
                 <div className="max-w-md">
                   <h3 className="text-2xl font-semibold tracking-tight text-zinc-950 text-balance">
                     Check the answers instead of trusting them
@@ -544,20 +608,20 @@ export const LandingPage: React.FC = () => {
                   <dl className="mt-6 flex flex-wrap gap-x-8 gap-y-3 text-sm">
                     <div>
                       <dt className="text-zinc-500">TaskFlow</dt>
-                      <dd className="font-display text-xl font-semibold tabular-nums text-zinc-950">30 questions</dd>
+                      <dd className="text-xl font-semibold tabular-nums text-zinc-950">30 questions</dd>
                     </div>
                     <div>
                       <dt className="text-zinc-500">psf/requests</dt>
-                      <dd className="font-display text-xl font-semibold tabular-nums text-zinc-950">15 questions</dd>
+                      <dd className="text-xl font-semibold tabular-nums text-zinc-950">15 questions</dd>
                     </div>
                     <div>
                       <dt className="text-zinc-500">Code review</dt>
-                      <dd className="font-display text-xl font-semibold tabular-nums text-zinc-950">6 seeded patches</dd>
+                      <dd className="text-xl font-semibold tabular-nums text-zinc-950">6 seeded patches</dd>
                     </div>
                   </dl>
                 </div>
                 <BenchmarkPreview />
-              </article>
+              </article></Reveal>
             </div>
           </div>
         </section>
@@ -565,16 +629,25 @@ export const LandingPage: React.FC = () => {
         {/* Pipeline: the order matters, so the steps are numbered. */}
         <section id="how-it-works" className="scroll-mt-16 border-t-2 border-zinc-950 py-20 lg:py-28">
           <div className="mx-auto max-w-7xl px-4 sm:px-6">
-            <h2 className="max-w-2xl font-display text-3xl font-semibold text-zinc-950 text-balance sm:text-4xl">
+            <Reveal>
+            <h2 className="max-w-2xl text-3xl font-semibold text-zinc-950 text-balance sm:text-4xl">
               From repository to cited answer
             </h2>
+            </Reveal>
             <ol className="mt-14 grid gap-10 sm:grid-cols-2 lg:grid-cols-4 lg:gap-8">
               {STEPS.map((step, i) => (
-                <li key={step.title} className="border-t-2 border-zinc-900 pt-5">
+                <motion.li
+                  key={step.title}
+                  className="border-t-2 border-zinc-900 pt-5"
+                  initial={{ opacity: 0, y: 24 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.4 }}
+                  transition={{ duration: 0.6, ease: EASE, delay: i * 0.12 }}
+                >
                   <h3 className="text-lg font-semibold text-zinc-950 tabular-nums">{i + 1}. {step.title}</h3>
                   <p className="mt-2 text-sm leading-relaxed text-zinc-600 text-pretty">{step.body}</p>
                   <p className="mt-3 text-xs text-zinc-500">{step.tech}</p>
-                </li>
+                </motion.li>
               ))}
             </ol>
           </div>
@@ -583,8 +656,8 @@ export const LandingPage: React.FC = () => {
         {/* Close: one concrete invitation and the questions a tech lead asks first. */}
         <section className="border-t-2 border-zinc-950 py-20 lg:py-28">
           <div className="mx-auto grid max-w-7xl gap-12 px-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:gap-20">
-            <div className="max-w-md">
-              <h2 className="font-display text-3xl font-semibold text-zinc-950 text-balance sm:text-4xl">
+            <Reveal className="max-w-md">
+              <h2 className="text-3xl font-semibold text-zinc-950 text-balance sm:text-4xl">
                 Try it on your own repository
               </h2>
               <p className="mt-4 text-lg text-zinc-600 text-pretty">
@@ -603,7 +676,8 @@ export const LandingPage: React.FC = () => {
                   I already have an account
                 </Link>
               </div>
-            </div>
+            </Reveal>
+            <Reveal delay={0.1}>
             <dl className="divide-y divide-zinc-200 border-y border-zinc-200">
               {FACTS.map((f) => (
                 <div key={f.term} className="grid gap-1 py-4 sm:grid-cols-[9rem_1fr] sm:gap-6">
@@ -612,6 +686,7 @@ export const LandingPage: React.FC = () => {
                 </div>
               ))}
             </dl>
+            </Reveal>
           </div>
         </section>
       </main>

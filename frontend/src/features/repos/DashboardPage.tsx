@@ -223,7 +223,7 @@ export const DashboardPage: React.FC = () => {
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-3">
-                    <h3 className="font-display text-2xl font-semibold leading-none text-zinc-950">
+                    <h3 className="text-2xl font-semibold leading-none text-zinc-950">
                       <Link to={`/app/repos/${repo.id}/overview`} className="hover:text-emerald-700 transition-colors">
                         {repo.display_name}
                       </Link>
@@ -254,13 +254,13 @@ export const DashboardPage: React.FC = () => {
                 <div className="min-w-0 space-y-2">
                   <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs text-zinc-600">
                     <span>
-                      <strong className="font-display text-xl font-semibold text-zinc-950">
+                      <strong className="text-xl font-semibold text-zinc-950">
                         {(repo.stats?.files_indexed ?? 0).toLocaleString()}
                       </strong>{" "}
                       files
                     </span>
                     <span>
-                      <strong className="font-display text-xl font-semibold text-zinc-950">
+                      <strong className="text-xl font-semibold text-zinc-950">
                         {(repo.stats?.loc ?? 0).toLocaleString()}
                       </strong>{" "}
                       lines

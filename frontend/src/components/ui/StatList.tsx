@@ -19,7 +19,7 @@ export const StatList: React.FC<{ stats: Stat[] }> = ({ stats }) => (
           {s.note && <span className="block text-xs text-zinc-600">{s.note}</span>}
           {s.term && <span className="block text-[11px] text-zinc-500">{s.term}</span>}
         </dt>
-        <dd className="shrink-0 text-right font-display text-2xl font-semibold leading-none text-zinc-950 tabular-nums">{s.value}</dd>
+        <dd className="shrink-0 text-right text-2xl font-semibold leading-none text-zinc-950 tabular-nums">{s.value}</dd>
       </div>
     ))}
   </dl>

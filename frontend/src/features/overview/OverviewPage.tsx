@@ -270,7 +270,7 @@ export const OverviewPage: React.FC = () => {
       <div className="rounded-xl bg-white border border-zinc-200 shadow-xs p-4 divide-y divide-zinc-200 sm:divide-y-0 sm:divide-x sm:divide-zinc-200 grid grid-cols-2 sm:grid-cols-5 gap-3 sm:gap-0">
         <div className="px-3 sm:px-4 py-1.5">
           <span className="text-[11px] text-zinc-500 block font-medium">Files</span>
-          <span className="font-display text-[32px] leading-none font-semibold text-zinc-950 tabular-nums block mt-2 mb-1">
+          <span className="text-[32px] leading-none font-semibold text-zinc-950 tabular-nums block mt-2 mb-1">
             {totalFiles}
           </span>
           <span className="text-[11px] text-zinc-500 block tabular-nums">
@@ -280,7 +280,7 @@ export const OverviewPage: React.FC = () => {
 
         <div className="px-3 sm:px-4 py-1.5">
           <span className="text-[11px] text-zinc-500 block font-medium">Lines of code</span>
-          <span className="font-display text-[32px] leading-none font-semibold text-zinc-950 tabular-nums block mt-2 mb-1">
+          <span className="text-[32px] leading-none font-semibold text-zinc-950 tabular-nums block mt-2 mb-1">
             {totalLoc.toLocaleString()}
           </span>
           <span className="text-[11px] text-zinc-500 block">in all files</span>
@@ -288,7 +288,7 @@ export const OverviewPage: React.FC = () => {
 
         <div className="px-3 sm:px-4 py-1.5">
           <span className="text-[11px] text-zinc-500 block font-medium">Functions and classes</span>
-          <span className="font-display text-[32px] leading-none font-semibold text-zinc-950 tabular-nums block mt-2 mb-1">
+          <span className="text-[32px] leading-none font-semibold text-zinc-950 tabular-nums block mt-2 mb-1">
             {totalSymbols}
           </span>
           <span className="text-[11px] text-zinc-500 block">found in the code</span>
@@ -296,7 +296,7 @@ export const OverviewPage: React.FC = () => {
 
         <div className="px-3 sm:px-4 py-1.5">
           <span className="text-[11px] text-zinc-500 block font-medium">Searchable pieces</span>
-          <span className="font-display text-[32px] leading-none font-semibold text-zinc-950 tabular-nums block mt-2 mb-1">
+          <span className="text-[32px] leading-none font-semibold text-zinc-950 tabular-nums block mt-2 mb-1">
             {totalChunks}
           </span>
           <span className="text-[11px] text-zinc-500 block">small parts of code used to answer questions</span>
@@ -304,7 +304,7 @@ export const OverviewPage: React.FC = () => {
 
         <div className="px-3 sm:px-4 py-1.5">
           <span className="text-[11px] text-zinc-500 block font-medium">Secrets hidden</span>
-          <span className="font-display text-[32px] leading-none font-semibold text-zinc-950 tabular-nums block mt-2 mb-1 flex items-center gap-1.5">
+          <span className="text-[32px] leading-none font-semibold text-zinc-950 tabular-nums block mt-2 mb-1 flex items-center gap-1.5">
             <ShieldCheck className="size-3.5 shrink-0" />
             <span>{totalRedactions === 0 ? "None found" : totalRedactions}</span>
           </span>
