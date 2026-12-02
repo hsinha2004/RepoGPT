@@ -79,6 +79,14 @@ test("chat answers a question with evidence", async () => {
   await s.page.getByRole("tab", { name: "Steps" }).click();
   await expect(s.page.getByText("How RepoGPT handled your question")).toBeVisible();
   await s.page.getByRole("tab", { name: "Confidence" }).click();
+
+  // Leave the account as we found it; this also covers deleting a chat through the confirm dialog.
+  const chatRows = () => s.page.getByRole("button").filter({ hasText: question, visible: true });
+  const row = chatRows().first();
+  await row.hover();
+  await row.locator('button[aria-label="Delete conversation"]').click();
+  await s.page.getByRole("button", { name: "Delete chat" }).click();
+  await expect(chatRows()).toHaveCount(0);
 });
 
 test("files show code, outline and ask-about-file", async () => {

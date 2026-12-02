@@ -2,7 +2,7 @@
 
 Run inside the api container, then copy the files out (see training/README.md):
 
-    python -m app.scripts.export_training_pairs --out /tmp/training-data
+    python -m app.scripts.export_training_pairs --out /data/training-data
     python -m app.scripts.export_training_pairs --repo-ids <id> <id> --llm-questions 300
 
 Questions come from each function or class: its docstring's first sentence, its name in plain
@@ -191,12 +191,16 @@ def main() -> None:
     parser.add_argument(
         "--repo-ids", nargs="*", help="Repositories to use (default: all ready, minus benchmarks)"
     )
-    parser.add_argument("--out", default="/tmp/training-data")
+    parser.add_argument("--out", help="Output folder (default: DATA_DIR/training-data)")
     parser.add_argument(
         "--llm-questions", type=int, default=0, help="LLM-written questions per repo"
     )
     args = parser.parse_args()
-    summary = asyncio.run(export(args.repo_ids, Path(args.out), args.llm_questions))
+    from app.core.config import get_settings
+
+    # Not /tmp: a shared, world-writable folder (Bandit B108).
+    out = Path(args.out) if args.out else Path(get_settings().DATA_DIR) / "training-data"
+    summary = asyncio.run(export(args.repo_ids, out, args.llm_questions))
     print(json.dumps(summary))
 
 

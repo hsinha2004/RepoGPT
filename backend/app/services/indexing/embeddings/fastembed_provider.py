@@ -18,8 +18,10 @@ _registered_local: set[str] = set()
 # model takes, so this budget adds about 0.65 GB. A fixed batch of 64 ran the worker out of memory
 # on pallets/flask (longest snippet 10,941 characters).
 BATCH_CHAR_SQ_BUDGET = 32_000_000
-# A longer single text is cut: at this length one snippet alone peaks around 3.5 GB.
-MAX_EMBED_CHARS = 12_000
+# A longer single text is cut. Measured on the worker: one 12,000-character text added ~2 GB
+# (enough to run the stack out of memory next to the API), 6,000 adds ~0.45 GB. Only ~0.1% of
+# snippets are longer; keyword search still sees their full text.
+MAX_EMBED_CHARS = 6_000
 
 
 def plan_batches(lengths: list[int], max_batch: int) -> list[list[int]]:

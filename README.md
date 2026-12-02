@@ -496,6 +496,16 @@ The fine-tuned reranker is worth using (`RERANKER_MODEL=repogpt/rerank`, `RERANK
 
 Confidence calibration (2 December 2026): a TaskFlow run that wrote answers with the local `qwen2.5-coder:3b` model scored 73% correct answers (MRR 0.876, right file in top 5 for every question) but a poor calibration error (ECE 0.237): eleven answers rated about 26% confident were 73% right. Fitting `app.services.eval.tune calibrate` on 20 questions made the 10 held-out questions worse (ECE 0.265 → 0.311); 30 answers are too few for an isotonic fit, so no calibration is enabled. A larger answer set (more benchmark questions or several runs) is needed before this is worth turning on.
 
+Reranker candidate count (`RERANK_TOP_N`, 2 December 2026, retrieval only, words + meaning, double-checked):
+
+| Candidates | TaskFlow MRR / right file in top 5 / time | psf/requests v2.32.3 MRR / top 5 |
+|---|---|---|
+| 30 (kept) | 0.876 / 100% / 5.6 s | 0.856 / 93% |
+| 20 | — | 0.742 / 80% |
+| 15 | 0.879 / 100% / 1.9 s | 0.742 / 80% |
+
+Fewer candidates are much faster and fine on the small TaskFlow repository, but on psf/requests the right file is often ranked 16th–30th before reranking, so `RERANK_TOP_N` stays at 30. The psf/requests benchmark needs psf/requests v2.32.3 imported (`psf/requests`, ref `v2.32.3`); asked against another repository every question scores 0.
+
 ### 7.4 Quality Gates & Automated Verification
 
 Execute full quality checks locally prior to committing:
