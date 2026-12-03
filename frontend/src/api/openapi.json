@@ -1844,6 +1844,64 @@
         }
       }
     },
+    "/api/v1/repos/{repo_id}/security-check": {
+      "get": {
+        "tags": [
+          "repos"
+        ],
+        "summary": "Plain-English pre-deploy security check",
+        "description": "Leaked keys, committed secret files, risky code and good practice, explained for non-coders.\n\nCached per repository and commit for a day; ``refresh=true`` runs it again.",
+        "operationId": "get_security_check_api_v1_repos__repo_id__security_check_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "repo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Repo Id"
+            }
+          },
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Refresh"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityCheckResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/jobs/{job_id}": {
       "get": {
         "tags": [
@@ -7364,6 +7422,191 @@
           "total_candidates"
         ],
         "title": "SearchResponse"
+      },
+      "SecurityCheckResponse": {
+        "properties": {
+          "repo_id": {
+            "type": "string",
+            "title": "Repo Id"
+          },
+          "commit_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit Sha"
+          },
+          "files_checked": {
+            "type": "integer",
+            "title": "Files Checked"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/SecurityVerdict"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "summary_by_ai": {
+            "type": "boolean",
+            "title": "Summary By Ai"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/SecurityFinding"
+            },
+            "type": "array",
+            "title": "Findings"
+          },
+          "checked_at": {
+            "type": "string",
+            "title": "Checked At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "repo_id",
+          "files_checked",
+          "verdict",
+          "summary",
+          "summary_by_ai",
+          "findings",
+          "checked_at"
+        ],
+        "title": "SecurityCheckResponse"
+      },
+      "SecurityFinding": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "urgent",
+              "should_fix",
+              "tip"
+            ],
+            "title": "Severity"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "why_it_matters": {
+            "type": "string",
+            "title": "Why It Matters"
+          },
+          "how_to_fix": {
+            "type": "string",
+            "title": "How To Fix"
+          },
+          "passed": {
+            "type": "boolean",
+            "title": "Passed"
+          },
+          "locations": {
+            "items": {
+              "$ref": "#/components/schemas/SecurityLocation"
+            },
+            "type": "array",
+            "title": "Locations",
+            "default": []
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "severity",
+          "title",
+          "why_it_matters",
+          "how_to_fix",
+          "passed"
+        ],
+        "title": "SecurityFinding"
+      },
+      "SecurityLocation": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "SecurityLocation"
+      },
+      "SecurityVerdict": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "almost",
+              "not_ready"
+            ],
+            "title": "Status"
+          },
+          "headline": {
+            "type": "string",
+            "title": "Headline"
+          },
+          "urgent": {
+            "type": "integer",
+            "title": "Urgent"
+          },
+          "should_fix": {
+            "type": "integer",
+            "title": "Should Fix"
+          },
+          "tips": {
+            "type": "integer",
+            "title": "Tips"
+          },
+          "passed": {
+            "type": "integer",
+            "title": "Passed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "headline",
+          "urgent",
+          "should_fix",
+          "tips",
+          "passed"
+        ],
+        "title": "SecurityVerdict"
       },
       "SendMessageRequest": {
         "properties": {

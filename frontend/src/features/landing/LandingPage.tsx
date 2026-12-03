@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
+import { SlideLink } from "../../components/layout/SlideLink";
+import { ThemeToggle } from "../../components/ui/ThemeToggle";
 import { ArrowRight, Play, X } from "lucide-react";
 import { AnimatePresence, motion, useInView, useReducedMotion, useScroll, useTransform } from "motion/react";
 import { DialogOverlay } from "../../components/ui/DialogOverlay";
@@ -129,16 +131,16 @@ const DependencyGraph: React.FC = () => {
       </desc>
       <defs>
         <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0,0 L8,4 L0,8 z" fill="#94948c" />
+          <path d="M0,0 L8,4 L0,8 z" fill="var(--color-zinc-400)" />
         </marker>
         <marker id="arrow-accent" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0,0 L8,4 L0,8 z" fill="#0a0a0a" />
+          <path d="M0,0 L8,4 L0,8 z" fill="var(--color-zinc-950)" />
         </marker>
         {/* Halftone screens: dot size grows with importance (DESIGN.md signature move). */}
         {[1.1, 1.6, 2.1, 2.6].map((dot, i) => (
           <pattern key={i} id={`halftone-${i}`} width="6" height="6" patternUnits="userSpaceOnUse">
-            <rect width="6" height="6" fill="#ffffff" />
-            <circle cx="3" cy="3" r={dot} fill="#0a0a0a" />
+            <rect width="6" height="6" fill="var(--color-white)" />
+            <circle cx="3" cy="3" r={dot} fill="var(--color-zinc-950)" />
           </pattern>
         ))}
       </defs>
@@ -162,7 +164,7 @@ const DependencyGraph: React.FC = () => {
             y1={a.y + (dy / len) * ra}
             x2={b.x - (dx / len) * rb}
             y2={b.y - (dy / len) * rb}
-            stroke={accent ? "#0a0a0a" : "#bdbdb4"}
+            stroke={accent ? "var(--color-zinc-950)" : "var(--color-zinc-300)"}
             strokeWidth={accent ? 1.75 : 1.25}
             markerEnd={accent ? "url(#arrow-accent)" : "url(#arrow)"}
           />
@@ -190,7 +192,7 @@ const DependencyGraph: React.FC = () => {
                 cy={n.y}
                 r={r}
                 fill="none"
-                stroke="#2b2bff"
+                stroke="var(--color-emerald-700)"
                 strokeWidth={2}
                 style={{ transformBox: "fill-box", transformOrigin: "center" }}
                 initial={{ scale: 1, opacity: 0 }}
@@ -202,8 +204,8 @@ const DependencyGraph: React.FC = () => {
               cx={n.x}
               cy={n.y}
               r={r}
-              fill={isTop ? "#2b2bff" : n.orphan ? "#ffffff" : `url(#halftone-${Math.min(3, Math.floor(strength * 4))})`}
-              stroke={n.orphan ? "#94948c" : "#0a0a0a"}
+              fill={isTop ? "var(--color-emerald-700)" : n.orphan ? "var(--color-white)" : `url(#halftone-${Math.min(3, Math.floor(strength * 4))})`}
+              stroke={n.orphan ? "var(--color-zinc-400)" : "var(--color-zinc-950)"}
               strokeWidth={1.25}
               strokeDasharray={n.orphan ? "3 3" : undefined}
             />
@@ -213,9 +215,9 @@ const DependencyGraph: React.FC = () => {
               textAnchor="middle"
               fontSize="13.5"
               fontFamily="'JetBrains Mono', monospace"
-              fill={isTop ? "#0e0e5c" : "#383834"}
+              fill={isTop ? "var(--color-emerald-950)" : "var(--color-zinc-700)"}
               fontWeight={isTop ? 600 : 400}
-              stroke="#ffffff"
+              stroke="var(--color-white)"
               strokeWidth={4}
               paintOrder="stroke"
             >
@@ -500,7 +502,7 @@ export const LandingPage: React.FC = () => {
 
   return (
     <div className="flex min-h-dvh flex-col bg-zinc-50 text-zinc-900">
-      <header className="sticky top-0 z-50 bg-zinc-950 text-white">
+      <header className="keep-light sticky top-0 z-50 bg-zinc-950 text-white">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
           <Link to="/" className="flex items-center gap-2.5 rounded-md">
             <img src="/logo-mark-64.png" alt="" className="size-8 object-contain" />
@@ -523,15 +525,16 @@ export const LandingPage: React.FC = () => {
             >
               Watch demo
             </button>
-            <Link to="/login" className="whitespace-nowrap text-sm font-medium text-white transition-colors hover:text-zinc-300">
+            <ThemeToggle className="border-zinc-700 text-zinc-300 hover:text-white hover:border-zinc-500" />
+            <SlideLink to="/login" className="whitespace-nowrap text-sm font-medium text-white transition-colors hover:text-zinc-300">
               Sign in
-            </Link>
-            <Link
+            </SlideLink>
+            <SlideLink
               to="/register"
               className="whitespace-nowrap rounded-md bg-emerald-700 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-800 sm:px-4"
             >
               Get started
-            </Link>
+            </SlideLink>
           </nav>
         </div>
       </header>
@@ -552,13 +555,13 @@ export const LandingPage: React.FC = () => {
             </p>
             </Rise>
             <Rise delay={0.16} className="mt-8 flex flex-wrap items-center gap-3">
-              <Link
+              <SlideLink
                 to="/register"
                 className="group inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-5 py-3 font-medium text-white transition-colors hover:bg-emerald-800"
               >
                 Get started
                 <ArrowRight aria-hidden="true" className="size-4 transition-transform group-hover:translate-x-0.5" />
-              </Link>
+              </SlideLink>
               <button
                 type="button"
                 id="hero-view-demo-btn"
@@ -731,16 +734,16 @@ export const LandingPage: React.FC = () => {
                 finishes.
               </p>
               <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
-                <Link
+                <SlideLink
                   to="/register"
                   className="group inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-5 py-3 font-medium text-white transition-colors hover:bg-emerald-800"
                 >
                   Get started
                   <ArrowRight aria-hidden="true" className="size-4 transition-transform group-hover:translate-x-0.5" />
-                </Link>
-                <Link to="/login" className="text-sm font-medium text-zinc-700 underline-offset-4 hover:text-zinc-950 hover:underline">
+                </SlideLink>
+                <SlideLink to="/login" className="text-sm font-medium text-zinc-700 underline-offset-4 hover:text-zinc-950 hover:underline">
                   I already have an account
-                </Link>
+                </SlideLink>
               </div>
             </Reveal>
             <Reveal delay={0.1}>
@@ -849,13 +852,13 @@ export const LandingPage: React.FC = () => {
                     Press <kbd className="rounded border border-zinc-300 bg-white px-1.5 py-0.5 font-mono text-[11px] text-zinc-700">Esc</kbd> or
                     click outside to close
                   </span>
-                  <Link
+                  <SlideLink
                     to="/register"
                     onClick={() => setIsDemoOpen(false)}
                     className="rounded-md bg-emerald-700 px-3.5 py-1.5 font-medium text-white transition-colors hover:bg-emerald-800"
                   >
                     Get started
-                  </Link>
+                  </SlideLink>
                 </div>
               </motion.div>
             </DialogOverlay>

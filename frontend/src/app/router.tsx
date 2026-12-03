@@ -1,5 +1,7 @@
 import React, { Suspense } from "react";
-import { BrowserRouter, Route, Routes } from "react-router";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
+import { RouteFade } from "../components/layout/RouteFade";
+import { usePageCommit } from "../components/layout/SlideLink";
 import { AppLayout } from "../components/layout/AppLayout";
 import { RequireAuth } from "./RequireAuth";
 import { LandingPage } from "../features/landing/LandingPage";
@@ -27,8 +29,8 @@ const SearchPage = React.lazy(() =>
 const ReviewsPage = React.lazy(() =>
   import("../features/reviews/ReviewsPage").then((m) => ({ default: m.ReviewsPage }))
 );
-const EvaluationPage = React.lazy(() =>
-  import("../features/evaluation/EvaluationPage").then((m) => ({ default: m.EvaluationPage }))
+const SecurityPage = React.lazy(() =>
+  import("../features/security/SecurityPage").then((m) => ({ default: m.SecurityPage }))
 );
 const SettingsPage = React.lazy(() =>
   import("../features/settings/SettingsPage").then((m) => ({ default: m.SettingsPage }))
@@ -40,8 +42,9 @@ const AdminPage = React.lazy(() =>
   import("../features/admin/AdminPage").then((m) => ({ default: m.AdminPage }))
 );
 
+// Shown only if loading takes over 200ms, so fast page switches don't flash a spinner.
 const RouteLoadingFallback = () => (
-  <div className="flex h-[calc(100vh-4rem)] w-full items-center justify-center bg-zinc-50">
+  <div className="flex h-[calc(100vh-4rem)] w-full items-center justify-center bg-zinc-50 [animation:fade-in_150ms_ease-out_200ms_both]">
     <div className="flex flex-col items-center gap-3">
       <div className="h-6 w-6 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent" />
       <span className="font-mono text-xs text-zinc-500">Loading view...</span>
@@ -49,9 +52,18 @@ const RouteLoadingFallback = () => (
   </div>
 );
 
-export const AppRouter: React.FC = () => {
+export const AppRouter: React.FC = () => (
+  <BrowserRouter>
+    <AppRoutes />
+  </BrowserRouter>
+);
+
+const AppRoutes: React.FC = () => {
+  const { pathname } = useLocation();
+  usePageCommit();
+  // Landing, sign-in and sign-up fade into each other; inside /app, AppLayout fades only the page.
   return (
-    <BrowserRouter>
+    <RouteFade routeKey={pathname.startsWith("/app") ? "/app" : pathname}>
       <Routes>
         {/* Public Routes */}
         <Route path="/" element={<LandingPage />} />
@@ -133,21 +145,15 @@ export const AppRouter: React.FC = () => {
             }
           />
           <Route
-            path="evaluation"
+            path="security"
             element={
               <Suspense fallback={<RouteLoadingFallback />}>
-                <EvaluationPage />
+                <SecurityPage />
               </Suspense>
             }
           />
-          <Route
-            path="evaluation/runs/:runId"
-            element={
-              <Suspense fallback={<RouteLoadingFallback />}>
-                <EvaluationPage />
-              </Suspense>
-            }
-          />
+          {/* The old Evaluation page became the Security check. */}
+          <Route path="evaluation/*" element={<Navigate to="/app/security" replace />} />
           <Route
             path="settings"
             element={
@@ -170,6 +176,6 @@ export const AppRouter: React.FC = () => {
         {/* Catch-all */}
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
-    </BrowserRouter>
+    </RouteFade>
   );
 };

@@ -8,7 +8,7 @@ import {
   FileCode,
   Network,
   GitPullRequest,
-  BarChart3,
+  ShieldCheck,
   Settings,
   ShieldAlert,
   ArrowRight,
@@ -210,10 +210,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         sub: "All your projects",
       },
       {
-        title: "Evaluation",
-        path: "/app/evaluation",
-        icon: BarChart3,
-        sub: "Test how accurate RepoGPT is",
+        title: "Security check",
+        path: "/app/security",
+        icon: ShieldCheck,
+        sub: "Leaked keys and security holes, in plain words",
       },
       {
         title: "Settings",

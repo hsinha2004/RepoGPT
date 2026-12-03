@@ -16,6 +16,7 @@ import {
   BackgroundVariant,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import { useThemeStore } from "../../stores/themeStore";
 import { layoutGraph } from "./elkLayout";
 import { apiClient } from "../../api/client";
 import {
@@ -168,6 +169,7 @@ const nodeTypes = {
 export const GraphPage: React.FC = () => {
   const { repoId } = useParams<{ repoId: string }>();
   const navigate = useNavigate();
+  const theme = useThemeStore((s) => s.theme);
 
   // Filter & Query States
   const [level, setLevel] = useState<"file" | "directory">("file");
@@ -309,7 +311,7 @@ export const GraphPage: React.FC = () => {
             target: e.target,
             animated: inCycle,
             style: {
-              stroke: inCycle ? "#dc2626" : isCall ? "#2b2bff" : "#94948c",
+              stroke: inCycle ? "var(--color-red-600)" : isCall ? "var(--color-emerald-700)" : "var(--color-zinc-400)",
               strokeWidth: inCycle ? 2.5 : isCall ? 1.5 : 2,
               strokeDasharray: isCall ? "4 4" : undefined,
               opacity: 0.8,
@@ -318,7 +320,7 @@ export const GraphPage: React.FC = () => {
               type: MarkerType.ArrowClosed,
               width: 14,
               height: 14,
-              color: inCycle ? "#dc2626" : isCall ? "#2b2bff" : "#94948c",
+              color: inCycle ? "var(--color-red-600)" : isCall ? "var(--color-emerald-700)" : "var(--color-zinc-400)",
             },
             data: e as unknown as Record<string, unknown>,
           };
@@ -556,19 +558,20 @@ export const GraphPage: React.FC = () => {
           onEdgesChange={onEdgesChange}
           onNodeClick={onNodeClick}
           fitView
+          colorMode={theme}
           attributionPosition="bottom-left"
           className="bg-zinc-50"
         >
-          <Background color="#bdbdb4" gap={20} size={1} variant={BackgroundVariant.Dots} />
+          <Background color="var(--color-zinc-300)" gap={20} size={1} variant={BackgroundVariant.Dots} />
           <Controls className="!bg-white !border-zinc-200 !fill-zinc-700 shadow-xs" />
           {/* A small graph fits on screen; the minimap would only cover its corner (and the files there). */}
           {nodes.length > 40 && (
           <MiniMap
             nodeColor={(node) => {
               const data = node.data as unknown as GraphNodeData;
-              if (data?.in_cycle) return "#dc2626";
-              if (data?.is_external) return "#bdbdb4";
-              return "#94948c";
+              if (data?.in_cycle) return "var(--color-red-600)";
+              if (data?.is_external) return "var(--color-zinc-300)";
+              return "var(--color-zinc-400)";
             }}
             className="!hidden md:!block !bg-white !border-zinc-200 !rounded-xl overflow-hidden shadow-xs"
           />

@@ -128,19 +128,11 @@ test("reviews page loads", async () => {
   }
 });
 
-test("evaluation tabs and the test-set check", async () => {
+test("security check explains the results in plain words", async () => {
   await s.page.goto("/app/evaluation");
-  for (const tab of ["Test questions", "Real chats", "Review accuracy", "Test runs"]) {
-    await s.page.getByRole("button", { name: new RegExp(tab) }).first().click();
-  }
-  await s.page.getByRole("button", { name: /New test run/ }).click();
-  const set = s.page.locator("#runs-benchmark-suite");
-  const label = (await set.locator("option").allTextContents()).find((o) => o.startsWith("taskflow"));
-  if (label) {
-    await set.selectOption({ label });
-    await expect(s.page.locator("#runs-repository option:checked")).toHaveText("TaskFlow");
-  }
-  await s.page.keyboard.press("Escape");
+  await expect(s.page).toHaveURL(/\/app\/security/);
+  await expect(s.page.getByRole("heading", { name: "Security check", level: 1 })).toBeVisible();
+  await expect(s.page.getByText(/checks passed/)).toBeVisible({ timeout: 30_000 });
 });
 
 test("settings tabs", async () => {

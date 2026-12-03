@@ -32,7 +32,7 @@
 2. [Software Requirements Specification (SRS — IEEE 830)](#2-software-requirements-specification-srs--ieee-830)
    - [2.1 Purpose, Scope & Definitions](#21-purpose-scope--definitions)
    - [2.2 User Classes & Personas](#22-user-classes--personas)
-   - [2.3 Functional Requirements (FR-01 to FR-12)](#23-functional-requirements-fr-01-to-fr-12)
+   - [2.3 Functional Requirements (FR-01 to FR-13)](#23-functional-requirements-fr-01-to-fr-13)
    - [2.4 Non-Functional Requirements (NFR-01 to NFR-08)](#24-non-functional-requirements-nfr-01-to-nfr-08)
    - [2.5 System Constraints & Design Assumptions](#25-system-constraints--design-assumptions)
 3. [System Architecture & Engineering Design](#3-system-architecture--engineering-design)
@@ -47,7 +47,7 @@
    - [4.3 Information Retrieval & Calibration Metrics](#43-information-retrieval--calibration-metrics)
 5. [Technology Stack & Architectural Trade-off Analysis](#5-technology-stack--architectural-trade-off-analysis)
 6. [Empirical Results & Benchmark Validation](#6-empirical-results--benchmark-validation)
-   - [6.1 TaskFlow 30Q Codebase Ground Truth Evaluation](#61-taskflow-30q-codebase-ground-truth-evaluation)
+   - [6.1 Retrieval benchmark (TaskFlow, 30 questions)](#61-retrieval-benchmark-taskflow-30-questions)
    - [6.2 Phase 2 Seeded Vulnerability PR Review Suite](#62-phase-2-seeded-vulnerability-pr-review-suite)
 7. [Installation, Reproduction & Operations Guide](#7-installation-reproduction--operations-guide)
    - [7.1 Prerequisites](#71-prerequisites)
@@ -72,6 +72,7 @@ In contemporary software engineering organizations and open-source ecosystems, d
 RepoGPT addresses these challenges through a two-phased, agentic architecture:
 - **Phase 1: Deterministic Codebase Intelligence & Onboarding:** Ingests repositories via GitHub REST tarballs or zip archives, parses concrete syntax trees (Tree-sitter AST) across 5 primary programming languages, extracts structural symbol hierarchies, redacts recognisable secrets before indexing, and builds a vector index (ChromaDB or FAISS), a sparse lexical index (`bm25s`), and a file dependency graph (NetworkX). A LangGraph state machine orchestrates query routing, hybrid Reciprocal Rank Fusion, cross-encoder reranking, a context-sufficiency check with query reformulation, and answers whose `[S#]` citations are checked against the retrieved sources and scored with a four-factor confidence metric.
 - **Phase 2: Context-Aware Autonomous Pull Request Review:** Ingests unified git diffs, maps touched hunks to AST symbols, retrieves code from files that import or call the changed file (1-hop blast radius), runs Ruff static analysis (including its flake8-bandit `S` security rules), flags security and logic defects, and enforces a **Human-in-the-Loop** verification workflow prior to publishing comments to GitHub.
+- **Pre-deployment Security Check:** A plain-English report for people who are not security specialists. Before deploying, it answers three questions: are passwords and API keys hidden (keys typed into code, committed `.env` or private-key files, a `.gitignore` that misses `.env`), are there common security holes (SQL built from strings, unverified login tokens, `eval`, shell commands, HTTPS checks off, debug mode on, CORS open to every site, unsafe deserialisation, raw HTML, weak password hashing), and does the project follow good habits (tests, README, lockfile, `.env.example`). Each finding says why it matters and how to fix it, and links to the file and line. It reports where a secret is, never its value, and a short AI summary is written from the finding titles only.
 
 ---
 
@@ -79,7 +80,7 @@ RepoGPT addresses these challenges through a two-phased, agentic architecture:
 
 ### 2.1 Purpose, Scope & Definitions
 - **Purpose:** Specifies the functional and non-functional requirements for the RepoGPT system, serving as the formal reference for system implementation, acceptance testing, and academic project evaluation.
-- **Scope:** Covers repository ingestion, parsing, multi-index persistence, agentic question-answering, graph visualization, empirical evaluation, and human-in-the-loop PR review.
+- **Scope:** Covers repository ingestion, parsing, multi-index persistence, agentic question-answering, graph visualization, the pre-deployment security check, offline retrieval benchmarks, and human-in-the-loop PR review.
 - **Acronyms & Definitions:**
   - **AST (Abstract Syntax Tree):** A structural tree representation of the abstract syntactic structure of source code.
   - **RAG (Retrieval-Augmented Generation):** Enhancing LLM prompts with relevant external documents retrieved from an indexed knowledge base.
@@ -96,7 +97,7 @@ RepoGPT addresses these challenges through a two-phased, agentic architecture:
 3. **System Administrator / DevOps Lead:** Monitors worker queues, background job health, user accounts, system telemetry, and compliance audit logs.
 4. **Security & Compliance Auditor:** Examines automated secret redaction logs, STRIDE security controls, and ensures private repository isolation.
 
-### 2.3 Functional Requirements (FR-01 to FR-12)
+### 2.3 Functional Requirements (FR-01 to FR-13)
 
 ```
 +---------------------------------------------------------------------------------------------------------+
@@ -128,6 +129,9 @@ RepoGPT addresses these challenges through a two-phased, agentic architecture:
 |       |                                  | static analysis, and classify findings into 4 severity tiers.|
 | FR-12 | Human-in-the-Loop PR Approval    | Provide Accept/Reject/Edit controls; publish accepted review |
 |       |                                  | findings to GitHub PR comments via REST API.                 |
+| FR-13 | Pre-deployment Security Check    | Scan the repository snapshot for exposed secrets, committed  |
+|       |                                  | secret files, common vulnerabilities and missing good habits;|
+|       |                                  | explain each in plain English with file:line locations.      |
 +-------+----------------------------------+--------------------------------------------------------------+
 ```
 
@@ -136,7 +140,7 @@ RepoGPT addresses these challenges through a two-phased, agentic architecture:
 - **NFR-02 (Reliability & Fault Tolerance):** LLM calls retry with exponential backoff (3 attempts). Ingestion runs as a Celery task without automatic retries; a failed job is marked failed and can be retried from the admin console. Without an LLM API key the system runs on the deterministic offline provider.
 - **NFR-03 (Security & Zero Code Execution):** Ingested repositories are strictly treated as inert text. Under no circumstances does RepoGPT execute, compile, build, or run user repository scripts. Personal Access Tokens are encrypted at rest with Fernet (AES-128-CBC with HMAC-SHA256) and are never sent through the job queue.
 - **NFR-04 (Scalability & Multi-Tenancy):** Backend API and Celery workers are stateless, sharing persistence across MongoDB 8, Redis 7, and ChromaDB. Data is partitioned by `repo_id`, and every repository-scoped endpoint checks the caller's role on that repository, answering 404 for anything they cannot access (covered by `test_tenant_isolation.py`).
-- **NFR-05 (Usability & Accessibility):** Frontend UI must adhere to WCAG 2.1 AA standards, featuring a single light theme, responsive layouts, labelled form fields, accessible dialogs (focus trap, Escape), and keyboard access (global `Cmd+K` / `Ctrl+K` command palette).
+- **NFR-05 (Usability & Accessibility):** Frontend UI must adhere to WCAG 2.1 AA standards, featuring light and dark themes (a header toggle; the first visit follows the system setting), short page transitions that respect reduced-motion settings, responsive layouts, labelled form fields, accessible dialogs (focus trap, Escape), and keyboard access (global `Cmd+K` / `Ctrl+K` command palette).
 - **NFR-06 (Portability & Hardware Independence):** Core embedding generation uses `FastEmbed` ONNX CPU runtimes, eliminating mandatory GPU or CUDA hardware requirements for on-premise deployments.
 - **NFR-07 (Auditability & Compliance):** All authentication events, administrative operations, repository deletions, and PR review publications must write immutable records to the `audit_logs` collection.
 - **NFR-08 (Maintainability & Clean Architecture):** Layered architecture separating API routes (`app/api`), services (`app/services`), agent graphs (`app/agents`), persistence (`app/db`), schemas (`app/schemas`), and cross-cutting core (`app/core`).
@@ -399,7 +403,7 @@ During benchmarking, the evaluation harness calculates:
 | Frontend Framework | React 19 + Vite   | Next.js, Nuxt         | Fast client-side SPA rendering; instant HMR |
 |                    | TypeScript Strict |                       | dev experience; optimized Docker static build|
 | UI Styling System  | Tailwind CSS v4   | CSS Modules, MUI      | Modern utility-first CSS; strict responsive |
-|                    | Lucide Icons      |                       | layout; curated high-contrast light theme.  |
+|                    | Lucide Icons      |                       | layout; high-contrast light and dark themes.|
 +--------------------+-------------------+-----------------------+---------------------------------------------+
 ```
 
