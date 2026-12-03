@@ -810,7 +810,7 @@ export const ChatPage: React.FC = () => {
                       const row = document.getElementById(`source-${cite.dataset.cite}`);
                       row?.scrollIntoView({ block: "nearest" });
                       // A colour fade, not movement, so it also serves reduced-motion users.
-                      row?.animate([{ backgroundColor: "#dedeff" }, { backgroundColor: "transparent" }], {
+                      row?.animate([{ backgroundColor: "var(--color-emerald-100)" }, { backgroundColor: "transparent" }], {
                         duration: 1600,
                         easing: "ease-in",
                       });

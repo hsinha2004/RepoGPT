@@ -40,6 +40,7 @@ from app.schemas.repos import (
     SymbolResponse,
 )
 from app.schemas.retrieval import SearchRequest, SearchResponse
+from app.schemas.security import SecurityCheckResponse
 from app.services.analysis.entry_points import EntryPointDetector
 from app.services.analysis.overview import OverviewService
 from app.services.analysis.reading_order import ReadingOrderGenerator
@@ -935,3 +936,71 @@ async def get_repository_stats(
         languages=languages,
         file_counts_by_kind=counts_by_kind,
     )
+
+
+SECURITY_CHECK_CACHE_SECONDS = 24 * 3600
+
+
+@router.get(
+    "/{repo_id}/security-check",
+    response_model=SecurityCheckResponse,
+    summary="Plain-English pre-deploy security check",
+)
+async def get_security_check(
+    repo_id: str,
+    refresh: bool = Query(False),
+    user: dict[str, Any] = Depends(get_current_user),
+) -> SecurityCheckResponse:
+    """Leaked keys, committed secret files, risky code and good practice, explained for non-coders.
+
+    Cached per repository and commit for a day; ``refresh=true`` runs it again.
+    """
+    from app.db.redis import get_redis
+    from app.services.llm.factory import resolve_model_name
+    from app.services.security.report import build_report
+
+    repo_doc = await get_accessible_repo(repo_id, user, "viewer")
+    commit_sha = repo_doc.get("commit_sha")
+    if not commit_sha:
+        raise ConflictError("This repository hasn't finished importing yet.")
+    settings = get_settings()
+    snapshot_dir = os.path.realpath(
+        os.path.join(settings.DATA_DIR, "snapshots", repo_id, commit_sha)
+    )
+    if not os.path.isdir(snapshot_dir):
+        raise NotFoundError("The repository's files are not available. Try re-syncing it.")
+
+    key = f"security-check:{repo_id}:{commit_sha}"
+    try:
+        redis = get_redis()
+    except Exception:
+        redis = None
+    if redis is not None and not refresh:
+        try:
+            cached = await redis.get(key)
+        except Exception:
+            cached = None
+        if cached:
+            return SecurityCheckResponse.model_validate_json(cached)
+
+    # A fresh run makes one AI call for the summary: count it like a question.
+    await check_and_consume_quota(str(user["_id"]), "questions")
+    try:
+        llm = get_llm_provider(settings)
+    except Exception:
+        llm = None
+    report = await build_report(
+        repo_id=repo_id,
+        commit_sha=commit_sha,
+        snapshot_dir=snapshot_dir,
+        llm=llm,
+        model=resolve_model_name(settings, fast=True),
+        max_files=settings.MAX_FILES,
+        max_bytes=settings.MAX_FILE_SIZE_KB * 1024,
+    )
+    if redis is not None:
+        try:
+            await redis.set(key, report.model_dump_json(), ex=SECURITY_CHECK_CACHE_SECONDS)
+        except Exception:
+            logger.warning("security_check_cache_write_failed")
+    return report

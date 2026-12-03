@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import {
   FolderGit2,
-  BarChart3,
+  ShieldCheck,
   Settings,
   ShieldAlert,
   Search,
@@ -20,7 +20,10 @@ import {
 import { useAuthStore } from "../../stores/authStore";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient, authFetch } from "../../api/client";
+import { AnimatePresence, motion } from "motion/react";
 import { CommandPalette } from "./CommandPalette";
+import { RouteFade } from "./RouteFade";
+import { ThemeToggle } from "../ui/ThemeToggle";
 
 export const AppLayout: React.FC = () => {
   const location = useLocation();
@@ -104,7 +107,7 @@ export const AppLayout: React.FC = () => {
 
   const navItems = [
     { label: "Repositories", path: "/app", icon: FolderGit2 },
-    { label: "Evaluation", path: "/app/evaluation", icon: BarChart3 },
+    { label: "Security check", path: "/app/security", icon: ShieldCheck },
     { label: "Settings", path: "/app/settings", icon: Settings },
   ];
 
@@ -132,7 +135,7 @@ export const AppLayout: React.FC = () => {
       className={`${isWorkbenchView ? "h-dvh overflow-clip" : "min-h-dvh"} bg-zinc-50 text-zinc-900 flex font-sans antialiased`}
     >
       {/* Sidebar - Desktop */}
-      <aside className="hidden md:flex w-56 bg-zinc-950 text-white flex-col justify-between shrink-0 sticky top-0 h-dvh">
+      <aside className="keep-light hidden md:flex w-56 bg-zinc-950 text-white flex-col justify-between shrink-0 sticky top-0 h-dvh">
         <div>
           {/* Brand Logo Header */}
           <div className="h-16 border-b border-zinc-800 px-5 flex items-center justify-between">
@@ -253,6 +256,7 @@ export const AppLayout: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
+            <ThemeToggle />
             {/* Mobile Search Button */}
             <button
               type="button"
@@ -314,8 +318,17 @@ export const AppLayout: React.FC = () => {
         )}
 
         {/* Mobile Navigation Drawer */}
-        {mobileMenuOpen && (
-          <div className="md:hidden border-b border-zinc-200 bg-white p-4 space-y-3 shadow-md">
+        <AnimatePresence initial={false}>
+          {mobileMenuOpen && (
+            <motion.div
+              key="mobile-menu"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              className="md:hidden overflow-hidden border-b border-zinc-200 bg-white"
+            >
+              <div className="p-4 space-y-3">
             <div className="flex items-center gap-3 px-2 py-1 border-b border-zinc-200 pb-3 mb-2">
               <img src="/logo-mark-64.png" alt="" className="size-8 object-contain" />
               <div>
@@ -328,15 +341,17 @@ export const AppLayout: React.FC = () => {
                   key={item.path}
                   to={item.path}
                   onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
+                  className="flex items-center gap-3 px-3 py-2 text-sm text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
                 >
                   <item.icon className="w-4 h-4" />
                   <span>{item.label}</span>
                 </Link>
               ))}
             </nav>
-          </div>
-        )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Main Content Area */}
         <main
@@ -359,7 +374,13 @@ export const AppLayout: React.FC = () => {
               </Link>
             </div>
           ) : (
-            <Outlet />
+            <RouteFade
+              // Same page with a different chat open: no fade.
+              routeKey={location.pathname.split("/").slice(0, 5).join("/")}
+              className={isWorkbenchView ? "flex-1 min-h-0 flex flex-col" : undefined}
+            >
+              <Outlet />
+            </RouteFade>
           )}
         </main>
 

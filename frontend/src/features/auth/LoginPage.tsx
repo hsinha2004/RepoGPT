@@ -1,5 +1,7 @@
 import React, { useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
+import { SlideLink } from "../../components/layout/SlideLink";
+import { AuthLayout } from "./AuthLayout";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -58,26 +60,7 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-dvh bg-zinc-50 text-zinc-900 flex flex-col justify-center items-center px-4 font-sans">
-      <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <Link to="/" className="inline-flex flex-col items-center gap-2 mb-4 group">
-            <img
-              src="/logo-mark.png"
-              alt="RepoGPT Logo"
-              className="h-20 object-contain drop-shadow-md transition-transform hover:scale-105"
-            />
-            <span className="font-bold text-2xl tracking-tight text-zinc-950">
-              Repo<span className="text-emerald-700">GPT</span>
-            </span>
-          </Link>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-950 text-balance">Sign in to your account</h1>
-          <p className="text-sm text-zinc-600 mt-1 text-pretty">
-            Pick up where you left off with your repositories
-          </p>
-        </div>
-
-        <div className="bg-white border border-zinc-200 rounded-xl p-7">
+    <AuthLayout title="Sign in to your account" subtitle="Pick up where you left off with your repositories">
           {serverError && (
             <div role="alert" className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 flex items-center gap-2 text-sm text-red-700">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -138,12 +121,10 @@ export const LoginPage: React.FC = () => {
 
           <div className="mt-6 pt-6 border-t border-zinc-200 text-center text-xs text-zinc-600">
             Don't have an account?{" "}
-            <Link to="/register" className="text-emerald-700 hover:text-emerald-800 font-semibold">
+            <SlideLink to="/register" className="text-emerald-700 hover:text-emerald-800 font-semibold">
               Create an account
-            </Link>
+            </SlideLink>
           </div>
-        </div>
-      </div>
-    </div>
+    </AuthLayout>
   );
 };

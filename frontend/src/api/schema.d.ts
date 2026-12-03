@@ -567,6 +567,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/repos/{repo_id}/security-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Plain-English pre-deploy security check
+         * @description Leaked keys, committed secret files, risky code and good practice, explained for non-coders.
+         *
+         *     Cached per repository and commit for a day; ``refresh=true`` runs it again.
+         */
+        get: operations["get_security_check_api_v1_repos__repo_id__security_check_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -2708,6 +2730,74 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /** SecurityCheckResponse */
+        SecurityCheckResponse: {
+            /** Repo Id */
+            repo_id: string;
+            /** Commit Sha */
+            commit_sha?: string | null;
+            /** Files Checked */
+            files_checked: number;
+            verdict: components["schemas"]["SecurityVerdict"];
+            /** Summary */
+            summary: string;
+            /** Summary By Ai */
+            summary_by_ai: boolean;
+            /** Findings */
+            findings: components["schemas"]["SecurityFinding"][];
+            /** Checked At */
+            checked_at: string;
+        };
+        /** SecurityFinding */
+        SecurityFinding: {
+            /** Id */
+            id: string;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "urgent" | "should_fix" | "tip";
+            /** Title */
+            title: string;
+            /** Why It Matters */
+            why_it_matters: string;
+            /** How To Fix */
+            how_to_fix: string;
+            /** Passed */
+            passed: boolean;
+            /**
+             * Locations
+             * @default []
+             */
+            locations: components["schemas"]["SecurityLocation"][];
+            /** Detail */
+            detail?: string | null;
+        };
+        /** SecurityLocation */
+        SecurityLocation: {
+            /** Path */
+            path: string;
+            /** Line */
+            line?: number | null;
+        };
+        /** SecurityVerdict */
+        SecurityVerdict: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "almost" | "not_ready";
+            /** Headline */
+            headline: string;
+            /** Urgent */
+            urgent: number;
+            /** Should Fix */
+            should_fix: number;
+            /** Tips */
+            tips: number;
+            /** Passed */
+            passed: number;
+        };
         /** SendMessageRequest */
         SendMessageRequest: {
             /** Content */
@@ -4124,6 +4214,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RepoStatsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_security_check_api_v1_repos__repo_id__security_check_get: {
+        parameters: {
+            query?: {
+                refresh?: boolean;
+            };
+            header?: never;
+            path: {
+                repo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityCheckResponse"];
                 };
             };
             /** @description Validation Error */

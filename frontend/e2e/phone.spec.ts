@@ -19,7 +19,7 @@ const noSideScroll = async () =>
 test("menu opens the main pages", async () => {
   await s.page.goto("/app");
   await s.page.getByRole("button", { name: "Toggle mobile navigation" }).click();
-  await expect(s.page.getByRole("link", { name: "Evaluation" })).toBeVisible();
+  await expect(s.page.getByRole("link", { name: "Security check" })).toBeVisible();
   await noSideScroll();
 });
 

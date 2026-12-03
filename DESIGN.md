@@ -200,10 +200,19 @@ somewhere, which is ultramarine. A ready badge is green, never ultramarine; a fo
 ink weight, never a hue.
 
 **The Ink Ramp Rule.** Categorical data (language shares, folder groups) is drawn in ink weights
-by rank: `#0a0a0a`, `#383834`, `#63635c`, `#94948c`, `#bdbdb4`, `#d9d9d1`, with labels carrying
+by rank: `zinc-950`, `700`, `500`, `400`, `300`, `200` (as `var(--color-zinc-…)`), with labels carrying
 identity. Solid, light and dashed borders separate groups when there are more than the ramp holds.
 
 **The No Wash Rule.** No gradients, tinted glows or second accent in UI chrome.
+
+### Dark
+A toggle (sun/moon, in the app header, the landing header and the sign-in pages) switches
+`data-theme` on `<html>` between `light` and `dark`. The first visit follows the system setting; the
+choice is saved in `localStorage` (`repogpt-theme`). `public/theme-init.js` applies it before first
+paint so dark never flashes white. Dark is the same world printed in negative: `index.css` flips the
+values behind the `zinc`, `emerald`, `white` and status class names, so pages need no `dark:`
+classes. Never hard-code a hex in a component: use `var(--color-…)` (SVG attributes accept it).
+The black shell (desktop rail, landing header) stays black in both themes via `.keep-light`.
 
 ## Typography
 
@@ -392,6 +401,12 @@ the same `cubic-bezier(0.16, 1, 0.3, 1)` ease:
 - **Signature:** when the import graph is 40% visible its arrows draw in, then the files appear
   from least to most important, ending on `config.py` with one ultramarine pulse.
 - The app keeps its rule: no scroll-triggered entrances inside working screens.
+
+**Page changes** fade in (`RouteFade`: opacity and a 6px rise, 320ms, `cubic-bezier(0.33, 1, 0.68, 1)`;
+fade only under reduced motion): landing, sign-in and sign-up into each other, and inside the app
+only the page area, never the rail. Opening another chat on the same page does not fade. The
+mobile menu opens and closes by height and opacity (200ms). The route spinner appears only after
+200ms, and switching theme cross-fades the page (View Transitions, 220ms).
 
 ## Do's and Don'ts
 

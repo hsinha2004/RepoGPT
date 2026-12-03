@@ -91,7 +91,7 @@ interface RepoStats {
   file_counts_by_kind: Record<string, number>;
 }
 
-const INK_RAMP = ["#0a0a0a", "#383834", "#63635c", "#94948c", "#bdbdb4", "#d9d9d1"];
+const INK_RAMP = ["var(--color-zinc-950)", "var(--color-zinc-700)", "var(--color-zinc-500)", "var(--color-zinc-400)", "var(--color-zinc-300)", "var(--color-zinc-200)"];
 
 export const OverviewPage: React.FC = () => {
   const { repoId } = useParams<{ repoId: string }>();
