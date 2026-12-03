@@ -87,3 +87,6 @@ RepoGPT_product_demo_video_*.mp4
 
 # Playwright e2e: account state written by global-setup
 frontend/e2e/.state/
+
+# Demo video projects and renders (the shipped video is frontend/public/demo.mp4)
+demo-video/
