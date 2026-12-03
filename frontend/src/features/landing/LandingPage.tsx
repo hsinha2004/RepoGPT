@@ -2,9 +2,9 @@ import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { SlideLink } from "../../components/layout/SlideLink";
 import { ThemeToggle } from "../../components/ui/ThemeToggle";
-import { ArrowRight, Play, X } from "lucide-react";
-import { AnimatePresence, motion, useInView, useReducedMotion, useScroll, useTransform } from "motion/react";
-import { DialogOverlay } from "../../components/ui/DialogOverlay";
+import { ArrowRight } from "lucide-react";
+import { motion, useInView, useReducedMotion, useScroll, useTransform } from "motion/react";
+import { DemoSection } from "./DemoLaptop";
 
 /*
  * Everything shown on this page is taken from the TaskFlow sample repository
@@ -492,14 +492,6 @@ const FACTS = [
 ];
 
 export const LandingPage: React.FC = () => {
-  const [isDemoOpen, setIsDemoOpen] = useState(false);
-  const [videoFailed, setVideoFailed] = useState(false);
-
-  const openDemo = () => {
-    setVideoFailed(false);
-    setIsDemoOpen(true);
-  };
-
   return (
     <div className="flex min-h-dvh flex-col bg-zinc-50 text-zinc-900">
       <header className="keep-light sticky top-0 z-50 bg-zinc-950 text-white">
@@ -516,15 +508,9 @@ export const LandingPage: React.FC = () => {
             <a href="#how-it-works" className="hidden text-sm text-zinc-300 transition-colors hover:text-white md:inline">
               How it works
             </a>
-            <button
-              type="button"
-              id="top-nav-demo-btn"
-              data-testid="top-nav-demo-btn"
-              onClick={openDemo}
-              className="hidden cursor-pointer text-sm text-zinc-300 transition-colors hover:text-white md:inline"
-            >
-              Watch demo
-            </button>
+            <a href="#demo" className="hidden text-sm text-zinc-300 transition-colors hover:text-white md:inline">
+              Demo
+            </a>
             <ThemeToggle className="border-zinc-700 text-zinc-300 hover:text-white hover:border-zinc-500" />
             <SlideLink to="/login" className="whitespace-nowrap text-sm font-medium text-white transition-colors hover:text-zinc-300">
               Sign in
@@ -562,16 +548,6 @@ export const LandingPage: React.FC = () => {
                 Get started
                 <ArrowRight aria-hidden="true" className="size-4 transition-transform group-hover:translate-x-0.5" />
               </SlideLink>
-              <button
-                type="button"
-                id="hero-view-demo-btn"
-                data-testid="hero-view-demo-btn"
-                onClick={openDemo}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-zinc-300 bg-white px-5 py-3 font-medium text-zinc-900 transition-colors hover:border-zinc-400 hover:bg-zinc-50"
-              >
-                <Play aria-hidden="true" className="size-4 fill-emerald-700 text-emerald-700" />
-                Watch demo
-              </button>
             </Rise>
             <Rise delay={0.24}>
             <p className="mt-8 text-sm text-zinc-500">
@@ -587,6 +563,9 @@ export const LandingPage: React.FC = () => {
             </p>
           </HeroCard>
         </section>
+
+        {/* Demo: the product video on a laptop that opens as it scrolls into view. */}
+        <DemoSection />
 
         {/* Product: three real outputs, not three feature cards. */}
         <section id="product" className="scroll-mt-16 border-t-2 border-zinc-950 py-20 lg:py-28">
@@ -783,88 +762,6 @@ export const LandingPage: React.FC = () => {
         </div>
       </footer>
 
-      <AnimatePresence>
-        {isDemoOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-[200]"
-          >
-            <DialogOverlay
-              animate={false}
-              label="RepoGPT product demo"
-              onClose={() => setIsDemoOpen(false)}
-              className="flex h-full items-center justify-center p-4 outline-none md:p-8"
-            >
-              <div
-                id="demo-video-modal"
-                data-testid="demo-video-modal"
-                aria-hidden="true"
-                className="absolute inset-0 bg-zinc-950/70"
-                onClick={() => setIsDemoOpen(false)}
-              />
-              <motion.div
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 12 }}
-                transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-                className="relative flex w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-overlay"
-              >
-                <div className="flex h-12 shrink-0 items-center justify-between border-b border-zinc-200 bg-zinc-50 px-4">
-                  <span className="text-sm font-semibold text-zinc-950">Product walkthrough</span>
-                  <button
-                    type="button"
-                    id="close-demo-modal-btn"
-                    data-testid="close-demo-modal-btn"
-                    onClick={() => setIsDemoOpen(false)}
-                    className="cursor-pointer rounded-md p-1.5 text-zinc-500 transition-colors hover:bg-zinc-200 hover:text-zinc-900"
-                    aria-label="Close demo video"
-                  >
-                    <X className="size-5" />
-                  </button>
-                </div>
-
-                <div className="relative flex aspect-video w-full items-center justify-center bg-zinc-950">
-                  {videoFailed ? (
-                    <p className="px-6 text-center text-sm text-zinc-300">
-                      The demo video couldn't be loaded. Try again later, or create an account to explore the
-                      product directly.
-                    </p>
-                  ) : (
-                    <video
-                      id="demo-video-player"
-                      data-testid="demo-video-player"
-                      src="/demo.mp4?v=3" /* bump ?v= whenever demo.mp4 changes, or browsers keep showing the cached video */
-                      controls
-                      autoPlay
-                      playsInline
-                      preload="metadata"
-                      onError={() => setVideoFailed(true)}
-                      className="h-full w-full object-contain"
-                    />
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 bg-zinc-50 px-4 py-3 text-xs text-zinc-600">
-                  <span>
-                    Press <kbd className="rounded border border-zinc-300 bg-white px-1.5 py-0.5 font-mono text-[11px] text-zinc-700">Esc</kbd> or
-                    click outside to close
-                  </span>
-                  <SlideLink
-                    to="/register"
-                    onClick={() => setIsDemoOpen(false)}
-                    className="rounded-md bg-emerald-700 px-3.5 py-1.5 font-medium text-white transition-colors hover:bg-emerald-800"
-                  >
-                    Get started
-                  </SlideLink>
-                </div>
-              </motion.div>
-            </DialogOverlay>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 };
