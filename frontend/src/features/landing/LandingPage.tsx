@@ -836,7 +836,7 @@ export const LandingPage: React.FC = () => {
                     <video
                       id="demo-video-player"
                       data-testid="demo-video-player"
-                      src="/demo.mp4"
+                      src="/demo.mp4?v=3" /* bump ?v= whenever demo.mp4 changes, or browsers keep showing the cached video */
                       controls
                       autoPlay
                       playsInline
