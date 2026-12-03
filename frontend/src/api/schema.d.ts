@@ -1326,7 +1326,10 @@ export interface components {
         };
         /** Body_upload_repository_archive_api_v1_repos_upload_post */
         Body_upload_repository_archive_api_v1_repos_upload_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Display Name */
             display_name?: string | null;
