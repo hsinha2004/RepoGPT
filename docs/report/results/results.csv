@@ -1,0 +1,151 @@
+question_id,category,strategy,question,expected_intent,predicted_intent,hit_at_5,reciprocal_rank,citation_valid,citation_precision,citation_recall,must_mention_coverage,answer_correct,confidence,latency_ms,tokens,cost_usd
+q01,locate,auto,Where is the JWT access token created?,locate,locate,True,1.0,False,0.0,0.0,1.0,True,0.2739,7875.59,635,0.0
+q02,locate,auto,Where is the password verification function implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.77,5245.41,457,0.0
+q03,locate,auto,Where are the user registration and login routes defined?,locate,explain,True,1.0,False,0.0,0.0,1.0,True,0.2527,5930.18,518,0.0
+q04,locate,auto,Where is the current user authentication dependency defined?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.7553,5174.47,517,0.0
+q05,locate,auto,Where is the TaskRepository class defined?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.8439,4231.55,379,0.0
+q06,locate,auto,Where is the task search method implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.7619,4563.09,544,0.0
+q07,explain,auto,What does TaskService.list_overdue do?,explain,explain,True,1.0,True,1.0,1.0,0.5,False,0.8395,6554.34,601,0.0
+q08,locate,auto,Where is task completion handled in the service layer?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.6078,7306.83,564,0.0
+q09,locate,auto,Where are the task API route endpoints registered?,locate,explain,True,0.3333,True,1.0,1.0,0.0,False,0.7501,5451.28,408,0.0
+q10,locate,auto,Where is the email notification reminder function implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.7785,4412.59,549,0.0
+q11,locate,auto,Where is the database engine and session initialized?,locate,locate,True,0.2,False,0.0,0.0,1.0,True,0.2501,4674.89,545,0.0
+q12,locate,auto,Where are the SQLAlchemy database models User and Task defined?,locate,explain,True,0.25,False,0.0,0.0,1.0,True,0.2508,4679.66,486,0.0
+q13,locate,auto,Where is the FastAPI application instance created?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.7639,5465.79,538,0.0
+q14,config,auto,Where is backend application settings loaded from environment?,config,locate,True,1.0,False,0.0,0.0,1.0,True,0.2579,3617.88,428,0.0
+q15,locate,auto,Where are authentication unit tests implemented?,locate,explain,True,1.0,False,0.0,0.0,0.0,False,0.25,5039.41,536,0.0
+q16,locate,auto,Where are the task unit tests located?,locate,explain,True,1.0,True,0.0,0.0,0.0,False,0.6429,3582.45,405,0.0
+q17,locate,auto,Where is the frontend API client wrapper defined?,locate,locate,True,1.0,True,0.0,0.0,0.0,False,0.7582,2399.41,323,0.0
+q18,locate,auto,Where are frontend task API functions defined?,locate,explain,True,1.0,True,0.0,0.0,0.0,False,0.7696,4254.16,325,0.0
+q19,locate,auto,Where is the useAuth authentication hook implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.7531,4228.54,416,0.0
+q20,locate,auto,Where is the React LoginPage component implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.6626,4371.97,443,0.0
+q21,locate,auto,Where is the React TasksPage component implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.7639,4459.3,489,0.0
+q22,locate,auto,Where is the TaskItem UI component defined?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.7964,4641.39,351,0.0
+q23,locate,auto,Where is the Go background reminder worker entrypoint?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.7635,3961.26,368,0.0
+q24,locate,auto,Where is the background scheduler implemented in Go?,locate,locate,True,0.5,False,0.0,0.0,0.0,False,0.2612,6174.87,544,0.0
+q25,locate,auto,Where is the ReportGenerator class defined in Java?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.8642,3512.29,445,0.0
+q26,locate,auto,Where is the CSV exporter implemented in Java?,locate,locate,True,1.0,False,0.0,0.0,1.0,True,0.2792,4241.9,396,0.0
+q27,flow,auto,How does a request to create a task flow from React to the database?,flow,flow,True,0.5,False,0.0,0.0,0.3333,False,0.2846,15863.16,956,0.0
+q28,architecture,auto,What is the overall architecture and high-level design of TaskFlow?,architecture,architecture,True,1.0,True,1.0,0.5,0.3333,False,1.0,3537.46,518,0.0
+q29,config,auto,How do I run the project and services with Docker Compose?,config,config,True,1.0,False,0.0,0.0,1.0,True,0.4604,2646.26,636,0.0
+q30,config,auto,How are environment variables and configuration settings structured?,config,config,True,0.5,False,0.0,0.0,1.0,True,0.4689,8213.46,675,0.0
+q01,locate,hybrid,Where is the JWT access token created?,locate,locate,True,1.0,False,0.0,0.0,1.0,True,0.485,6401.17,732,0.0
+q02,locate,hybrid,Where is the password verification function implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.9905,1287.49,447,0.0
+q03,locate,hybrid,Where are the user registration and login routes defined?,locate,explain,True,1.0,False,0.0,0.0,0.5,False,0.4536,1196.8,438,0.0
+q04,locate,hybrid,Where is the current user authentication dependency defined?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.9919,1666.18,563,0.0
+q05,locate,hybrid,Where is the TaskRepository class defined?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.9623,915.8,416,0.0
+q06,locate,hybrid,Where is the task search method implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,1.0,1475.9,476,0.0
+q07,explain,hybrid,What does TaskService.list_overdue do?,explain,explain,True,1.0,True,1.0,1.0,0.5,False,1.0,2398.76,544,0.0
+q08,locate,hybrid,Where is task completion handled in the service layer?,locate,locate,True,0.5,True,1.0,1.0,1.0,True,0.9582,1919.08,477,0.0
+q09,locate,hybrid,Where are the task API route endpoints registered?,locate,explain,False,0.1429,False,0.0,0.0,1.0,True,0.4583,2466.63,445,0.0
+q10,locate,hybrid,Where is the email notification reminder function implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.9968,1345.91,541,0.0
+q11,locate,hybrid,Where is the database engine and session initialized?,locate,locate,True,0.3333,True,1.0,1.0,1.0,True,0.9568,2219.19,547,0.0
+q12,locate,hybrid,Where are the SQLAlchemy database models User and Task defined?,locate,explain,True,1.0,True,1.0,1.0,1.0,True,0.992,952.65,539,0.0
+q13,locate,hybrid,Where is the FastAPI application instance created?,locate,locate,True,1.0,False,0.0,0.0,1.0,True,0.4758,3137.33,588,0.0
+q14,config,hybrid,Where is backend application settings loaded from environment?,config,locate,True,1.0,True,0.25,1.0,1.0,True,0.9479,3533.67,617,0.0
+q15,locate,hybrid,Where are authentication unit tests implemented?,locate,explain,True,0.5,True,1.0,1.0,0.0,False,0.9767,728.26,286,0.0
+q16,locate,hybrid,Where are the task unit tests located?,locate,explain,True,1.0,True,0.3333,1.0,0.0,False,0.8765,2354.59,451,0.0
+q17,locate,hybrid,Where is the frontend API client wrapper defined?,locate,locate,True,1.0,True,1.0,1.0,0.0,False,0.9905,839.05,414,0.0
+q18,locate,hybrid,Where are frontend task API functions defined?,locate,explain,True,1.0,True,1.0,1.0,1.0,True,0.992,1448.85,373,0.0
+q19,locate,hybrid,Where is the useAuth authentication hook implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.9937,878.61,456,0.0
+q20,locate,hybrid,Where is the React LoginPage component implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.9937,1276.85,472,0.0
+q21,locate,hybrid,Where is the React TasksPage component implemented?,locate,locate,True,1.0,True,0.0,0.0,1.0,True,0.8512,1286.14,514,0.0
+q22,locate,hybrid,Where is the TaskItem UI component defined?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.9952,957.47,480,0.0
+q23,locate,hybrid,Where is the Go background reminder worker entrypoint?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,1.0,2440.49,470,0.0
+q24,locate,hybrid,Where is the background scheduler implemented in Go?,locate,locate,True,0.5,True,1.0,1.0,0.0,False,0.9829,1644.58,512,0.0
+q25,locate,hybrid,Where is the ReportGenerator class defined in Java?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,1.0,1283.2,454,0.0
+q26,locate,hybrid,Where is the CSV exporter implemented in Java?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,1.0,1815.64,456,0.0
+q27,flow,hybrid,How does a request to create a task flow from React to the database?,flow,flow,False,0.1667,False,0.0,0.0,0.3333,False,0.3065,8798.54,786,0.0
+q28,architecture,hybrid,What is the overall architecture and high-level design of TaskFlow?,architecture,architecture,False,0.1667,False,0.0,0.0,1.0,True,0.3875,2593.17,579,0.0
+q29,config,hybrid,How do I run the project and services with Docker Compose?,config,config,True,1.0,False,0.0,0.0,1.0,True,0.4604,2878.41,648,0.0
+q30,config,hybrid,How are environment variables and configuration settings structured?,config,config,True,0.5,False,0.0,0.0,1.0,True,0.4689,8111.97,690,0.0
+q01,locate,hybrid_rerank,Where is the JWT access token created?,locate,locate,True,1.0,True,1.0,1.0,0.5,False,0.8104,7036.91,577,0.0
+q02,locate,hybrid_rerank,Where is the password verification function implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.77,6990.09,457,0.0
+q03,locate,hybrid_rerank,Where are the user registration and login routes defined?,locate,explain,True,1.0,False,0.0,0.0,1.0,True,0.2527,5124.21,496,0.0
+q04,locate,hybrid_rerank,Where is the current user authentication dependency defined?,locate,locate,True,1.0,False,0.0,0.0,1.0,True,0.252,7496.06,591,0.0
+q05,locate,hybrid_rerank,Where is the TaskRepository class defined?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.8439,4082.29,378,0.0
+q06,locate,hybrid_rerank,Where is the task search method implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.7619,5414.73,573,0.0
+q07,explain,hybrid_rerank,What does TaskService.list_overdue do?,explain,explain,True,1.0,True,1.0,1.0,0.5,False,0.8395,5868.89,579,0.0
+q08,locate,hybrid_rerank,Where is task completion handled in the service layer?,locate,locate,True,1.0,False,0.0,0.0,1.0,True,0.2505,8103.96,588,0.0
+q09,locate,hybrid_rerank,Where are the task API route endpoints registered?,locate,explain,True,0.3333,True,1.0,1.0,0.0,False,0.7501,4696.05,395,0.0
+q10,locate,hybrid_rerank,Where is the email notification reminder function implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.7785,3971.89,549,0.0
+q11,locate,hybrid_rerank,Where is the database engine and session initialized?,locate,locate,True,0.2,False,0.0,0.0,1.0,True,0.2501,4454.39,536,0.0
+q12,locate,hybrid_rerank,Where are the SQLAlchemy database models User and Task defined?,locate,explain,True,0.25,False,0.0,0.0,1.0,True,0.2508,5639.72,518,0.0
+q13,locate,hybrid_rerank,Where is the FastAPI application instance created?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.7639,6256.45,555,0.0
+q14,config,hybrid_rerank,Where is backend application settings loaded from environment?,config,locate,True,1.0,True,1.0,1.0,1.0,True,0.7595,3356.51,415,0.0
+q15,locate,hybrid_rerank,Where are authentication unit tests implemented?,locate,explain,True,1.0,False,0.0,0.0,0.0,False,0.25,5031.12,522,0.0
+q16,locate,hybrid_rerank,Where are the task unit tests located?,locate,explain,True,1.0,True,0.0,0.0,0.0,False,0.6072,4538.62,453,0.0
+q17,locate,hybrid_rerank,Where is the frontend API client wrapper defined?,locate,locate,True,1.0,True,0.0,0.0,0.0,False,0.7582,2099.94,323,0.0
+q18,locate,hybrid_rerank,Where are frontend task API functions defined?,locate,explain,True,1.0,False,0.0,0.0,1.0,True,0.296,7931.98,453,0.0
+q19,locate,hybrid_rerank,Where is the useAuth authentication hook implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.7531,4227.34,416,0.0
+q20,locate,hybrid_rerank,Where is the React LoginPage component implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.7697,4226.79,434,0.0
+q21,locate,hybrid_rerank,Where is the React TasksPage component implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.7639,4585.95,489,0.0
+q22,locate,hybrid_rerank,Where is the TaskItem UI component defined?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.7964,4504.22,346,0.0
+q23,locate,hybrid_rerank,Where is the Go background reminder worker entrypoint?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.7635,3453.32,349,0.0
+q24,locate,hybrid_rerank,Where is the background scheduler implemented in Go?,locate,locate,True,0.5,False,0.0,0.0,0.0,False,0.2612,5140.87,503,0.0
+q25,locate,hybrid_rerank,Where is the ReportGenerator class defined in Java?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.8642,9317.69,450,0.0
+q26,locate,hybrid_rerank,Where is the CSV exporter implemented in Java?,locate,locate,True,1.0,False,0.0,0.0,1.0,True,0.2792,6726.46,396,0.0
+q27,flow,hybrid_rerank,How does a request to create a task flow from React to the database?,flow,flow,True,0.5,False,0.0,0.0,0.3333,False,0.2846,15917.24,932,0.0
+q28,architecture,hybrid_rerank,What is the overall architecture and high-level design of TaskFlow?,architecture,architecture,True,1.0,False,0.0,0.0,1.0,True,0.2558,18430.69,493,0.0
+q29,config,hybrid_rerank,How do I run the project and services with Docker Compose?,config,config,True,1.0,False,0.0,0.0,1.0,True,0.2678,21111.03,908,0.0
+q30,config,hybrid_rerank,How are environment variables and configuration settings structured?,config,config,True,0.5,False,0.0,0.0,1.0,True,0.2571,8743.89,584,0.0
+q01,locate,keyword,Where is the JWT access token created?,locate,locate,True,1.0,True,0.0,0.0,0.5,False,0.9693,9280.45,583,0.0
+q02,locate,keyword,Where is the password verification function implemented?,locate,locate,True,0.3333,True,1.0,1.0,1.0,True,0.9842,1450.35,457,0.0
+q03,locate,keyword,Where are the user registration and login routes defined?,locate,explain,True,1.0,False,0.0,0.0,1.0,True,0.4895,1534.02,560,0.0
+q04,locate,keyword,Where is the current user authentication dependency defined?,locate,locate,True,0.5,False,0.0,0.0,1.0,True,0.492,1527.27,545,0.0
+q05,locate,keyword,Where is the TaskRepository class defined?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,0.9842,1030.9,391,0.0
+q06,locate,keyword,Where is the task search method implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,1.0,1793.69,479,0.0
+q07,explain,keyword,What does TaskService.list_overdue do?,explain,explain,True,1.0,True,1.0,1.0,0.5,False,1.0,1733.11,535,0.0
+q08,locate,keyword,Where is task completion handled in the service layer?,locate,locate,True,0.25,False,0.0,0.0,1.0,True,0.492,2072.2,498,0.0
+q09,locate,keyword,Where are the task API route endpoints registered?,locate,explain,False,0.0,False,0.0,0.0,1.0,True,0.492,5091.09,601,0.0
+q10,locate,keyword,Where is the email notification reminder function implemented?,locate,locate,True,1.0,False,0.0,0.0,1.0,True,0.4869,4563.25,652,0.0
+q11,locate,keyword,Where is the database engine and session initialized?,locate,locate,False,0.125,False,0.0,0.0,0.0,False,0.492,2666.37,510,0.0
+q12,locate,keyword,Where are the SQLAlchemy database models User and Task defined?,locate,explain,True,1.0,True,1.0,1.0,1.0,True,1.0,969.58,537,0.0
+q13,locate,keyword,Where is the FastAPI application instance created?,locate,locate,True,1.0,False,0.0,0.0,1.0,True,0.4895,2669.41,528,0.0
+q14,config,keyword,Where is backend application settings loaded from environment?,config,locate,True,1.0,True,0.0,0.0,1.0,True,0.9296,2367.91,607,0.0
+q15,locate,keyword,Where are authentication unit tests implemented?,locate,explain,True,0.3333,True,0.0,0.0,0.0,False,1.0,1120.38,363,0.0
+q16,locate,keyword,Where are the task unit tests located?,locate,explain,True,1.0,True,0.0,0.0,0.0,False,0.9693,1432.27,427,0.0
+q17,locate,keyword,Where is the frontend API client wrapper defined?,locate,locate,True,0.5,True,1.0,1.0,0.0,False,0.9842,1607.05,362,0.0
+q18,locate,keyword,Where are frontend task API functions defined?,locate,explain,True,1.0,True,1.0,1.0,1.0,True,0.988,1465.34,317,0.0
+q19,locate,keyword,Where is the useAuth authentication hook implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,1.0,919.55,450,0.0
+q20,locate,keyword,Where is the React LoginPage component implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,1.0,3106.59,528,0.0
+q21,locate,keyword,Where is the React TasksPage component implemented?,locate,locate,True,1.0,True,0.0,0.0,1.0,True,0.9693,1334.26,474,0.0
+q22,locate,keyword,Where is the TaskItem UI component defined?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,1.0,1008.65,481,0.0
+q23,locate,keyword,Where is the Go background reminder worker entrypoint?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,1.0,2923.21,484,0.0
+q24,locate,keyword,Where is the background scheduler implemented in Go?,locate,locate,True,0.5,False,0.0,0.0,0.0,False,0.4759,1760.78,511,0.0
+q25,locate,keyword,Where is the ReportGenerator class defined in Java?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,1.0,1420.67,458,0.0
+q26,locate,keyword,Where is the CSV exporter implemented in Java?,locate,locate,True,1.0,False,0.0,0.0,1.0,True,0.4724,2382.39,470,0.0
+q27,flow,keyword,How does a request to create a task flow from React to the database?,flow,flow,True,0.3333,False,0.0,0.0,0.3333,False,0.3122,7975.41,658,0.0
+q28,architecture,keyword,What is the overall architecture and high-level design of TaskFlow?,architecture,architecture,True,1.0,True,1.0,0.5,0.3333,False,0.9766,1100.11,498,0.0
+q29,config,keyword,How do I run the project and services with Docker Compose?,config,config,True,1.0,True,1.0,0.5,1.0,True,0.8571,3111.93,480,0.0
+q30,config,keyword,How are environment variables and configuration settings structured?,config,config,True,0.3333,False,0.0,0.0,1.0,True,0.492,8264.88,682,0.0
+q01,locate,vector,Where is the JWT access token created?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,1.0,15316.01,592,0.0
+q02,locate,vector,Where is the password verification function implemented?,locate,locate,True,1.0,False,0.0,0.0,1.0,True,0.492,5422.25,549,0.0
+q03,locate,vector,Where are the user registration and login routes defined?,locate,explain,True,1.0,False,0.0,0.0,1.0,True,0.4845,4006.08,441,0.0
+q04,locate,vector,Where is the current user authentication dependency defined?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,1.0,3185.64,478,0.0
+q05,locate,vector,Where is the TaskRepository class defined?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,1.0,1598.54,447,0.0
+q06,locate,vector,Where is the task search method implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,1.0,2187.28,473,0.0
+q07,explain,vector,What does TaskService.list_overdue do?,explain,explain,True,1.0,True,1.0,1.0,0.5,False,1.0,3511.9,553,0.0
+q08,locate,vector,Where is task completion handled in the service layer?,locate,locate,True,1.0,False,0.0,0.0,1.0,True,0.4895,10968.47,761,0.0
+q09,locate,vector,Where are the task API route endpoints registered?,locate,explain,True,1.0,False,0.0,0.0,1.0,True,0.4819,3508.61,438,0.0
+q10,locate,vector,Where is the email notification reminder function implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,1.0,3278.81,478,0.0
+q11,locate,vector,Where is the database engine and session initialized?,locate,locate,True,1.0,False,0.0,0.0,0.0,False,0.492,7247.78,503,0.0
+q12,locate,vector,Where are the SQLAlchemy database models User and Task defined?,locate,explain,True,0.5,True,1.0,1.0,1.0,True,0.9842,4070.71,520,0.0
+q13,locate,vector,Where is the FastAPI application instance created?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,1.0,3870.36,531,0.0
+q14,config,vector,Where is backend application settings loaded from environment?,config,locate,True,1.0,True,1.0,1.0,1.0,True,1.0,4487.91,606,0.0
+q15,locate,vector,Where are authentication unit tests implemented?,locate,explain,True,1.0,True,0.0,0.0,0.0,False,0.9842,3625.94,470,0.0
+q16,locate,vector,Where are the task unit tests located?,locate,explain,True,0.5,True,0.5,1.0,0.0,False,0.7882,2753.91,390,0.0
+q17,locate,vector,Where is the frontend API client wrapper defined?,locate,locate,True,1.0,True,1.0,1.0,0.0,False,1.0,1736.57,389,0.0
+q18,locate,vector,Where are frontend task API functions defined?,locate,explain,True,1.0,True,1.0,1.0,1.0,True,0.996,2393.92,397,0.0
+q19,locate,vector,Where is the useAuth authentication hook implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,1.0,3198.62,453,0.0
+q20,locate,vector,Where is the React LoginPage component implemented?,locate,locate,True,1.0,True,0.0,0.0,1.0,True,0.8694,2768.41,393,0.0
+q21,locate,vector,Where is the React TasksPage component implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,1.0,2473.41,436,0.0
+q22,locate,vector,Where is the TaskItem UI component defined?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,1.0,2007.61,346,0.0
+q23,locate,vector,Where is the Go background reminder worker entrypoint?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,1.0,4947.09,560,0.0
+q24,locate,vector,Where is the background scheduler implemented in Go?,locate,locate,True,0.5,False,0.0,0.0,0.0,False,0.492,56925.92,558,0.0
+q25,locate,vector,Where is the ReportGenerator class defined in Java?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,1.0,10011.34,345,0.0
+q26,locate,vector,Where is the CSV exporter implemented in Java?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,1.0,2840.57,369,0.0
+q27,flow,vector,How does a request to create a task flow from React to the database?,flow,flow,False,0.1429,False,0.0,0.0,0.0,False,0.402,17369.02,1013,0.0
+q28,architecture,vector,What is the overall architecture and high-level design of TaskFlow?,architecture,architecture,True,1.0,True,1.0,0.5,0.3333,False,1.0,5177.7,519,0.0
+q29,config,vector,How do I run the project and services with Docker Compose?,config,config,True,1.0,False,0.0,0.0,1.0,True,0.4819,11832.0,849,0.0
+q30,config,vector,How are environment variables and configuration settings structured?,config,config,True,1.0,False,0.0,0.0,1.0,True,0.4845,17264.37,973,0.0
