@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+import anyio
 import structlog
 
 from app.schemas.security import SecurityCheckResponse
@@ -37,8 +38,9 @@ async def build_report(
     max_files: int,
     max_bytes: int,
 ) -> SecurityCheckResponse:
-    files = walk_snapshot(snapshot_dir, max_files, max_bytes)
-    findings = scan(files)
+    # Disk reads and regexes over a whole repo take seconds: keep them off the event loop.
+    files = await anyio.to_thread.run_sync(walk_snapshot, snapshot_dir, max_files, max_bytes)
+    findings = await anyio.to_thread.run_sync(scan, files)
     v = verdict(findings)
 
     summary, by_ai = template_summary(findings), False

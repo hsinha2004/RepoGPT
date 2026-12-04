@@ -74,11 +74,6 @@ services:
       retries: 3
       start_period: 15s
 
-  worker-eval:
-    extends:
-      service: worker
-    command: ["celery", "-A", "app.jobs.celery_app", "worker", "-Q", "eval", "--concurrency", "1", "-n", "eval@%h"]
-
   mongo:
     image: mongo:8
     restart: unless-stopped

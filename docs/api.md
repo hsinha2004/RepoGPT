@@ -108,11 +108,5 @@ data: {"conversation_id": "607f1f77bcf86cd799439011", "message_id": "607f1f77bcf
 |---|---|---|
 | `POST` | `/api/v1/webhooks/github` | Ingest GitHub PR webhooks with HMAC-SHA256 signature verification |
 
-### Evaluation & Telemetry (`/api/v1/eval`)
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/api/v1/eval/benchmarks` | List built-in and uploaded benchmarks |
-| `POST` | `/api/v1/eval/estimate` | Estimate pre-flight token, cost, and time requirements |
-| `POST` | `/api/v1/eval/runs` | Launch multi-strategy evaluation run |
-| `GET` | `/api/v1/eval/runs/{id}` | Retrieve run metrics, calibration diagrams, and question traces |
-| `GET` | `/api/v1/eval/reviews` | Benchmark metrics on 6 seeded patches |
+### Evaluation
+Evaluation has no HTTP API: run it from the command line with `make eval`, `make eval-report` and `make eval-reviews` (see [evaluation.md](evaluation.md)).

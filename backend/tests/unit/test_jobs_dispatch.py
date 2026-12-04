@@ -73,15 +73,13 @@ async def test_dead_broker_marks_the_record_failed_and_returns_503(celery_mode: 
 
 
 def test_celery_routes_every_queue_with_time_limits_and_beat() -> None:
-    # Evaluation runs are served by their own worker (docker-compose.yml: worker-eval).
     conf = celery_app.conf
-    assert set(conf.task_queues) == {"ingest", "eval", "review"}
+    assert set(conf.task_queues) == {"ingest", "review"}
     assert conf.task_serializer == "json" and conf.accept_content == ["json"]
     assert conf.task_acks_late and conf.worker_prefetch_multiplier == 1
     for task_name, queue in {
         "ingest_repository_task": "ingest",
         "sync_repository_task": "ingest",
-        "eval_run_task": "eval",
         "review_task": "review",
     }.items():
         assert conf.task_annotations[task_name]["time_limit"] == TIME_LIMITS[queue][1]

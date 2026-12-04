@@ -17,10 +17,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
     && rm -rf /var/lib/apt/lists/*
 
-COPY pyproject.toml ./
+COPY pyproject.toml requirements.txt ./
 RUN pip install --no-cache-dir uv && \
     uv venv /opt/venv && \
-    uv pip install --python /opt/venv/bin/python --no-cache -r pyproject.toml
+    uv pip install --python /opt/venv/bin/python --no-cache -r pyproject.toml -c requirements.txt
 
 # Stage 2: Minimal runtime image
 FROM python:3.12-slim-bookworm AS runtime

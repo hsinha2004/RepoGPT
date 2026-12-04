@@ -1,4 +1,4 @@
-.PHONY: setup doctor dev up down logs ps models seed test test-backend test-frontend e2e lint fmt typecheck gen-api eval eval-report build prod-up backup restore ollama-pull clean
+.PHONY: setup doctor dev up down logs ps models seed test test-backend test-frontend e2e lint fmt typecheck gen-api lock eval eval-report eval-reviews build prod-up backup restore ollama-pull clean
 
 PYTHON ?= python
 NPM ?= npm
@@ -54,15 +54,23 @@ typecheck:
 	cd backend && $(PYTHON) -m mypy app
 	cd frontend && $(NPM) run typecheck
 
+# Uses the pinned versions CI uses; any other FastAPI version writes a slightly different schema.
 gen-api:
-	$(PYTHON) backend/app/scripts/export_openapi.py
+	uv run --no-project --python 3.12 --with-requirements backend/requirements.txt python scripts/export_openapi.py
 	cd frontend && $(NPM) run gen:api
+
+# Re-pin backend dependencies after editing backend/pyproject.toml.
+lock:
+	cd backend && uv pip compile pyproject.toml --extra dev --universal --python-version 3.12 -o requirements.txt
 
 eval:
 	$(PYTHON) -m app.services.eval.cli run --benchmark eval/benchmarks/sample_repo.yaml --strategies all --generate
 
 eval-report:
 	$(PYTHON) -m app.services.eval.cli report --out docs/report/results/
+
+eval-reviews:
+	$(PYTHON) -m app.services.eval.cli reviews
 
 build:
 	docker compose build

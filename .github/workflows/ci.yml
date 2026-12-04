@@ -42,7 +42,8 @@ jobs:
         run: |
           pip install uv
           uv venv .venv
-          uv pip install --python .venv -e "./backend[dev]"
+          # requirements.txt pins every version, so a new FastAPI release cannot change the schema check below.
+          uv pip install --python .venv -e "./backend[dev]" -c backend/requirements.txt
 
       - name: Ruff Lint
         run: .venv/bin/ruff check backend/app backend/tests

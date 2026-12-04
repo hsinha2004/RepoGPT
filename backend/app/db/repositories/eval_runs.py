@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 
 from bson import ObjectId
@@ -223,18 +223,3 @@ class EvalRunRepository:
             return items
         except Exception:
             return []
-
-    async def get_live_metrics(self, user_id: str | None) -> dict[str, Any]:
-        """Live chat metrics for the last 7 days: the user's own answers, or everyone's for
-        admins (``user_id=None``)."""
-        from app.services.eval.metrics import summarize_live_metrics
-
-        today = datetime.now(UTC).date()
-        since = datetime.combine(today - timedelta(days=6), datetime.min.time(), tzinfo=UTC)
-        query: dict[str, Any] = {"role": "assistant", "created_at": {"$gte": since}}
-        if user_id is not None:
-            query["user_id"] = user_id
-        fields = {"created_at": 1, "latency_ms": 1, "usage": 1, "confidence": 1, "feedback": 1}
-        # shortcut: loads up to 20k answers per request; aggregate in Mongo beyond that.
-        messages = await get_collection("messages").find(query, fields).to_list(length=20_000)
-        return summarize_live_metrics(messages, today)

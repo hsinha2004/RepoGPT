@@ -3,7 +3,7 @@ import { motion, useInView, useReducedMotion, useScroll, useTransform } from "mo
 import { Play } from "lucide-react";
 
 // Bump ?v= whenever public/demo.mp4 changes, or browsers keep showing the cached video.
-const VIDEO_SRC = "/demo.mp4?v=3";
+const VIDEO_SRC = "/demo.mp4?v=4";
 
 /*
  * The demo section: the product video on a CSS 3D laptop. The section is tall and the laptop is

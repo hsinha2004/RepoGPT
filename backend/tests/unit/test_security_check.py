@@ -101,8 +101,11 @@ def test_walk_snapshot_skips_dependencies_and_never_reads_secret_files(tmp_path)
     (tmp_path / "node_modules" / "x" / "a.js").write_text("eval(x)")
     (tmp_path / ".env").write_text(f"KEY={AWS_KEY}")
     (tmp_path / "app.py").write_text("print(1)")
+    (tmp_path / "logo.png").write_bytes(b"\x89PNG")
+    (tmp_path / ".gitignore").write_text(".env")
     files = dict(walk_snapshot(str(tmp_path), 100, 10_000))
-    assert files == {".env": "", "app.py": "print(1)"}
+    # The image is listed (path checks need it) but never read.
+    assert files == {".env": "", ".gitignore": ".env", "app.py": "print(1)", "logo.png": ""}
 
 
 class BrokenLLM:

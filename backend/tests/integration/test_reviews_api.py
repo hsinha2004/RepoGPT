@@ -229,10 +229,10 @@ async def test_reviews_api_end_to_end_lifecycle(monkeypatch: pytest.MonkeyPatch)
         assert export_json.status_code == 200
         assert "application/json" in export_json.headers["content-type"]
 
-        # 7. Evaluate Suite against Seeded Patches (§10.6)
-        eval_resp = await client.get("/api/v1/eval/reviews")
-        assert eval_resp.status_code == 200
-        eval_metrics = eval_resp.json()
+        # 7. Evaluate Suite against Seeded Patches (§10.6), as `cli reviews` does
+        from app.services.review.eval import ReviewEvaluator
+
+        eval_metrics = (await ReviewEvaluator().evaluate_suite()).model_dump()
         assert eval_metrics["patches_evaluated"] == 6
         assert eval_metrics["total_seeded"] == 6
         assert eval_metrics["matched_seeded"] == 6

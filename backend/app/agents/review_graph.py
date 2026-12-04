@@ -15,6 +15,7 @@ from langgraph.graph import END, START, StateGraph
 from app.core.config import Settings, get_settings
 from app.services.llm.base import ChatMessage, LLMProvider
 from app.services.llm.factory import get_llm_provider, resolve_model_name
+from app.services.redaction.redactor import SecretRedactor
 from app.services.review.validator import ReviewValidator
 
 logger = structlog.get_logger(__name__)
@@ -352,6 +353,10 @@ class ReviewGraphRunner:
             user_content += (
                 f"\n<static_analysis>\n{json.dumps(static_issues, indent=2)}\n</static_analysis>\n"
             )
+
+        # The diff and signatures come straight from the PR, unredacted. Redaction keeps line
+        # count, so the model's line references still match, and the marker still flags a leak.
+        user_content = SecretRedactor().redact(user_content).redacted_text
 
         messages = [
             ChatMessage(role="system", content=REVIEW_SYSTEM_PROMPT),
