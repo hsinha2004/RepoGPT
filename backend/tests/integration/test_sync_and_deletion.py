@@ -265,12 +265,26 @@ async def test_incremental_sync_and_deletion(monkeypatch):
         res_identical = await sync_service.sync_repository(repo_id, archive_path=zip_v1)
         assert res_identical["status"] == "unchanged"
 
+        # The README goes to the LLM for the overview, so a sync must redact it like an import.
+        from app.services.analysis.overview import OverviewService
+
+        token = "ghp_" + "a1B2c3D4e5" * 3 + "f6G7h8"  # built here so secret scanners skip it
+        sent_readmes: list[str] = []
+        real_overview = OverviewService.generate_overview
+
+        async def capture_overview(self, **kwargs):
+            sent_readmes.append(kwargs["readme_text"])
+            return await real_overview(self, **kwargs)
+
+        monkeypatch.setattr(OverviewService, "generate_overview", capture_overview)
+
         # 5. Create modified ZIP archive: auth.py modified, utils.py unchanged, service.py added
         zip_v2 = os.path.join(temp_dir, "v2.zip")
         with zipfile.ZipFile(zip_v2, "w") as z:
             z.writestr("auth.py", "def login_v2(email, password, token):\n    return False\n")
             z.writestr("utils.py", "def add(a, b):\n    return a + b\n")  # unchanged
             z.writestr("service.py", "def process():\n    return 'done'\n")  # added
+            z.writestr("README.md", f"# Setup\n\nexport GITHUB_TOKEN={token}\n")  # added
 
         # A sync that fails while embedding must leave the changed files detectable, so the
         # next sync redoes them instead of leaving them out of the index.
@@ -290,7 +304,9 @@ async def test_incremental_sync_and_deletion(monkeypatch):
         res_v2 = await sync_service.sync_repository(repo_id, archive_path=zip_v2)
         assert res_v2["status"] == "synced"
         assert res_v2["changed_files"] == 1  # auth.py changed
-        assert res_v2["added_files"] == 1  # service.py added
+        assert res_v2["added_files"] == 2  # service.py and README.md added
+        assert sent_readmes and "# Setup" in sent_readmes[-1]
+        assert token not in sent_readmes[-1]
         assert res_v2["removed_files"] == 0
         sha_v2 = res_v2["commit_sha"]
         assert sha_v2 != sha_v1

@@ -70,6 +70,7 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Target evaluation run ID (defaults to latest run)",
     )
+    subparsers.add_parser("reviews", help="Review the 6 seeded patches in eval/patches")
     return parser.parse_args()
 
 
@@ -196,6 +197,10 @@ def main() -> None:
         asyncio.run(execute_cli(args))
     elif args.command == "report":
         asyncio.run(execute_report(args))
+    elif args.command == "reviews":
+        from app.services.review.eval import ReviewEvaluator
+
+        print(asyncio.run(ReviewEvaluator().evaluate_suite()).model_dump_json(indent=2))
 
 
 if __name__ == "__main__":

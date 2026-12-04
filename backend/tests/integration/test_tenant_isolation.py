@@ -25,6 +25,8 @@ VIEWER = "607f1f77bcf86cd799439103"
 REPO = "607f1f77bcf86cd799439201"
 JOB = "607f1f77bcf86cd799439301"
 REVIEW = "607f1f77bcf86cd799439401"
+VIEWER_CHAT = "607f1f77bcf86cd799439501"
+FORMER_CHAT = "607f1f77bcf86cd799439502"  # started by INTRUDER before being removed
 
 
 class FakeCollection:
@@ -95,6 +97,19 @@ class FakeDB:
                     }
                 ]
             ),
+            "conversations": FakeCollection(
+                [
+                    {
+                        "_id": ObjectId(chat_id),
+                        "repo_id": REPO,
+                        "user_id": user_id,
+                        "title": "How does login work?",
+                        "created_at": now,
+                        "updated_at": now,
+                    }
+                    for chat_id, user_id in ((VIEWER_CHAT, VIEWER), (FORMER_CHAT, INTRUDER))
+                ]
+            ),
             "reviews": FakeCollection(
                 [
                     {
@@ -135,6 +150,8 @@ def isolated_app(monkeypatch: pytest.MonkeyPatch) -> Any:
     monkeypatch.setattr(
         "app.db.repositories.reviews.get_collection", db.get_collection, raising=False
     )
+    monkeypatch.setattr("app.db.repositories.conversations.get_collection", db.get_collection)
+    monkeypatch.setattr("app.db.repositories.messages.get_collection", db.get_collection)
     return create_app()
 
 
@@ -190,3 +207,19 @@ async def test_viewer_cannot_modify(isolated_app: Any) -> None:
         assert (await c.patch(f"/api/v1/repos/{REPO}", json={})).status_code == 404
         assert (await c.post(f"/api/v1/jobs/{JOB}/cancel")).status_code == 404
         assert (await c.delete(f"/api/v1/repos/{REPO}")).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_removed_member_loses_their_old_chats(isolated_app: Any) -> None:
+    """Answers quote the repo's code, so a chat must not outlive access to its repo."""
+    async with AsyncClient(transport=ASGITransport(app=isolated_app), base_url="http://t") as c:
+        as_user(isolated_app, VIEWER)
+        assert (await c.get(f"/api/v1/conversations/{VIEWER_CHAT}")).status_code == 200
+        assert (await c.get(f"/api/v1/conversations/{VIEWER_CHAT}/export")).status_code == 200
+
+        as_user(isolated_app, INTRUDER)
+        for path in (
+            f"/api/v1/conversations/{FORMER_CHAT}",
+            f"/api/v1/conversations/{FORMER_CHAT}/export",
+        ):
+            assert (await c.get(path)).status_code == 404, path

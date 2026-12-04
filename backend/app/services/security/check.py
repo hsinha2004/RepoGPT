@@ -69,6 +69,8 @@ SECRET_SCAN_EXT = CODE_EXT | {
     ".tf",
     ".tfvars",
 }
+# Every extension whose text a check reads; other files are only listed by path.
+TEXT_EXT = SECRET_SCAN_EXT | {".html"}
 SECRET_FILE_GLOBS = (
     ".env",
     ".env.*",
@@ -504,6 +506,11 @@ def scan(files: Iterable[tuple[str, str]]) -> list[Finding]:
     return findings
 
 
+def _check_reads(path: str) -> bool:
+    pp = PurePosixPath(path)
+    return pp.suffix.lower() in TEXT_EXT or pp.name in SECRET_FILE_EXAMPLES or path == ".gitignore"
+
+
 def walk_snapshot(root: str, max_files: int, max_bytes: int) -> list[tuple[str, str]]:
     """(relative posix path, text) for files under root, skipping dependency/build folders."""
     out: list[tuple[str, str]] = []
@@ -516,8 +523,13 @@ def walk_snapshot(root: str, max_files: int, max_bytes: int) -> list[tuple[str, 
                 continue
             rel = os.path.relpath(full, root).replace(os.sep, "/")
             text = ""
-            # Secret files are listed by name only; their contents are never needed.
-            if not _is_secret_file(rel) and os.path.getsize(full) <= max_bytes:
+            # Only files some check reads are opened (no images or binaries); secret files are
+            # listed by name only, their contents are never needed.
+            if (
+                _check_reads(rel)
+                and not _is_secret_file(rel)
+                and os.path.getsize(full) <= max_bytes
+            ):
                 try:
                     with open(full, encoding="utf-8", errors="replace") as f:
                         text = f.read()

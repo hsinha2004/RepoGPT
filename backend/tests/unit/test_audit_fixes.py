@@ -96,35 +96,6 @@ async def test_uploaded_benchmark_is_private_to_its_owner() -> None:
 # --- second audit -----------------------------------------------------------------------
 
 
-def test_live_metrics_come_from_real_messages() -> None:
-    from datetime import date
-
-    from app.services.eval.metrics import summarize_live_metrics
-
-    today = date(2026, 11, 30)
-    at = datetime(2026, 11, 30, 10, tzinfo=UTC)
-    out = summarize_live_metrics(
-        [
-            {
-                "created_at": at,
-                "latency_ms": {"total": 800.0},
-                "usage": {"total_tokens": 100, "cost_usd": 0.002},
-                "confidence": {"score": 0.95},
-                "feedback": {"rating": "down"},
-            },
-            {"created_at": at, "usage": {"total_tokens": 50, "cost_usd": None}},  # unpriced model
-            {"created_at": datetime(2026, 11, 1, tzinfo=UTC)},  # older than 7 days: ignored
-        ],
-        today,
-    )
-    assert sum(d["count"] for d in out["questions_per_day"]) == 2
-    assert out["tokens_and_cost"][-1] == {"date": "2026-11-30", "tokens": 150, "cost_usd": None}
-    assert out["satisfaction_gauge"] == {"positive_ratings": 0, "negative_ratings": 1, "ratio": 0.0}
-    assert out["confidence_distribution"][9]["count"] == 1
-    empty = summarize_live_metrics([], today)
-    assert empty["satisfaction_gauge"]["ratio"] is None  # never an invented percentage
-
-
 @pytest.mark.asyncio
 async def test_login_with_unknown_email_still_runs_password_hashing(
     monkeypatch: pytest.MonkeyPatch,
@@ -246,3 +217,32 @@ async def test_review_fails_instead_of_reporting_clean_when_the_llm_errors() -> 
     runner = ReviewGraphRunner(llm_provider=Llm())  # type: ignore[arg-type]
     with pytest.raises(RateLimited):
         await runner._llm_review_file("app/x.py", {"hunks": []}, [], [], [])
+
+
+@pytest.mark.asyncio
+async def test_review_prompt_never_contains_a_secret_from_the_diff() -> None:
+    """The diff comes straight from the PR, so a committed key reached the LLM provider."""
+    from app.agents.review_graph import ReviewGraphRunner
+
+    token = "ghp_" + "a1B2c3D4e5" * 3 + "f6G7h8"  # built here so secret scanners skip it
+    sent: list[str] = []
+
+    class Llm:
+        name = "fake"
+
+        async def complete(self, messages: Any, *args: Any, **kwargs: Any) -> Any:
+            sent.append(messages[-1].content)
+            return type("Resp", (), {"text": "[]"})()
+
+    hunk = {
+        "old_start": 1,
+        "old_length": 0,
+        "new_start": 1,
+        "new_length": 2,
+        "raw_lines": [f'+TOKEN = "{token}"\n', "+x = 1\n"],
+    }
+    runner = ReviewGraphRunner(llm_provider=Llm())  # type: ignore[arg-type]
+    await runner._llm_review_file("app/x.py", {"hunks": [hunk]}, [], [], [])
+
+    assert sent and "+x = 1" in sent[0]
+    assert token not in sent[0]

@@ -132,6 +132,20 @@ async def create_conversation(
 # --- Conversation Scoped Operations ---
 
 
+async def _readable_conversation(
+    conversation_id: str, user: dict[str, Any], conv_repo: ConversationRepository
+) -> dict[str, Any]:
+    """The user's own conversation, if they can still open its repo.
+
+    Answers quote the repo's code, so a member removed from a repo loses its chats too.
+    """
+    conv = await conv_repo.get_by_id(conversation_id)
+    if not conv or conv["user_id"] != str(user["_id"]):
+        raise NotFoundError("Conversation not found.")
+    await get_accessible_repo(str(conv["repo_id"]), user, "viewer")
+    return conv
+
+
 @router.get(
     "/conversations/{conversation_id}",
     response_model=ConversationDetailResponse,
@@ -143,11 +157,7 @@ async def get_conversation_detail(
     conv_repo: ConversationRepository = Depends(get_conversation_repository),
     msg_repo: MessageRepository = Depends(get_message_repository),
 ) -> ConversationDetailResponse:
-    user_id = str(user["_id"])
-    conv = await conv_repo.get_by_id(conversation_id)
-    if not conv or conv["user_id"] != user_id:
-        raise NotFoundError("Conversation not found.")
-
+    conv = await _readable_conversation(conversation_id, user, conv_repo)
     messages = await msg_repo.list_by_conversation(conversation_id)
     return ConversationDetailResponse(
         conversation=_format_conversation(conv),
@@ -207,10 +217,11 @@ async def delete_conversation(
 async def export_conversation(
     conversation_id: str,
     user: dict[str, Any] = Depends(get_current_user),
+    conv_repo: ConversationRepository = Depends(get_conversation_repository),
     chat_service: ChatService = Depends(get_chat_service),
 ) -> ExportResponse:
-    user_id = str(user["_id"])
-    markdown, filename = await chat_service.export_markdown(conversation_id, user_id)
+    await _readable_conversation(conversation_id, user, conv_repo)
+    markdown, filename = await chat_service.export_markdown(conversation_id, str(user["_id"]))
     return ExportResponse(markdown=markdown, filename=filename)
 
 
@@ -227,13 +238,8 @@ async def send_message(
 ) -> StreamingResponse:
     """Streams response tokens and events via text/event-stream (§9.8)."""
     user_id = str(user["_id"])
-    conv = await conv_repo.get_by_id(conversation_id)
-    if not conv or conv["user_id"] != user_id:
-        raise NotFoundError("Conversation not found.")
-
-    # Re-check repository access on every turn: membership may have been revoked
-    # since the conversation was created.
-    await get_accessible_repo(str(conv["repo_id"]), user, "viewer")
+    # Re-checks repo access on every turn: membership may have been revoked since.
+    await _readable_conversation(conversation_id, user, conv_repo)
 
     settings = get_settings()
     await check_sliding_window_limit(

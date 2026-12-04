@@ -3,8 +3,8 @@ Celery application instance and configuration (§8.12).
 
 Broker: Redis DB 0. Serializer: JSON only (no pickle). Prefetch: 1, late acks, so a task
 whose worker dies is redelivered instead of lost. Queues: ``ingest`` (ingestion, sync and
-maintenance), ``eval`` (evaluation runs) and ``review`` (PR reviews). Run one worker with
-``-Q ingest,eval,review -B`` so the embedded beat schedule reaps stuck work and purges
+maintenance) and ``review`` (PR reviews). Run one worker with
+``-Q ingest,review -B`` so the embedded beat schedule reaps stuck work and purges
 orphaned files. Tasks are not retried automatically: they record a readable failure that
 the user can act on (Retry, Sync again, re-run).
 """
@@ -19,7 +19,7 @@ settings = get_settings()
 # (soft, hard) limits in seconds per queue (§8.12).
 TIME_LIMITS: dict[str, tuple[int, int]] = {
     "ingest": (60 * 60, 70 * 60),
-    "eval": (120 * 60, 130 * 60),
+    "eval": (120 * 60, 130 * 60),  # CLI runs (app.services.eval.cli); the reaper uses it
     "review": (20 * 60, 25 * 60),
 }
 
@@ -49,13 +49,11 @@ celery_app.conf.update(
     task_default_queue="ingest",
     task_queues={
         "ingest": {"exchange": "ingest", "routing_key": "ingest"},
-        "eval": {"exchange": "eval", "routing_key": "eval"},
         "review": {"exchange": "review", "routing_key": "review"},
     },
     task_annotations={
         "ingest_repository_task": _limits("ingest"),
         "sync_repository_task": _limits("ingest"),
-        "eval_run_task": _limits("eval"),
         "review_task": _limits("review"),
     },
     beat_schedule={

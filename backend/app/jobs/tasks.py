@@ -21,7 +21,6 @@ from app.core.config import get_settings
 from app.core.errors import AppError, ConflictError
 from app.db.mongo import get_collection
 from app.db.redis import get_redis_client
-from app.db.repositories.eval_runs import EvalRunRepository
 from app.db.repositories.jobs import JobRepository
 from app.db.repositories.repos import RepositoryRepository
 from app.jobs.celery_app import TIME_LIMITS, celery_app
@@ -177,48 +176,6 @@ def sync_repository_task(
     """Celery task entry point for incremental repository sync."""
     logger.info("celery_task_started", task_id=self.request.id, job_id=job_id, repo_id=repo_id)
     return run_async_job(_async_sync_runner, job_id, repo_id, ref, requester_id)
-
-
-# -----------------------------------------------------------------------------
-# Evaluation runs (§14.3)
-# -----------------------------------------------------------------------------
-
-
-async def _async_eval_runner(run_id: str, runner: Any | None = None) -> dict[str, Any]:
-    from app.services.eval.runner import EvaluationRunner
-
-    runner = runner or EvaluationRunner(settings=get_settings())
-    eval_repo: EvalRunRepository = runner.eval_repo
-    run = await eval_repo.get_run(run_id)
-    if not run:
-        logger.warning("eval_run_missing", run_id=run_id)
-        return {}
-    if run.get("status") in {"completed", "failed"}:
-        return run
-    try:
-        result: dict[str, Any] = await runner.run_evaluation(
-            run_id=run_id,
-            repo_id=str(run["repo_id"]),
-            benchmark_id=str(run["benchmark_id"]),
-            strategies=list(run.get("strategies") or []),
-            k_values=run.get("k_values"),
-            generate_answers=bool(run.get("generate_answers", True)),
-            llm_judge=bool(run.get("llm_judge", False)),
-        )
-        return result
-    except Exception as exc:
-        logger.error("eval_run_failed", run_id=run_id, error=str(exc))
-        current = await eval_repo.get_run(run_id)
-        if current and current.get("status") != "failed":
-            await eval_repo.fail_run(run_id, str(exc) or "Evaluation failed unexpectedly.")
-        raise
-
-
-@celery_app.task(queue="eval", bind=True, name="eval_run_task")
-def eval_run_task(self: Any, run_id: str) -> dict[str, Any]:
-    """Celery task entry point for an evaluation run."""
-    logger.info("celery_task_started", task_id=self.request.id, run_id=run_id)
-    return run_async_job(_async_eval_runner, run_id)
 
 
 # -----------------------------------------------------------------------------

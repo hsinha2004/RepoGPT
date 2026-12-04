@@ -462,7 +462,11 @@ class IncrementalSyncService:
         )
 
         readme_file = next(
-            (f for f in all_current_files if f.get("path", "").lower() in ("readme.md", "readme")),
+            (
+                f
+                for f in all_current_files
+                if f.get("path", "").lower() in ("readme.md", "readme", "readme.txt")
+            ),
             None,
         )
         readme_text = ""
@@ -477,7 +481,8 @@ class IncrementalSyncService:
             if readme_disk.exists():
                 try:
                     with open(readme_disk, encoding="utf-8", errors="ignore") as rf:
-                        readme_text = rf.read()
+                        # Redacted like the first import: the README is sent to the LLM.
+                        readme_text = SecretRedactor().redact(rf.read()).redacted_text
                 except Exception:
                     pass
 

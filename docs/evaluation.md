@@ -98,9 +98,9 @@ This generates comparison tables for all 5 strategies across Hit@1/3/5/10, MRR, 
 ```bash
 pytest backend/tests/unit/test_review_engine.py -v
 ```
-Or query the live API:
+Or run the review benchmark from the command line (prints the metrics as JSON):
 ```bash
-curl http://localhost:8000/api/v1/eval/reviews
+make eval-reviews
 ```
 Outputs:
 - Detection Recall: **100% (6/6)**
