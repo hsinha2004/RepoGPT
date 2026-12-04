@@ -28,7 +28,6 @@ anyio==4.16.0
     #   httpx2
     #   langsmith
     #   openai
-    #   sse-starlette
     #   starlette
     #   watchfiles
 argon2-cffi==25.1.0
@@ -100,15 +99,11 @@ cryptography==51.0.0
 distro==1.9.0
     # via langsmith
 dnspython==2.9.2
-    # via
-    #   email-validator
-    #   pymongo
+    # via pymongo
 docstring-parser==0.18.0
     # via anthropic
 durationpy==0.12
     # via kubernetes
-email-validator==2.4.0
-    # via repogpt-backend (pyproject.toml)
 faiss-cpu==1.16.0
     # via repogpt-backend (pyproject.toml)
 fastapi==0.165.1
@@ -166,7 +161,6 @@ huggingface-hub==1.33.0
 idna==3.21
     # via
     #   anyio
-    #   email-validator
     #   httpx
     #   httpx2
     #   requests
@@ -283,7 +277,6 @@ opentelemetry-semantic-conventions==0.66b3
     # via opentelemetry-sdk
 orjson==3.13.0
     # via
-    #   repogpt-backend (pyproject.toml)
     #   chromadb
     #   langgraph-sdk
     #   langsmith
@@ -430,13 +423,10 @@ sniffio==1.3.1
     #   anthropic
     #   langsmith
     #   openai
-sse-starlette==3.7.1
-    # via repogpt-backend (pyproject.toml)
 starlette==1.10.0
     # via
     #   fastapi
     #   prometheus-fastapi-instrumentator
-    #   sse-starlette
 structlog==26.1.0
     # via repogpt-backend (pyproject.toml)
 tenacity==9.2.1
@@ -469,15 +459,11 @@ typer==0.29.3
     # via chromadb
 types-cffi==2.1.0.20261122
     # via types-pyopenssl
-types-croniter==6.2.4.20261122
-    # via repogpt-backend (pyproject.toml)
 types-pyopenssl==24.1.0.20240722
     # via types-redis
 types-pyyaml==6.0.12.20261122
     # via repogpt-backend (pyproject.toml)
 types-redis==4.6.0.20241004
-    # via repogpt-backend (pyproject.toml)
-types-requests==2.33.0.20261030
     # via repogpt-backend (pyproject.toml)
 types-setuptools==84.2.0.20261204
     # via types-cffi
@@ -527,7 +513,6 @@ urllib3==2.8.0
     # via
     #   kubernetes
     #   requests
-    #   types-requests
 uuid-utils==0.20.0
     # via
     #   langchain-core

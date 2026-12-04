@@ -4,18 +4,42 @@ Health check endpoints (/live and /ready).
 
 import time
 
+import httpx
 from fastapi import APIRouter, status
 from fastapi.responses import JSONResponse
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.db.mongo import ping_mongo
 from app.db.redis import ping_redis
 from app.schemas.common import HealthComponentStatus, HealthLiveResponse, HealthReadyResponse
+from app.services.llm.presets import PRESETS
 
 router = APIRouter(prefix="/health", tags=["Health"])
 
 _cached_ready_status: dict[str, HealthComponentStatus] = {}
 _cached_ready_timestamp: float = 0.0
+
+
+async def llm_status(settings: Settings) -> HealthComponentStatus:
+    """A local Ollama server is pinged; hosted providers only need a key (a real call costs money)."""
+    provider = settings.LLM_PROVIDER
+    if provider == "fake":
+        return HealthComponentStatus(status="ok", message="Provider: fake (offline answers)")
+    if provider == "ollama":
+        base = (settings.LLM_BASE_URL or PRESETS["ollama"].default_base_url or "").rstrip("/")
+        try:
+            async with httpx.AsyncClient(timeout=3.0) as client:
+                (await client.get(f"{base}/models")).raise_for_status()
+        except httpx.HTTPError:
+            return HealthComponentStatus(
+                status="degraded", message=f"Provider: ollama (not reachable at {base})"
+            )
+        return HealthComponentStatus(
+            status="ok", message=f"Provider: ollama ({settings.LLM_MODEL})"
+        )
+    if settings.LLM_API_KEY:
+        return HealthComponentStatus(status="ok", message=f"Provider: {provider} (key present)")
+    return HealthComponentStatus(status="degraded", message=f"Provider: {provider} (no API key)")
 
 
 @router.get("/live", response_model=HealthLiveResponse, summary="Liveness probe")
@@ -62,16 +86,7 @@ async def ready() -> JSONResponse:
         )
 
         # 4. LLM provider configuration check
-        llm_status = (
-            "ok" if (settings.LLM_PROVIDER == "fake" or bool(settings.LLM_API_KEY)) else "degraded"
-        )
-        llm_msg = f"Provider: {settings.LLM_PROVIDER}" + (
-            " (key present)" if settings.LLM_API_KEY else " (offline/fake mode)"
-        )
-        components["llm"] = HealthComponentStatus(
-            status=llm_status,
-            message=llm_msg,
-        )
+        components["llm"] = await llm_status(settings)
 
         # 5. Embedding check
         components["embeddings"] = HealthComponentStatus(

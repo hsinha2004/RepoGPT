@@ -103,6 +103,7 @@ Updated at the completion of each milestone with status, verification details, a
   - Known issues: None
 
 - [x] **M8: Evaluation**
+  - Note (1.2.0): the Evaluation page and the `/api/v1/eval` HTTP API described below were later removed. The page became the Security check, and benchmarks now run from the CLI (`python -m app.services.eval.cli run|report|reviews`).
   - Scope: Benchmark schema/upload, built-in benchmarks (TaskFlow 30 Q, requests 15 Q), metrics, runner job + CLI, exports, `eval-report`, live metrics; frontend Evaluation pages (all tabs except Code review).
   - Exit criteria: Eval run on TaskFlow completes for all 5 strategies; charts render; CSV/MD export works; slow eval thresholds met.
   - Status: Completed (Verified)
@@ -214,5 +215,8 @@ A full code review found that several milestone verifications above overstated w
 
 - **Fixed:** cross-tenant access on chat, jobs, reviews and evaluation runs; chat vector search using the wrong collection; confidence always "Low" without reranking; review context always empty; inert webhook, quotas, rate limits and monitoring; weak secret redaction; access token in localStorage. See `CHANGELOG.md` 1.1.0.
 - **Tests:** 230 backend tests (new tenant-isolation, config, redaction, fusion, confidence and webhook tests) and 24 frontend tests pass; backend coverage is about 72%.
-- **Benchmarks:** the retrieval results in earlier docs were not produced by a run and have been withdrawn. Run `make eval-report` on a live stack and commit `docs/report/results/`.
-- **Known limitations:** answers are generated in full and then streamed (no token streaming); PR reviews and evaluation runs execute in the API process rather than Celery; repository sync runs inside the request; the dependency graph layout (ELK) runs on the main thread; the rule-based offline reviewer is tuned to the six seeded patches.
+- **Benchmarks:** the retrieval results in earlier docs were not produced by a run and were withdrawn. Real results replaced them on 2026-12-04: 150 TaskFlow answers with the local 3B model (`docs/report/results/`, README §6.1) and the LLM review benchmark (README §6.2). The evaluation CLI could not connect to MongoDB until then, which is why no report had been produced.
+- **Known limitations** (updated for 1.2.0; token streaming, Celery reviews and sync, and the ELK Web Worker have since landed):
+  - The rule-based offline reviewer (no LLM key) is tuned to the six seeded patches, so its 6/6 is a pipeline check, not evidence of review quality.
+  - Confidence calibration is off: 30 benchmark answers are too few for an isotonic fit (see the README).
+  - The answer benchmark is small: 30 questions on one fixture repository (plus 15 retrieval questions on psf/requests).

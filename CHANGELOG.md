@@ -5,6 +5,43 @@ All notable changes to RepoGPT will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-04
+
+### Added
+- **Security check** replaces the Evaluation page: finds leaked keys and committed secret files, common security holes and missing good habits, and explains each in plain English with file:line links. `GET /repos/{id}/security-check`, cached 24 h; its AI summary sees finding titles only. `/app/evaluation` redirects to it.
+- **Dark mode** with a toggle in the app, landing and sign-in headers; the first visit follows the system setting, with no flash before paint.
+- **Local model support:** an Ollama preset (`deploy/ollama/Modelfile`, qwen2.5-coder 3B with an 8k context), training scripts to fine-tune the embedder and reranker, and `app.services.eval.tune` for fusion settings and confidence calibration.
+- **Playwright e2e suite** (desktop and phone) with a CI job on fake AI providers; one-click TaskFlow sample.
+- **Landing page:** an animated example answer, scroll-in sections, and a "See it in one minute" demo played on a 3D laptop (three.js) that opens as you scroll.
+- **Repository settings page:** sync, ignore patterns, auto-review with webhook setup, members, and delete with typed confirmation.
+- `POST /reviews/{id}/findings/bulk`; account deletion removes everything the account owns.
+
+### Changed
+- Chat streams real LLM tokens through LangGraph, with live status, route and sources events. Stop keeps the partial answer.
+- PR reviews and repository sync run on Celery queues through one dispatcher; a dead broker returns 503 instead of leaving a stuck job.
+- The ELK graph layout runs in a Web Worker.
+- Page transitions: route fade, animated mobile menu, and a sideways slide from the landing page to sign in or sign up.
+- New visual design (DESIGN.md): newsprint and ink palette with one ultramarine accent, one typeface, and plain-language labels on every page.
+- Backend dependencies are pinned in `backend/requirements.txt` (`make lock`) and used as constraints in CI and Docker, so a new FastAPI release can no longer change the OpenAPI schema and fail CI.
+- The 30 MB demo video is re-encoded to 5.5 MB.
+
+### Removed
+- The evaluation HTTP API (`/api/v1/eval/*`), its Celery task and the `worker-eval` service; benchmarks run from the CLI (`app.services.eval.cli run|report|reviews`).
+
+### Security
+- README text sent to the LLM on re-sync and PR diffs in the review prompt are now redacted, like everything else that reaches the model.
+- A member removed from a repository can no longer open or export their old chats about it.
+- Login spends Argon2 time for unknown emails (no account enumeration by timing); a password change signs out every other session.
+
+### Fixed
+- The evaluation CLI never connected to MongoDB, so `make eval` and `make eval-report` failed before running.
+- The security check no longer blocks the API while it scans; it reads only the file types it checks.
+- Timezone-aware Mongo clients (refresh and login lockout crashed on naive dates); chat history uses the latest messages.
+- Sync saves file hashes only after vectors are stored, so a failed sync is finished by the next one.
+- PageRank no longer needs SciPy (every file used to get the same score).
+- Embedding input is capped at 6,000 characters (one huge snippet ran the stack out of memory).
+- AI SDK clients are closed before each worker task's event loop ends.
+
 ## [1.1.0] - 2026-11-25
 
 ### Security
