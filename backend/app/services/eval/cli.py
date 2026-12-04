@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import asyncio
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +10,7 @@ from app.core.config import get_settings
 from app.db.repositories.benchmarks import BenchmarkRepository
 from app.db.repositories.eval_runs import EvalRunRepository
 from app.db.repositories.repos import RepositoryRepository
+from app.jobs.runtime import run_async_job
 from app.services.eval.report import EvalReportExporter
 from app.services.eval.runner import EvaluationRunner
 
@@ -47,8 +47,8 @@ def parse_args() -> argparse.Namespace:
     run_parser.add_argument(
         "--repo-id",
         type=str,
-        default=None,
-        help="Target repository ID (auto-detected if omitted)",
+        required=True,
+        help="ID of the indexed repository the benchmark is about (from its dashboard URL)",
     )
     run_parser.add_argument(
         "--out",
@@ -90,7 +90,11 @@ async def execute_cli(args: argparse.Namespace) -> None:
         strategies = [s.strip() for s in args.strategies.split(",") if s.strip()]
 
     # Find repo
-    repo_id = args.repo_id or "sample_repo"
+    repo_id = args.repo_id
+    repo_repo = RepositoryRepository()
+    repo = await repo_repo.get_by_id(repo_id)
+    if not repo:
+        raise SystemExit(f"No repository with id {repo_id}.")
 
     eval_repo = EvalRunRepository()
     benchmark_repo = BenchmarkRepository()
@@ -100,13 +104,13 @@ async def execute_cli(args: argparse.Namespace) -> None:
         repo_id=repo_id,
         benchmark_id=b_id,
         user_id="cli_user",
+        repo_name=repo.get("display_name", ""),
         benchmark_name=benchmark_data.get("name", "Benchmark"),
         strategies=strategies,
         generate_answers=args.generate,
     )
     run_id = str(run_doc["id"])
 
-    repo_repo = RepositoryRepository()
     runner = EvaluationRunner(
         settings=settings,
         eval_repo=eval_repo,
@@ -191,16 +195,22 @@ async def execute_report(args: argparse.Namespace) -> None:
     print(f"Evaluation report successfully written to {out_dir.resolve()}/")
 
 
+async def execute_reviews() -> None:
+    from app.services.review.eval import ReviewEvaluator
+
+    print((await ReviewEvaluator().evaluate_suite()).model_dump_json(indent=2))
+
+
 def main() -> None:
+    # The CLI runs outside the API, so it opens (and closes) its own Mongo, Redis and LLM
+    # clients the way the Celery tasks do.
     args = parse_args()
     if args.command == "run":
-        asyncio.run(execute_cli(args))
+        run_async_job(execute_cli, args)
     elif args.command == "report":
-        asyncio.run(execute_report(args))
+        run_async_job(execute_report, args)
     elif args.command == "reviews":
-        from app.services.review.eval import ReviewEvaluator
-
-        print(asyncio.run(ReviewEvaluator().evaluate_suite()).model_dump_json(indent=2))
+        run_async_job(execute_reviews)
 
 
 if __name__ == "__main__":

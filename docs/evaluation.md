@@ -71,8 +71,8 @@ Evaluated across the 6 seeded benchmark patches (`eval/patches/*.patch`):
 
 | Benchmark | Target Codebase | Questions / Patches | Categories Covered |
 |---|---|---|---|
-| **`sample_repo.yaml`** | TaskFlow (Full-Stack FastAPI + React) | 30 questions | locate (6), explain (6), flow (5), architecture (5), dependency (4), config (4) |
-| **`psf_requests.yaml`** | psf/requests (v2.32.3) | 15 questions | locate (3), explain (3), flow (3), architecture (2), dependency (2), config (2) |
+| **`sample_repo.yaml`** | TaskFlow (Full-Stack FastAPI + React) | 30 questions | locate (24), config (3), explain (1), flow (1), architecture (1) |
+| **`psf_requests.yaml`** | psf/requests (v2.32.3) | 15 questions | locate (10), explain (1), flow (1), architecture (1), dependency (1), config (1) |
 | **`eval/patches/expected.yaml`** | Seeded Security & Performance Bugs | 6 patches | SQL injection, auth bypass, race condition, error leak, contract break, N+1 query |
 
 ---
@@ -80,21 +80,24 @@ Evaluated across the 6 seeded benchmark patches (`eval/patches/*.patch`):
 ## 4. How to Reproduce Every Number
 
 ### Running Retrieval & Answer Evaluation via CLI
-To execute the multi-strategy evaluation benchmark on the TaskFlow repository:
+Benchmarks run inside the `api` container, which has the indexes, the configured models and `./eval`. Import TaskFlow first (the one-click sample on the dashboard), then take its id from the repository URL:
 ```bash
-python -m app.services.eval.cli run \
+make eval REPO_ID=<TaskFlow id>
+# same as:
+docker compose exec api python -m app.services.eval.cli run \
   --benchmark eval/benchmarks/sample_repo.yaml \
-  --strategies keyword vector hybrid hybrid_rerank auto \
-  --generate
+  --strategies all \
+  --repo-id <TaskFlow id> --out /tmp/eval-results
 ```
+`--strategies` takes `all` or a comma-separated list (`keyword,vector,hybrid,hybrid_rerank,auto`); add `--no-generate` to measure retrieval only. Every result is stored in MongoDB.
 
 ### Generating Evaluation Reports (Markdown & CSV)
 ```bash
-python -m app.services.eval.cli report --out docs/report/results/
+make eval-report   # exports the latest run to docs/report/results/
 ```
 This generates comparison tables for all 5 strategies across Hit@1/3/5/10, MRR, nDCG@5, Citation Precision, Latency p50/p95, and Cost.
 
-### Reproducing PR Review Benchmark (100% Recall)
+### Reproducing the PR Review Benchmark
 ```bash
 pytest backend/tests/unit/test_review_engine.py -v
 ```
@@ -102,7 +105,25 @@ Or run the review benchmark from the command line (prints the metrics as JSON):
 ```bash
 make eval-reviews
 ```
-Outputs:
-- Detection Recall: **100% (6/6)**
-- Strict Category Recall: **100% (6/6)**
-- Average Localization Error: **0.0 lines**
+Results (4 December 2026):
+
+| Reviewer | Detection recall | Strict recall | Precision | Time |
+|---|---|---|---|---|
+| Rule-based offline reviewer (no LLM; its patterns were written for these patches) | 100% (6/6) | 100% (6/6) | 100% | instant |
+| LLM reviewer, local `repogpt-coder` (qwen2.5-coder 3B) | 33% (2/6) | 17% (1/6) | 100% (2/2) | 26 s |
+
+The offline result checks the pipeline end to end; only the LLM row says anything about review quality.
+
+## 5. Latest Results (4 December 2026)
+
+TaskFlow, 30 questions × 5 strategies = 150 generated answers; run `6b1252374a5251903281ff99` at commit `2cc6b4b`. Models: `repogpt-coder` (qwen2.5-coder 3B, Ollama) for answers, `jinaai/jina-embeddings-v2-base-code` embeddings, fine-tuned `repogpt/rerank` reranker (top 30). Answer correctness uses the must-mention rule (coverage ≥ 0.6 with a correct citation, or ≥ 0.8); no LLM judge.
+
+| Strategy | Hit@1 | Hit@5 | MRR | nDCG@10 | Cit. precision | Cit. recall | Correct | ECE | p50 |
+|---|---|---|---|---|---|---|---|---|---|
+| keyword | 0.67 | 0.93 | 0.77 | 0.81 | 0.47 | 0.43 | 0.70 | 0.311 | 1.7 s |
+| vector | 0.87 | 0.97 | 0.92 | 0.91 | 0.62 | 0.62 | 0.73 | 0.219 | 3.6 s |
+| hybrid | 0.73 | 0.90 | 0.83 | 0.85 | 0.65 | 0.70 | 0.77 | 0.232 | 1.6 s |
+| hybrid_rerank | 0.80 | 1.00 | 0.88 | 0.89 | 0.50 | 0.50 | 0.73 | 0.312 | 5.1 s |
+| auto | 0.80 | 1.00 | 0.88 | 0.88 | 0.53 | 0.52 | 0.70 | 0.218 | 4.6 s |
+
+Full report: [`report/results/report.md`](report/results/report.md).

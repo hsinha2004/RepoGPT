@@ -63,14 +63,17 @@ gen-api:
 lock:
 	cd backend && uv pip compile pyproject.toml --extra dev --universal --python-version 3.12 -o requirements.txt
 
+# Benchmarks run in the api container, which has the indexes and ./eval (read-only there).
+# Usage: make eval REPO_ID=<TaskFlow's id>, then make eval-report.
 eval:
-	$(PYTHON) -m app.services.eval.cli run --benchmark eval/benchmarks/sample_repo.yaml --strategies all --generate
+	docker compose exec api python -m app.services.eval.cli run --benchmark eval/benchmarks/sample_repo.yaml --strategies all --repo-id $(REPO_ID) --out /tmp/eval-results
 
 eval-report:
-	$(PYTHON) -m app.services.eval.cli report --out docs/report/results/
+	docker compose exec api python -m app.services.eval.cli report --out /tmp/eval-report
+	docker compose cp api:/tmp/eval-report/. docs/report/results/
 
 eval-reviews:
-	$(PYTHON) -m app.services.eval.cli reviews
+	docker compose exec api python -m app.services.eval.cli reviews
 
 build:
 	docker compose build
