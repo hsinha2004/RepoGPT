@@ -264,7 +264,7 @@ opentelemetry-exporter-otlp-proto-common==1.45.3
     # via opentelemetry-exporter-otlp-proto-grpc
 opentelemetry-exporter-otlp-proto-grpc==1.45.3
     # via chromadb
-opentelemetry-proto==1.45.3
+opentelemetry-proto==1.46.0
     # via
     #   opentelemetry-exporter-otlp-proto-common
     #   opentelemetry-exporter-otlp-proto-grpc
