@@ -5,6 +5,39 @@ from typing import Any
 
 from app.services.graph.resolvers import get_import_resolver
 
+# Server-side route definitions: FastAPI/Flask decorators, Express app/router handlers,
+# Spring mapping annotations, and Go net/http, gin, echo or chi handlers.
+ROUTE_DEF_RE = re.compile(
+    r"@\w+\.(?:get|post|put|patch|delete|route|api_route)\(\s*[\"']([^\"']*)[\"']"
+    r"|\b(?:app|router|server)\.(?:get|post|put|patch|delete|all)\(\s*[\"'`]([^\"'`]+)[\"'`]\s*,"
+    r"|@(?:Get|Post|Put|Patch|Delete|Request)Mapping\(\s*(?:value\s*=\s*|path\s*=\s*)?\"([^\"]*)\""
+    r"|\.(?:HandleFunc|Handle|GET|POST|PUT|PATCH|DELETE)\(\s*\"([^\"]+)\""
+)
+# A router-wide prefix defined in the same file: APIRouter(prefix=...), Blueprint(url_prefix=...).
+ROUTE_PREFIX_RE = re.compile(
+    r"\b(?:APIRouter|Blueprint)\([^)]*?\b(?:url_)?prefix\s*=\s*[\"']([^\"']+)[\"']"
+)
+# Client side: a string or template literal that looks like an absolute URL path.
+URL_LITERAL_RE = re.compile(r"[\"'`](/[A-Za-z0-9_\-./{}:$<>]*)[\"'`]")
+# Only files that make HTTP requests count as callers (not, say, React Router page paths).
+HTTP_CALLER_RE = re.compile(r"\b(?:fetch|axios|\w*[Ff]etch\w*|ky|superagent)\s*[(.<]|\$http\b")
+CLIENT_LANGUAGES = {"javascript", "typescript", "tsx", "jsx"}
+
+
+def route_key(url_path: str) -> str:
+    """Normalises a URL path for matching: drops parameters, `api` and version segments.
+
+    "/api/v1/tasks/{task_id}/complete" and `/tasks/${id}/complete` both become "tasks/complete".
+    """
+    keep = []
+    for seg in url_path.lower().split("/"):
+        if not seg or seg == "api" or re.fullmatch(r"v\d+", seg):
+            continue
+        if seg[0] in "{:<$" or "${" in seg or "*" in seg:
+            continue
+        keep.append(seg)
+    return "/".join(keep)
+
 
 class GraphBuilder:
     """Builds file-level and external dependency edges and heuristic call edges (§8.8)."""
@@ -130,4 +163,54 @@ class GraphBuilder:
                                     }
                                 )
 
+        # 3. HTTP edges: a client file calling an API path -> the server file that defines it.
+        # This joins a frontend to its backend, which share no imports.
+        for edge in self._http_edges(files):
+            edge_key = (edge["source"], edge["target"], "calls", edge["symbol"])
+            if edge_key not in seen_edges:
+                seen_edges.add(edge_key)
+                edges.append(edge)
+
+        return edges
+
+    @staticmethod
+    def _http_edges(files: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        routes: dict[str, set[str]] = {}  # route key -> server files defining it
+        for f in files:
+            path, text = f.get("path", ""), f.get("content") or f.get("text", "")
+            if not path or not text:
+                continue
+            prefixes = ROUTE_PREFIX_RE.findall(text) or [""]
+            for groups in ROUTE_DEF_RE.findall(text):
+                route = next((g for g in groups if g), "")
+                for prefix in prefixes:
+                    key = route_key(f"{prefix}/{route}")
+                    if key:
+                        routes.setdefault(key, set()).add(path)
+
+        edges: list[dict[str, Any]] = []
+        if not routes:
+            return edges
+        for f in files:
+            path, text = f.get("path", ""), f.get("content") or f.get("text", "")
+            if (
+                not path
+                or not text
+                or (f.get("language") or "").lower() not in CLIENT_LANGUAGES
+                or not HTTP_CALLER_RE.search(text)
+            ):
+                continue
+            for url in dict.fromkeys(URL_LITERAL_RE.findall(text)):
+                for target in sorted(routes.get(route_key(url), ())):
+                    if target != path:
+                        edges.append(
+                            {
+                                "source": path,
+                                "target": target,
+                                "type": "calls",
+                                "heuristic": True,
+                                "symbol": f"HTTP {url}",
+                                "raw": url,
+                            }
+                        )
         return edges

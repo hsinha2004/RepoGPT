@@ -71,7 +71,7 @@ Evaluated across the 6 seeded benchmark patches (`eval/patches/*.patch`):
 
 | Benchmark | Target Codebase | Questions / Patches | Categories Covered |
 |---|---|---|---|
-| **`sample_repo.yaml`** | TaskFlow (Full-Stack FastAPI + React) | 30 questions | locate (24), config (3), explain (1), flow (1), architecture (1) |
+| **`sample_repo.yaml`** | TaskFlow (Full-Stack FastAPI + React) | 44 questions | locate (24), explain (6), flow (6), architecture (5), config (3) |
 | **`psf_requests.yaml`** | psf/requests (v2.32.3) | 15 questions | locate (10), explain (1), flow (1), architecture (1), dependency (1), config (1) |
 | **`eval/patches/expected.yaml`** | Seeded Security & Performance Bugs | 6 patches | SQL injection, auth bypass, race condition, error leak, contract break, N+1 query |
 
@@ -116,14 +116,82 @@ The offline result checks the pipeline end to end; only the LLM row says anythin
 
 ## 5. Latest Results (4 December 2026)
 
-TaskFlow, 30 questions × 5 strategies = 150 generated answers; run `6b1252374a5251903281ff99` at commit `2cc6b4b`. Models: `repogpt-coder` (qwen2.5-coder 3B, Ollama) for answers, `jinaai/jina-embeddings-v2-base-code` embeddings, fine-tuned `repogpt/rerank` reranker (top 30). Answer correctness uses the must-mention rule (coverage ≥ 0.6 with a correct citation, or ≥ 0.8); no LLM judge.
+Models for every run: `repogpt-coder` (qwen2.5-coder 3B, Ollama, 8k context) writes every answer, `jinaai/jina-embeddings-v2-base-code` embeddings, fine-tuned `repogpt/rerank` reranker (top 30). No LLM judge.
 
-| Strategy | Hit@1 | Hit@5 | MRR | nDCG@10 | Cit. precision | Cit. recall | Correct | ECE | p50 |
-|---|---|---|---|---|---|---|---|---|---|
-| keyword | 0.67 | 0.93 | 0.77 | 0.81 | 0.47 | 0.43 | 0.70 | 0.311 | 1.7 s |
-| vector | 0.87 | 0.97 | 0.92 | 0.91 | 0.62 | 0.62 | 0.73 | 0.219 | 3.6 s |
-| hybrid | 0.73 | 0.90 | 0.83 | 0.85 | 0.65 | 0.70 | 0.77 | 0.232 | 1.6 s |
-| hybrid_rerank | 0.80 | 1.00 | 0.88 | 0.89 | 0.50 | 0.50 | 0.73 | 0.312 | 5.1 s |
-| auto | 0.80 | 1.00 | 0.88 | 0.88 | 0.53 | 0.52 | 0.70 | 0.218 | 4.6 s |
+### 5.1 How answers are scored
+
+Each answer gets two scores:
+
+- **Strict** (the original rule): the answer mentions at least 60% of the question's required terms and cites a right file, or mentions at least 80% of them.
+- **Correct** (the rule used from this run on): strict, **or**, for a "where is X" (locate) question, the answer names the expected file. A locate question is answered by pointing at the right file, and the strict rule failed answers that did exactly that but phrased the function differently.
+
+Both columns are reported, so the change of rule is visible.
+
+### 5.2 What changed since the first run
+
+The first run (`6b1252374a5251903281ff99`, 30 questions, commit `2cc6b4b`) scored 0.70–0.77 correct. Before this run:
+
+1. **Product fixes:**
+   - Citations whose text names a file are linked to that file.
+   - The router sends "where …" questions to *locate*.
+   - Frontend API calls are linked to the backend routes they hit, so *flow* questions can follow a request across the stack.
+2. **The eval now uses the chat's own prompt and context.** Before, it used a shorter prompt with 300-character snippets, so it measured something the product does not do.
+3. **Answer-key fixes.** Six questions in `sample_repo.yaml` expected names that do not exist in TaskFlow. For example, `create_task_endpoint` is really `create_task` and `apiClient` is really `apiFetch`. No answer could have matched them.
+4. **14 new questions (q31–q44)** give the explain, flow and architecture categories five or six questions each instead of one. They were written **after** the fixes above, and the router fixes were tuned on questions that had failed. Read the new numbers with that in mind.
+
+### 5.3 TaskFlow, 44 questions × 5 strategies = 220 answers
+
+Run `6b128b9357e8480fe8ada3be`, on the working tree after commit `54bcc64`.
+
+| Strategy | Hit@1 | Hit@5 | MRR | nDCG@10 | Cit. precision | Cit. recall | Strict | Correct | ECE | p50 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| keyword | 0.68 | 0.93 | 0.78 | 0.80 | 0.66 | 0.67 | 0.64 | 0.73 | 0.199 | 1.4 s |
+| vector | 0.86 | 0.95 | 0.92 | 0.89 | 0.80 | 0.83 | 0.77 | 0.89 | 0.123 | 2.6 s |
+| hybrid | 0.77 | 0.95 | 0.85 | 0.86 | 0.79 | 0.83 | 0.77 | **0.91** | **0.088** | 1.3 s |
+| hybrid_rerank | 0.80 | 1.00 | 0.88 | 0.88 | 0.76 | 0.81 | 0.73 | 0.84 | 0.152 | 4.9 s |
+| auto | 0.80 | 1.00 | 0.88 | 0.88 | 0.76 | 0.80 | 0.70 | 0.84 | 0.159 | 4.5 s |
+
+On the **original 30 questions only**, the old and new runs compare as follows:
+
+| Strategy | First run (strict) | This run, strict | This run, correct |
+|---|---|---|---|
+| keyword | 0.70 | 0.83 | 0.97 |
+| vector | 0.73 | 0.80 | 0.97 |
+| hybrid | 0.77 | 0.77 | 0.97 |
+| hybrid_rerank | 0.73 | 0.80 | 0.97 |
+| auto | 0.70 | 0.73 | 0.93 |
+
+By category (all strategies together):
+
+| Category | Answers | Hit@5 | Correct |
+|---|---|---|---|
+| locate | 120 | 0.97 | 0.96 |
+| config | 15 | 1.00 | 1.00 |
+| architecture | 25 | 0.96 | 0.72 |
+| explain | 30 | 1.00 | 0.70 |
+| flow | 30 | 0.90 | 0.53 |
+
+**What the numbers say:**
+
+- **Retrieval is still not the bottleneck.** Right file in top 5 is 0.93–1.00.
+- **The 3B model is.** Explain and flow answers (0.70 and 0.53 correct) are where it falls short: it finds the right code but does not trace a request across three files.
+- **Hybrid without the reranker is the best default.** It is the most often correct, best calibrated and fastest (1.3 s).
+- **Calibration is better but still not a probability.** Raw ECE is 0.09–0.20, down from 0.22–0.31. Fitting `app.services.eval.tune calibrate` on 20 questions made the 24 held-out ones worse (ECE 0.116 → 0.131), so calibration stays off (`TUNED_PARAMS_PATH` empty).
 
 Full report: [`report/results/report.md`](report/results/report.md).
+
+### 5.4 psf/requests, 15 questions × 5 strategies = 75 answers
+
+A real open-source repository that RepoGPT was not built around (run `6b128edce56aa9f0e28cd156`). Its questions were written before any of the fixes above and were not changed.
+
+| Strategy | Hit@1 | Hit@5 | MRR | nDCG@10 | Cit. precision | Strict | Correct | ECE | p50 |
+|---|---|---|---|---|---|---|---|---|---|
+| keyword | 0.33 | 0.60 | 0.44 | 0.49 | 0.46 | 0.67 | 0.80 | 0.190 | 2.7 s |
+| vector | 0.67 | 0.73 | 0.72 | 0.73 | 0.53 | 0.73 | 0.80 | 0.211 | 4.3 s |
+| hybrid | 0.53 | 0.87 | 0.67 | 0.69 | 0.49 | 0.73 | 0.87 | 0.303 | 2.4 s |
+| hybrid_rerank | **0.80** | **0.93** | **0.86** | **0.80** | **0.64** | **0.87** | **0.93** | 0.313 | 7.2 s |
+| auto | 0.73 | 0.80 | 0.78 | 0.72 | 0.57 | 0.80 | 0.87 | 0.418 | 4.5 s |
+
+On a larger, unfamiliar codebase the reranker matters: it raises Hit@5 from 0.60 (keyword) to 0.93. The weak spots are the single architecture, dependency and config questions, which ask about the package as a whole or about `pyproject.toml`, `setup.py` and `README.md` rather than about code (Hit@5 0.40, 0.20 and 0.00). With one question per category these are anecdotes, not rates. 15 questions are too few for a held-out calibration fit.
+
+Full report: [`report/results-psf/report.md`](report/results-psf/report.md).

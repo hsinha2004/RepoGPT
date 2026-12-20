@@ -7,7 +7,7 @@ from app.services.analysis.entry_points import EntryPointDetector
 from app.services.analysis.reading_order import ReadingOrderGenerator
 from app.services.analysis.tech_stack import TechStackDetector
 from app.services.graph.analyzer import GraphAnalyzer, pagerank
-from app.services.graph.builder import GraphBuilder
+from app.services.graph.builder import GraphBuilder, route_key
 
 
 def test_graph_builder_and_analyzer_metrics():
@@ -210,3 +210,75 @@ def test_pagerank_matches_networkx_reference():
 
 def test_pagerank_empty_graph():
     assert pagerank(nx.DiGraph()) == {}
+
+
+def test_graph_view_merges_an_import_and_calls_between_the_same_files():
+    edges = [
+        {"source": "a.py", "target": "b.py", "type": "imports", "heuristic": False},
+        {"source": "a.py", "target": "b.py", "type": "calls", "heuristic": True, "symbol": "run"},
+        {"source": "a.py", "target": "b.py", "type": "calls", "heuristic": True, "symbol": "go"},
+        {
+            "source": "c.ts",
+            "target": "b.py",
+            "type": "calls",
+            "heuristic": True,
+            "symbol": "HTTP /x",
+        },
+    ]
+    analyzer = GraphAnalyzer(edges, ["a.py", "b.py", "c.ts"])
+
+    view = {(e["source"], e["target"]): e for e in analyzer.get_graph_view()["edges"]}
+    assert len(view) == 2
+    ab = view[("a.py", "b.py")]
+    assert (ab["type"], ab["heuristic"], ab["symbols"]) == ("imports", False, ["go", "run"])
+    assert view[("c.ts", "b.py")]["type"] == "calls"
+
+    # Hiding calls keeps the real import (without call names) and drops call-only links.
+    no_calls = analyzer.get_graph_view(include_calls=False)["edges"]
+    assert [(e["source"], e["type"], e["symbols"]) for e in no_calls] == [("a.py", "imports", [])]
+
+
+def test_route_key_drops_params_api_and_version():
+    assert route_key("/api/v1/tasks/{task_id}/complete") == "tasks/complete"
+    assert route_key("/tasks/${taskId}/complete") == "tasks/complete"
+    assert route_key("/users/:id") == "users"
+    assert route_key("/api/v1${endpoint}") == ""
+
+
+def test_http_edges_link_frontend_calls_to_backend_routes():
+    files = [
+        {
+            "path": "backend/app/tasks/routes.py",
+            "language": "python",
+            "content": 'router = APIRouter(prefix="/tasks")\n'
+            '@router.post("")\n'
+            '@router.patch("/{task_id}/complete")\n',
+        },
+        {
+            "path": "backend/app/auth/routes.py",
+            "language": "python",
+            "content": 'router = APIRouter(prefix="/auth")\n@router.post("/login")\n',
+        },
+        {
+            "path": "frontend/src/api/tasks.ts",
+            "language": "typescript",
+            "content": 'apiFetch<Task>("/tasks", {method: "POST"});\n'
+            "apiFetch<Task>(`/tasks/${id}/complete`);\n",
+        },
+        # Page paths in a file that makes no requests are not API calls.
+        {
+            "path": "frontend/src/App.tsx",
+            "language": "typescript",
+            "content": '<Route path="/tasks" element={<TasksPage />} />',
+        },
+    ]
+    edges = GraphBuilder().build_edges(files)
+    http = {
+        (e["source"], e["target"], e["raw"])
+        for e in edges
+        if (e["symbol"] or "").startswith("HTTP ")
+    }
+    assert http == {
+        ("frontend/src/api/tasks.ts", "backend/app/tasks/routes.py", "/tasks"),
+        ("frontend/src/api/tasks.ts", "backend/app/tasks/routes.py", "/tasks/${id}/complete"),
+    }

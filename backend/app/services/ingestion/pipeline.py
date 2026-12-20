@@ -585,7 +585,8 @@ class IngestionPipeline:
 
             builder = GraphBuilder()
             edges = builder.build_edges(
-                files=valid_files,
+                # Call and HTTP edges are found in the file text, which the file docs don't carry.
+                files=[{**f, "content": raw_content_map.get(f["path"], "")} for f in valid_files],
                 symbols_by_file=symbols_by_file,
                 go_module=go_mod_module,
             )

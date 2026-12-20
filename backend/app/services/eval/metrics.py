@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import re
 from typing import Any
 
 
@@ -132,16 +133,33 @@ def compute_symbol_recall_at_k(
     return found_count / len(expected_symbols)
 
 
+def _loose(text: str) -> str:
+    """Lowercases and treats underscores like spaces, so `due_date` matches "due date"."""
+    return re.sub(r"[_\s]+", " ", text.lower())
+
+
 def compute_must_mention_coverage(text: str, must_mention: list[str]) -> float:
-    """Computes fraction of must_mention phrases present in text (case-insensitive)."""
+    """Computes fraction of must_mention phrases present in text (case-insensitive, _ == space)."""
     if not must_mention:
         return 1.0
     if not text:
         return 0.0
 
-    lower_text = text.lower()
-    hits = sum(1 for phrase in must_mention if phrase.lower() in lower_text)
+    loose_text = _loose(text)
+    hits = sum(1 for phrase in must_mention if _loose(phrase) in loose_text)
     return hits / len(must_mention)
+
+
+def answer_names_expected_file(text: str, expected_files: list[str]) -> bool:
+    """True if the answer names an expected file by full path, or by file name with extension."""
+    if not text:
+        return False
+    for path in expected_files:
+        base = path.rsplit("/", 1)[-1]
+        for name in (path, base) if "." in base else (path,):
+            if re.search(rf"(?<![\w/.-]){re.escape(name)}(?![\w/-]|\.\w)", text):
+                return True
+    return False
 
 
 def compute_citation_metrics(

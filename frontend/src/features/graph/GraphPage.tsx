@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useParams, Link, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -18,6 +18,14 @@ import {
 import "@xyflow/react/dist/style.css";
 import { useThemeStore } from "../../stores/themeStore";
 import { layoutGraph } from "./elkLayout";
+import {
+  describeFile,
+  edgeLabel,
+  listNames,
+  neighbourhood,
+  summarise,
+  type Link as Connection,
+} from "./connections";
 import { apiClient } from "../../api/client";
 import {
   Search,
@@ -44,6 +52,10 @@ interface GraphNodeData {
   loc?: number;
   language?: string;
   isSelected?: boolean;
+  /** Linked to the selected file: "in" uses it, "out" is used by it, "both" for a loop. */
+  highlight?: "in" | "out" | "both";
+  /** Another file is selected and this one is not linked to it. */
+  dimmed?: boolean;
   /** Every node has the same importance (folder view), so the number says nothing. */
   hideRank?: boolean;
   /** Importance as a share of the most important file (0..1), drawn as halftone density. */
@@ -56,8 +68,15 @@ interface GraphEdgeData {
   type: string;
   heuristic: boolean;
   symbol?: string | null;
+  symbols?: string[];
   in_cycle?: boolean;
 }
+
+const INSPECTOR_MIN = 320;
+const INSPECTOR_DEFAULT = 384;
+const INSPECTOR_WIDTH_KEY = "repogpt.graphInspectorWidth";
+
+const HIGHLIGHT_TAG ={ in: "uses it", out: "used by it", both: "uses it · used by it" } as const;
 
 interface GraphApiResponse {
   level: "file" | "directory";
@@ -101,12 +120,23 @@ const CustomGraphNode: React.FC<{ data: GraphNodeData }> = ({ data }) => {
 
   return (
     <div
-      className={`px-3 py-2 border transition-colors min-w-[200px] max-w-[280px] ${
+      className={`relative px-3 py-2 border transition-[opacity,box-shadow] duration-200 min-w-[200px] max-w-[280px] ${
         colors.bg
       } ${colors.border} ${
-        data.isSelected ? "ring-2 ring-emerald-700 border-transparent" : ""
-      } ${data.in_cycle ? "ring-2 ring-rose-500" : ""}`}
+        data.isSelected
+          ? "ring-2 ring-emerald-700 border-transparent shadow-[0_0_24px_var(--color-emerald-400)]"
+          : data.highlight
+            ? "ring-2 ring-emerald-500 shadow-[0_0_16px_var(--color-emerald-300)]"
+            : data.in_cycle
+              ? "ring-2 ring-rose-500"
+              : ""
+      } ${data.dimmed ? "opacity-30" : ""}`}
     >
+      {data.highlight && (
+        <span className="absolute -top-2.5 right-2 px-1.5 rounded bg-emerald-700 text-white text-[10px] font-semibold leading-4">
+          {HIGHLIGHT_TAG[data.highlight]}
+        </span>
+      )}
       <Handle
         type="target"
         position={Position.Left}
@@ -161,6 +191,53 @@ const CustomGraphNode: React.FC<{ data: GraphNodeData }> = ({ data }) => {
     </div>
   );
 };
+
+/** One side of the inspector: each linked file, and how it is linked (import, calls, HTTP). */
+const ConnectionList: React.FC<{
+  title: string;
+  icon: React.ReactNode;
+  links: Connection[];
+  empty: string;
+  onPick: (id: string) => void;
+}> = ({ title, icon, links, empty, onPick }) => (
+  <div>
+    <span className="text-xs font-semibold text-zinc-900 mb-2 flex items-center gap-1.5">
+      {icon}
+      <span className="tabular-nums">
+        {title} ({links.length})
+      </span>
+    </span>
+    {links.length === 0 ? (
+      <p className="text-[11px] text-zinc-500">{empty}</p>
+    ) : (
+      <div className="space-y-1">
+        {links.map((l) => (
+          <button
+            key={l.file}
+            onClick={() => onPick(l.file)}
+            className="w-full text-left p-1.5 rounded bg-white border border-zinc-200 hover:border-emerald-400 text-xs cursor-pointer shadow-xs"
+          >
+            <span className="flex items-center justify-between gap-1">
+              <span className="font-mono text-zinc-800 truncate" title={l.file}>
+                {l.file}
+              </span>
+              <span className="flex gap-1 shrink-0">
+                {l.imports && <span className="text-[10px] text-zinc-600">import</span>}
+                {l.calls.length > 0 && <span className="text-[10px] font-bold text-zinc-700">Call</span>}
+                {l.http.length > 0 && <span className="text-[10px] font-bold text-emerald-700">HTTP</span>}
+              </span>
+            </span>
+            {(l.calls.length > 0 || l.http.length > 0) && (
+              <span className="block mt-0.5 font-mono text-[11px] text-zinc-500 truncate">
+                {listNames([...l.http, ...l.calls], 4)}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+    )}
+  </div>
+);
 
 const nodeTypes = {
   custom: CustomGraphNode,
@@ -297,7 +374,6 @@ export const GraphPage: React.FC = () => {
             ...n,
             hideRank,
             rankShare: maxRank > 0 ? n.pagerank / maxRank : 0,
-            isSelected: selectedNode?.id === n.id,
           },
         }));
 
@@ -341,7 +417,6 @@ export const GraphPage: React.FC = () => {
             ...n,
             hideRank,
             rankShare: maxRank > 0 ? n.pagerank / maxRank : 0,
-            isSelected: selectedNode?.id === n.id,
           },
         }));
         setNodes(flowNodes);
@@ -356,22 +431,140 @@ export const GraphPage: React.FC = () => {
   // Handle Node Selection
   const onNodeClick = useCallback(
     (_: React.MouseEvent, node: Node) => {
-      const nodeData = node.data as unknown as GraphNodeData;
-      setSelectedNode(nodeData);
+      // The API's copy, not the drawn one (which carries highlight state).
+      const raw = graphData?.nodes.find((n) => n.id === node.id);
+      setSelectedNode(raw ?? (node.data as unknown as GraphNodeData));
     },
-    []
+    [graphData]
   );
 
-  // Inspector dependencies
-  const incomingDependencies = useMemo(() => {
-    if (!selectedNode || !graphData?.edges) return [];
-    return graphData.edges.filter((e) => e.target === selectedNode.id);
-  }, [selectedNode, graphData]);
+  useEffect(() => {
+    if (!selectedNode) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelectedNode(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedNode]);
 
-  const outgoingDependencies = useMemo(() => {
-    if (!selectedNode || !graphData?.edges) return [];
-    return graphData.edges.filter((e) => e.source === selectedNode.id);
-  }, [selectedNode, graphData]);
+  const selectFile = useCallback(
+    (id: string) => {
+      const n = graphData?.nodes.find((item) => item.id === id);
+      if (n) setSelectedNode(n);
+    },
+    [graphData]
+  );
+
+  // What the selected file is linked to, for the glow and the inspector.
+  const nb = useMemo(
+    () => (selectedNode && graphData?.edges ? neighbourhood(graphData.edges, selectedNode.id) : null),
+    [selectedNode, graphData]
+  );
+  const summary = useMemo(
+    () => (selectedNode && nb ? summarise(selectedNode, nb) : ""),
+    [selectedNode, nb]
+  );
+
+  // The file's own functions and docstrings, for the longer summary. Same query (and cache)
+  // as the Files page; folders and outside libraries have no file to read.
+  const detailPath = selectedNode && level === "file" && !selectedNode.is_external ? selectedNode.id : null;
+  const { data: fileDetail, isLoading: detailLoading } = useQuery({
+    queryKey: ["file-detail", repoId, detailPath],
+    queryFn: async () => {
+      if (!repoId || !detailPath) return null;
+      const res = await apiClient.GET("/api/v1/repos/{repo_id}/files/{file_path}", {
+        params: { path: { repo_id: repoId, file_path: detailPath } },
+      });
+      if (res.error) throw new Error("Failed to load file details");
+      return res.data;
+    },
+    enabled: Boolean(repoId && detailPath),
+    staleTime: 5 * 60_000,
+  });
+
+  const description = useMemo(() => {
+    if (!selectedNode || !nb || !fileDetail || fileDetail.path !== selectedNode.id) return null;
+    const ranked = (graphData?.nodes ?? [])
+      .filter((n) => !n.is_external)
+      .sort((a, b) => b.pagerank - a.pagerank);
+    const position = ranked.findIndex((n) => n.id === selectedNode.id) + 1;
+    return describeFile(
+      selectedNode.id,
+      fileDetail,
+      nb,
+      position > 0 ? { position, total: ranked.length } : undefined
+    );
+  }, [selectedNode, nb, fileDetail, graphData]);
+
+  // The inspector's width; drag its left edge (or use the arrow keys on it) to resize.
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const [drawerWidth, setDrawerWidth] = useState<number>(() => {
+    const saved = Number(localStorage.getItem(INSPECTOR_WIDTH_KEY));
+    return saved >= INSPECTOR_MIN ? saved : INSPECTOR_DEFAULT;
+  });
+  const clampWidth = useCallback((w: number) => {
+    const room = (drawerRef.current?.parentElement?.clientWidth ?? window.innerWidth) - 64;
+    return Math.round(Math.min(Math.max(w, INSPECTOR_MIN), Math.max(INSPECTOR_MIN, room)));
+  }, []);
+  const resizeTo = useCallback(
+    (w: number, save: boolean) => {
+      const next = clampWidth(w);
+      setDrawerWidth(next);
+      if (save) localStorage.setItem(INSPECTOR_WIDTH_KEY, String(next));
+    },
+    [clampWidth]
+  );
+  const onResizePointer = (e: React.PointerEvent<HTMLDivElement>) => {
+    const right = drawerRef.current?.getBoundingClientRect().right;
+    if (right === undefined) return;
+    if (e.type === "pointerdown") e.currentTarget.setPointerCapture(e.pointerId);
+    else if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+    resizeTo(right - e.clientX, e.type === "pointerup");
+  };
+  const onResizeKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = e.shiftKey ? 96 : 24;
+    if (e.key === "ArrowLeft") resizeTo(drawerWidth + step, true);
+    else if (e.key === "ArrowRight") resizeTo(drawerWidth - step, true);
+    else if (e.key === "Home") resizeTo(INSPECTOR_DEFAULT, true);
+    else return;
+    e.preventDefault();
+  };
+
+  // Highlighting is derived from the laid-out graph, so a click never re-runs the layout.
+  const displayNodes = useMemo(() => {
+    const usesIt = new Set(nb?.incoming.map((l) => l.file));
+    const usedByIt = new Set(nb?.outgoing.map((l) => l.file));
+    return nodes.map((n) => {
+      const isSelected = n.id === selectedNode?.id;
+      const inn = usesIt.has(n.id);
+      const out = usedByIt.has(n.id);
+      const highlight = isSelected ? undefined : inn && out ? "both" : inn ? "in" : out ? "out" : undefined;
+      return {
+        ...n,
+        data: { ...n.data, isSelected, highlight, dimmed: !!selectedNode && !isSelected && !highlight },
+      };
+    });
+  }, [nodes, nb, selectedNode]);
+
+  const displayEdges = useMemo(() => {
+    if (!selectedNode) return edges;
+    return edges.map((edge) => {
+      const linked = edge.source === selectedNode.id || edge.target === selectedNode.id;
+      if (!linked) return { ...edge, animated: false, style: { ...edge.style, opacity: 0.1 } };
+      return {
+        ...edge,
+        animated: true,
+        zIndex: 1,
+        label: edgeLabel(edge.data as unknown as GraphEdgeData),
+        labelStyle: { fill: "var(--color-zinc-900)", fontSize: 11, fontFamily: "var(--font-mono)" },
+        labelBgStyle: { fill: "var(--color-white)", stroke: "var(--color-emerald-500)" },
+        labelBgPadding: [4, 2] as [number, number],
+        labelBgBorderRadius: 3,
+        style: { ...edge.style, stroke: "var(--color-emerald-600)", strokeWidth: 2.5, opacity: 1 },
+        markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: "var(--color-emerald-600)" },
+      };
+    });
+  }, [edges, selectedNode]);
 
   return (
     <div className="flex flex-col flex-1 min-h-0 relative overflow-hidden bg-zinc-50">
@@ -522,8 +715,9 @@ export const GraphPage: React.FC = () => {
         </div>
       </div>
       <p className="px-6 py-2 border-b border-zinc-200 bg-white text-xs text-zinc-600 text-pretty">
-        Each box is a file and each arrow means one file imports another. ↓ is how many files use
-        it, ↑ is how many it uses, and the % is its importance. Click a box for details.
+        Each box is a file and each arrow means one file uses another (solid: import, dashed:
+        function or HTTP call). ↓ is how many files use it, ↑ is how many it uses, and the % is
+        its importance. Click a box to light up what it is connected to; Esc clears it.
       </p>
 
       {/* Main Canvas Area */}
@@ -551,12 +745,13 @@ export const GraphPage: React.FC = () => {
         )}
 
         <ReactFlow
-          nodes={nodes}
-          edges={edges}
+          nodes={displayNodes}
+          edges={displayEdges}
           nodeTypes={nodeTypes}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
           onNodeClick={onNodeClick}
+          onPaneClick={() => setSelectedNode(null)}
           fitView
           colorMode={theme}
           attributionPosition="bottom-left"
@@ -580,7 +775,28 @@ export const GraphPage: React.FC = () => {
 
         {/* Side Inspector Drawer */}
         {selectedNode && (
-          <div className="absolute right-2 left-2 top-2 bottom-2 sm:left-auto sm:right-4 sm:top-4 sm:bottom-4 sm:w-96 bg-white border border-zinc-200 rounded-xl shadow-overlay z-30 flex flex-col overflow-hidden animate-in-right">
+          <div
+            ref={drawerRef}
+            style={{ "--inspector-w": `${drawerWidth}px` } as React.CSSProperties}
+            className="absolute right-2 left-2 top-2 bottom-2 sm:left-auto sm:right-4 sm:top-4 sm:bottom-4 sm:w-(--inspector-w) sm:max-w-[calc(100%-2rem)] bg-white border border-zinc-200 rounded-xl shadow-overlay z-30 flex flex-col overflow-hidden animate-in-right"
+          >
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize file details (arrow keys; Home resets)"
+              aria-valuenow={drawerWidth}
+              aria-valuemin={INSPECTOR_MIN}
+              tabIndex={0}
+              title="Drag to resize; double-click to reset"
+              onPointerDown={onResizePointer}
+              onPointerMove={onResizePointer}
+              onPointerUp={onResizePointer}
+              onDoubleClick={() => resizeTo(INSPECTOR_DEFAULT, true)}
+              onKeyDown={onResizeKey}
+              className="group hidden sm:flex absolute inset-y-0 left-0 w-3 z-10 items-center justify-center cursor-col-resize touch-none focus-visible:outline-none"
+            >
+              <span className="h-12 w-1 rounded-full bg-zinc-300 group-hover:bg-emerald-500 group-focus-visible:bg-emerald-600 group-active:bg-emerald-600 transition-colors" />
+            </div>
             {/* Drawer Header */}
             <div className="p-4 border-b border-zinc-200 flex items-start justify-between bg-zinc-50">
               <div className="min-w-0 pr-2">
@@ -616,15 +832,15 @@ export const GraphPage: React.FC = () => {
                 </span>
               </div>
               <div className="p-2 rounded-lg bg-white border border-zinc-200 shadow-xs">
-                <span className="text-[11px] text-zinc-500 block" title="Fan-in">Used by</span>
+                <span className="text-[11px] text-zinc-500 block" title="Files that import or call this one">Used by</span>
                 <span className="font-mono text-xs font-bold text-zinc-700 tabular-nums">
-                  {selectedNode.fan_in}
+                  {nb?.incoming.length ?? selectedNode.fan_in}
                 </span>
               </div>
               <div className="p-2 rounded-lg bg-white border border-zinc-200 shadow-xs">
-                <span className="text-[11px] text-zinc-500 block" title="Fan-out">Uses</span>
+                <span className="text-[11px] text-zinc-500 block" title="Files this one imports or calls">Uses</span>
                 <span className="font-mono text-xs font-bold text-amber-700 tabular-nums">
-                  {selectedNode.fan_out}
+                  {nb?.outgoing.length ?? selectedNode.fan_out}
                 </span>
               </div>
             </div>
@@ -644,67 +860,56 @@ export const GraphPage: React.FC = () => {
 
             {/* Incoming & Outgoing Dependencies Lists */}
             <div className="flex-1 overflow-y-auto p-4 space-y-4">
-              {/* Incoming: Imported By */}
-              <div>
-                <span className="text-xs font-semibold text-zinc-900 block mb-2 flex items-center gap-1.5">
-                  <ArrowRight className="size-3.5 text-zinc-700 rotate-180" />
-                  <span className="tabular-nums">Used by ({incomingDependencies.length})</span>
-                </span>
-                {incomingDependencies.length === 0 ? (
-                  <p className="text-[11px] text-zinc-500">No file imports this one. It may be a starting point, like main.py.</p>
-                ) : (
-                  <div className="space-y-1">
-                    {incomingDependencies.map((dep, idx) => (
-                      <button
-                        key={idx}
-                        onClick={() => {
-                          const n = graphData?.nodes.find((item) => item.id === dep.source);
-                          if (n) setSelectedNode(n);
-                        }}
-                        className="w-full text-left p-1.5 rounded bg-white border border-zinc-200 hover:border-emerald-400 text-xs font-mono text-zinc-800 truncate flex items-center justify-between cursor-pointer shadow-xs"
-                      >
-                        <span className="truncate">{dep.source}</span>
-                        {dep.heuristic && (
-                          <span className="text-xs text-zinc-700 font-bold shrink-0 ml-1">
-                            Call
-                          </span>
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <section aria-label="Summary" aria-live="polite" className="space-y-2 text-xs leading-relaxed text-zinc-800 text-pretty">
+                <h4 className="text-xs font-semibold text-zinc-900">Summary</h4>
+                {description && <p>{description.overview}</p>}
+                {summary && <p>{summary}</p>}
+                {description?.usedElsewhere && <p>{description.usedElsewhere}</p>}
+                {detailPath && detailLoading && <p className="text-zinc-500">Reading the file…</p>}
+              </section>
 
-              {/* Outgoing: Imports */}
-              <div>
-                <span className="text-xs font-semibold text-zinc-900 block mb-2 flex items-center gap-1.5">
-                  <ArrowRight className="size-3.5 text-amber-700" />
-                  <span className="tabular-nums">Uses ({outgoingDependencies.length})</span>
-                </span>
-                {outgoingDependencies.length === 0 ? (
-                  <p className="text-[11px] text-zinc-500">This file does not import other project files.</p>
-                ) : (
-                  <div className="space-y-1">
-                    {outgoingDependencies.map((dep, idx) => (
-                      <button
-                        key={idx}
-                        onClick={() => {
-                          const n = graphData?.nodes.find((item) => item.id === dep.target);
-                          if (n) setSelectedNode(n);
-                        }}
-                        className="w-full text-left p-1.5 rounded bg-white border border-zinc-200 hover:border-emerald-400 text-xs font-mono text-zinc-800 truncate flex items-center justify-between cursor-pointer shadow-xs"
-                      >
-                        <span className="truncate">{dep.target}</span>
-                        {dep.heuristic && (
-                          <span className="text-xs text-zinc-700 font-bold shrink-0 ml-1">
-                            Call
+              {description && description.inside.length > 0 && (
+                <section aria-label="What's inside">
+                  <h4 className="text-xs font-semibold text-zinc-900 mb-2">What&rsquo;s inside</h4>
+                  <ul className="space-y-1.5">
+                    {description.inside.map((item) => (
+                      <li key={`${item.name}-${item.line}`} className="text-xs">
+                        <span className="flex items-baseline gap-1.5 min-w-0">
+                          <Link
+                            to={`/app/repos/${repoId}/explorer?file=${encodeURIComponent(selectedNode.id)}`}
+                            className="font-mono font-semibold text-zinc-900 hover:text-emerald-700 truncate"
+                            title={`Open ${selectedNode.id} (line ${item.line})`}
+                          >
+                            {item.name}
+                          </Link>
+                          <span className="text-[10px] text-zinc-500 shrink-0">
+                            {item.kind} · line {item.line}
                           </span>
-                        )}
-                      </button>
+                        </span>
+                        {item.doc && <span className="block text-zinc-600 text-pretty">{item.doc}</span>}
+                      </li>
                     ))}
-                  </div>
-                )}
-              </div>
+                  </ul>
+                  {description.insideMore > 0 && (
+                    <p className="mt-1.5 text-[11px] text-zinc-500">and {description.insideMore} more in the file</p>
+                  )}
+                </section>
+              )}
+
+              <ConnectionList
+                title="Used by"
+                icon={<ArrowRight className="size-3.5 text-zinc-700 rotate-180" />}
+                links={nb?.incoming ?? []}
+                empty="No file uses this one. It may be a starting point, like main.py."
+                onPick={selectFile}
+              />
+              <ConnectionList
+                title="Uses"
+                icon={<ArrowRight className="size-3.5 text-amber-700" />}
+                links={nb?.outgoing ?? []}
+                empty="This file does not use other project files."
+                onPick={selectFile}
+              />
             </div>
 
             {/* Drawer Actions Footer */}

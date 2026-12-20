@@ -141,3 +141,31 @@ def test_confidence_without_reranker_uses_normalised_fusion_score() -> None:
     )
     assert conf.factors.r == 1.0
     assert conf.label == "High"
+
+
+def test_link_files_cites_retrieved_files_named_without_a_tag() -> None:
+    sources_map = {
+        "S1": {"path": "backend/tests", "start_line": 1, "end_line": 1},
+        "S2": {"path": "backend/tests/test_auth.py", "start_line": 1, "end_line": 40},
+        "S3": {"path": "services/worker/scheduler.go", "start_line": 1, "end_line": 30},
+        "S4": {"path": "app/db.py", "start_line": 1, "end_line": 9},
+    }
+    text = (
+        "Auth tests are in `backend/tests/test_auth.py`. "
+        "The scheduler lives in scheduler.go. The session is in app/db.py [S4]."
+    )
+    res = verify_and_clean_citations(text, sources_map, link_files=True)
+
+    assert res.linked == ["S2", "S3"]
+    assert "`backend/tests/test_auth.py` [S2]" in res.cleaned_text
+    assert "scheduler.go [S3]" in res.cleaned_text
+    # The folder S1 is only a prefix of the named file, so it is not cited.
+    assert "[S1]" not in res.cleaned_text
+    assert res.cleaned_text.count("[S4]") == 1
+    assert {c.source_id for c in res.valid} == {"S2", "S3", "S4"}
+
+
+def test_link_files_is_off_by_default() -> None:
+    sources_map = {"S1": {"path": "app/db.py", "start_line": 1, "end_line": 9}}
+    res = verify_and_clean_citations("The session is in app/db.py.", sources_map)
+    assert res.linked == [] and res.valid == []

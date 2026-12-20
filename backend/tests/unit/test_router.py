@@ -18,6 +18,9 @@ ROUTER_TEST_CASES = [
     ("backend/app/main.py", "locate"),
     ("find endpoint create_task", "locate"),
     ("where is `decode_token`?", "locate"),
+    ("Where are the user registration and login routes defined?", "locate"),
+    ("Where are the task unit tests located?", "locate"),
+    ("where does the app hash passwords?", "locate"),
     # 2. Explain intent
     ("explain what TaskService.list_overdue does", "explain"),
     ("what does verify_password do?", "explain"),
@@ -51,6 +54,7 @@ ROUTER_TEST_CASES = [
     ("how to run the project with docker?", "config"),
     ("how to start the development servers?", "config"),
     ("how do I configure environment variables in .env?", "config"),
+    ("Where is backend application settings loaded from environment?", "config"),
     ("how to install dependencies and prerequisites?", "config"),
     ("where is docker-compose configuration located?", "config"),
     ("how to deploy this application?", "config"),

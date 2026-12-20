@@ -135,6 +135,7 @@ class EvalReportExporter:
             "citation_recall",
             "must_mention_coverage",
             "answer_correct",
+            "answer_correct_strict",
             "confidence",
             "latency_ms",
             "tokens",

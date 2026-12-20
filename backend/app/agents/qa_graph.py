@@ -398,6 +398,7 @@ class QAGraphRunner:
             repo_id=state["repo_id"],
             top_file_paths=top_files,
             max_candidates=10,
+            hops=2 if route.get("intent") == "flow" else 1,
         )
 
         existing_cids = {c["chunk_id"] for c in candidates}
@@ -639,7 +640,7 @@ class QAGraphRunner:
         emit("status", {"stage": "verifying", "detail": "Checking citations"})
 
         # 1. Clean and verify [S#] citations
-        verify_res = verify_and_clean_citations(raw_answer, sources_map)
+        verify_res = verify_and_clean_citations(raw_answer, sources_map, link_files=True)
 
         # 2. Grounding check if enabled
         grounding_verdict: str | None = None

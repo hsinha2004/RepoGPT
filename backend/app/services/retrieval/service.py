@@ -188,6 +188,7 @@ class RetrievalService:
                 repo_id=repo_id,
                 top_file_paths=top_paths,
                 max_candidates=10,
+                hops=2 if route.intent == "flow" else 1,
             )
             if graph_res:
                 fused = reciprocal_rank_fusion(
