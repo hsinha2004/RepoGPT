@@ -1,0 +1,5 @@
+d1f84b5303fc0e07474f25e6c61b6e37036d863b:backend/app/core/config.py:generic-api-key:16
+d1f84b5303fc0e07474f25e6c61b6e37036d863b:backend/tests/unit/test_config.py:generic-api-key:60
+d1f84b5303fc0e07474f25e6c61b6e37036d863b:backend/tests/unit/test_config.py:generic-api-key:62
+9bbb706a93d1cb687991703670545c80f3bf2301:.github/workflows/ci.yml:generic-api-key:60
+9bbb706a93d1cb687991703670545c80f3bf2301:backend/tests/unit/test_security_primitives.py:github-pat:67
