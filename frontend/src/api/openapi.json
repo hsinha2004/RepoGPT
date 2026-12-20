@@ -3837,6 +3837,13 @@
             ],
             "title": "Symbol"
           },
+          "symbols": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Symbols"
+          },
           "weight": {
             "type": "integer",
             "title": "Weight",
