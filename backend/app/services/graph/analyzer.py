@@ -52,11 +52,12 @@ class GraphAnalyzer:
         for f in self.all_files:
             self.full_graph.add_node(f, is_external=False)
 
+        # One DiGraph edge per file pair: merge every link between them (an import plus any
+        # number of calls) instead of letting the last one overwrite the rest.
         for e in edges:
             src = e["source"]
             tgt = e["target"]
-            edge_type = e.get("type", "imports")
-            heuristic = e.get("heuristic", False)
+            is_import = e.get("type", "imports") == "imports" and not e.get("heuristic", False)
             symbol = e.get("symbol")
 
             if not self.full_graph.has_node(src):
@@ -64,13 +65,12 @@ class GraphAnalyzer:
             if not self.full_graph.has_node(tgt):
                 self.full_graph.add_node(tgt, is_external=tgt.startswith("ext:"))
 
-            self.full_graph.add_edge(
-                src,
-                tgt,
-                type=edge_type,
-                heuristic=heuristic,
-                symbol=symbol,
-            )
+            if not self.full_graph.has_edge(src, tgt):
+                self.full_graph.add_edge(src, tgt, imports=False, symbols=[])
+            data = self.full_graph.edges[src, tgt]
+            data["imports"] = data["imports"] or is_import
+            if symbol and symbol not in data["symbols"]:
+                data["symbols"].append(symbol)
 
         # Internal file-only import graph for PageRank and cycle detection
         self.internal_import_graph = nx.DiGraph()
@@ -208,10 +208,10 @@ class GraphAnalyzer:
             is_ext = u.startswith("ext:") or v.startswith("ext:")
             if is_ext and not include_external:
                 continue
-            is_call = data.get("type") == "calls"
-            if is_call and not include_calls:
-                continue
-            candidate_edges.append((u, v, data))
+            symbols = sorted(data["symbols"]) if include_calls else []
+            if not data["imports"] and not symbols:
+                continue  # a call-only link, and calls are hidden
+            candidate_edges.append((u, v, {"imports": data["imports"], "symbols": symbols}))
 
         # Build active subgraph
         active_G = nx.DiGraph()
@@ -279,9 +279,10 @@ class GraphAnalyzer:
                     "id": f"e_{i}_{u}_{v}",
                     "source": u,
                     "target": v,
-                    "type": data.get("type", "imports"),
-                    "heuristic": data.get("heuristic", False),
-                    "symbol": data.get("symbol"),
+                    "type": "imports" if data["imports"] else "calls",
+                    "heuristic": not data["imports"],
+                    "symbol": data["symbols"][0] if data["symbols"] else None,
+                    "symbols": data["symbols"],
                     "weight": data.get("weight", 1),
                 }
             )

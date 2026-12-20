@@ -6,6 +6,7 @@ from typing import Any, cast
 import structlog
 
 from app.core.config import Settings, get_settings
+from app.core.ids import is_valid_object_id
 from app.db.repositories.benchmarks import BenchmarkRepository
 from app.db.repositories.eval_runs import EvalRunRepository
 from app.db.repositories.repos import RepositoryRepository
@@ -19,6 +20,7 @@ from app.schemas.retrieval import RetrievalStrategy, SearchRequest
 from app.services.chat.citations import verify_and_clean_citations
 from app.services.chat.confidence import candidate_relevance, compute_confidence
 from app.services.eval.metrics import (
+    answer_names_expected_file,
     compute_brier_score,
     compute_citation_metrics,
     compute_ece_and_bins,
@@ -34,7 +36,11 @@ from app.services.eval.metrics import (
 from app.services.llm.base import ChatMessage, LLMProvider
 from app.services.llm.factory import get_llm_provider, resolve_model_name
 from app.services.llm.pricing import calculate_cost
-from app.services.llm.prompts.templates import EVAL_JUDGE_SYSTEM_PROMPT
+from app.services.llm.prompts.templates import (
+    EVAL_JUDGE_SYSTEM_PROMPT,
+    QA_SYSTEM_PROMPT,
+    QA_USER_PROMPT,
+)
 from app.services.retrieval.service import RetrievalService
 
 logger = structlog.get_logger(__name__)
@@ -175,6 +181,16 @@ class EvaluationRunner:
 
         await self.eval_repo.update_progress(run_id, progress=5, stage="Initializing evaluation...")
 
+        # Same prompt header the chat uses (ChatService), so answers are generated as in the product.
+        repo_doc = (
+            await self.repo_repo.get_by_id(repo_id) if is_valid_object_id(repo_id) else None
+        ) or {}
+        repo_full_name = (
+            repo_doc.get("display_name") or repo_doc.get("source", {}).get("name") or "repository"
+        )
+        languages = ", ".join(repo_doc.get("stats", {}).get("languages", {}).keys()) or "code"
+        commit_short = str(repo_doc.get("commit_sha") or "main")[:7]
+
         all_question_results: list[dict[str, Any]] = []
         strategy_metrics_map: dict[str, StrategyMetrics] = {}
         latency_breakdown_map: dict[str, dict[str, float]] = {}
@@ -235,6 +251,7 @@ class EvaluationRunner:
                     search_res = await self.retrieval_service.search(repo_id, req)
                     retrieved_chunks = [c.model_dump() for c in search_res.results]
                     retrieved_files = [c["path"] for c in retrieved_chunks]
+                    context_xml = search_res.context
                     predicted_intent: str = search_res.route.intent
                     route_time = search_res.latency_ms.get("route", 0.0)
                     retrieve_time = search_res.latency_ms.get("retrieve", 0.0)
@@ -245,6 +262,7 @@ class EvaluationRunner:
                     )
                     retrieved_chunks = []
                     retrieved_files = []
+                    context_xml = ""
                     predicted_intent = "unknown"
                     route_time = retrieve_time = rerank_time = 0.0
 
@@ -303,6 +321,7 @@ class EvaluationRunner:
                 cit_rec = 0.0
                 must_cov = 0.0
                 ans_corr = False
+                ans_corr_strict = False
                 gen_time = 0.0
                 tokens_used = 0
                 cost_usd: float | None = 0.0
@@ -310,7 +329,9 @@ class EvaluationRunner:
 
                 if generate_answers and retrieved_chunks:
                     t_gen_0 = time.perf_counter()
-                    # Build source list
+                    # The context and prompts the chat uses: search_res.context numbers its
+                    # sources S1..Sn in the order of search_res.results.
+                    n_sources = context_xml.count("<source id=")
                     sources_map = {
                         f"S{idx + 1}": {
                             "path": c["path"],
@@ -320,22 +341,23 @@ class EvaluationRunner:
                             "rerank_score": c.get("rerank_score"),
                             "norm_score": c.get("norm_score", 0.0),
                         }
-                        for idx, c in enumerate(retrieved_chunks[:5])
+                        for idx, c in enumerate(retrieved_chunks[:n_sources])
                     }
-                    sources_str = "\n".join(
-                        f'<source id="S{idx + 1}" path="{c["path"]}">\n{c.get("text", "")[:300]}\n</source>'
-                        for idx, c in enumerate(retrieved_chunks[:5])
-                    )
+                    sources_str = context_xml
                     valid_sids = set(sources_map.keys())
 
-                    sys_prompt = (
-                        "You are RepoGPT answering questions about a codebase.\n"
-                        "Rules:\n"
-                        "1. Support every factual claim with inline [S#] citations.\n"
-                        "2. Answer strictly based on <sources>."
+                    sys_prompt = QA_SYSTEM_PROMPT.format(
+                        repo_full_name=repo_full_name,
+                        commit_short=commit_short,
+                        languages=languages,
+                        intent=predicted_intent,
                     )
-                    user_prompt = (
-                        f"<sources>\n{sources_str}\n</sources>\n\nQuestion: {q_text}\nAnswer:"
+                    inner_xml = context_xml.removeprefix("<sources>\n").removesuffix("\n</sources>")
+                    user_prompt = QA_USER_PROMPT.format(
+                        sources_xml=inner_xml,
+                        conversation_summary="",
+                        standalone_question=q_text,
+                        insufficient_note="",
                     )
 
                     try:
@@ -345,14 +367,16 @@ class EvaluationRunner:
                                 ChatMessage(role="user", content=user_prompt),
                             ],
                             model=model,
-                            max_tokens=600,
-                            temperature=0.1,
+                            max_tokens=self.settings.LLM_MAX_OUTPUT_TOKENS,
+                            temperature=self.settings.LLM_TEMPERATURE,
                         )
                         answer_text = llm_res.text
                         gen_time = (time.perf_counter() - t_gen_0) * 1000.0
 
                         # Citations & Confidence
-                        cit_res = verify_and_clean_citations(answer_text, sources_map)
+                        cit_res = verify_and_clean_citations(
+                            answer_text, sources_map, link_files=True
+                        )
                         answer_text = cit_res.cleaned_text
                         citations = [v.source_id for v in cit_res.valid]
                         cited_files = [v.path for v in cit_res.valid]
@@ -365,7 +389,12 @@ class EvaluationRunner:
                         cit_rec = cit_metrics["recall"]
 
                         must_cov = compute_must_mention_coverage(answer_text, must_mention)
-                        ans_corr = (must_cov >= 0.6 and cit_prec > 0.0) or (must_cov >= 0.8)
+                        ans_corr_strict = (must_cov >= 0.6 and cit_prec > 0.0) or (must_cov >= 0.8)
+                        # A "where is X" question is answered by naming the right file.
+                        ans_corr = ans_corr_strict or (
+                            category == "locate"
+                            and answer_names_expected_file(answer_text, expected_files)
+                        )
 
                         # Same confidence function the chat uses, computed only from signals
                         # available at answer time (never from the benchmark's ground truth).
@@ -406,7 +435,7 @@ class EvaluationRunner:
                 elif not generate_answers:
                     # Retrieval-only run: "correct" means an expected file is in the top 5, and
                     # confidence is the retrieval relevance of the top candidates (no ground truth).
-                    ans_corr = bool(h5 >= 1.0)
+                    ans_corr = ans_corr_strict = bool(h5 >= 1.0)
                     top = retrieved_chunks[:3]
                     conf_score = (
                         round(sum(candidate_relevance(c) for c in top) / len(top), 4)
@@ -449,6 +478,7 @@ class EvaluationRunner:
                     "citation_recall": round(cit_rec, 4),
                     "must_mention_coverage": round(must_cov, 4),
                     "answer_correct": ans_corr,
+                    "answer_correct_strict": ans_corr_strict,
                     "latency_ms": round(t_total, 2),
                     "tokens": tokens_used,
                     "cost_usd": round(cost_usd, 6) if cost_usd is not None else None,

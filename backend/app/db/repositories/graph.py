@@ -37,7 +37,15 @@ class GraphRepository:
             edge_type = doc.get("type", "imports")
             ops.append(
                 UpdateOne(
-                    {"repo_id": rid, "source": source, "target": target, "type": edge_type},
+                    # The symbol is part of the key: one file can call several functions
+                    # (or HTTP routes) in another, and each is its own edge.
+                    {
+                        "repo_id": rid,
+                        "source": source,
+                        "target": target,
+                        "type": edge_type,
+                        "symbol": doc.get("symbol"),
+                    },
                     {"$set": doc},
                     upsert=True,
                 )

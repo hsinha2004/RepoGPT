@@ -109,6 +109,40 @@ test("file map shows a file's details and folders", async () => {
   await expect(s.page.getByText("Top-level files")).toBeVisible({ timeout: 60_000 });
 });
 
+test("clicking a file in the graph lights up what it is connected to", async () => {
+  const node = (id: string) => s.page.locator(`.react-flow__node[data-id="${id}"]`);
+  await s.page.goto(repo("graph"));
+  await node("frontend/src/api/tasks.ts").waitFor({ timeout: 60_000 });
+  await node("frontend/src/api/tasks.ts").click();
+
+  await expect(s.page.getByText(/tasks\.ts is used by \d+ files?/)).toBeVisible();
+  await expect(s.page.getByText(/sends HTTP requests to .*\(handled in routes\.py\)/)).toBeVisible();
+  await expect(node("backend/app/tasks/routes.py").getByText("used by it", { exact: true })).toBeVisible();
+  await expect(node("frontend/src/pages/TasksPage.tsx").getByText("uses it", { exact: true })).toBeVisible();
+  await expect(s.page.locator(".react-flow__edge-text").first()).toBeVisible();
+  // The longer summary reads the file itself.
+  await expect(s.page.getByText(/tasks\.ts is a TypeScript file of \d+ lines in frontend\/src\/api\/\. It defines/)).toBeVisible();
+  await expect(s.page.getByRole("region", { name: "What's inside" }).getByText("completeTask")).toBeVisible();
+
+  // Dragging the panel's left edge widens it.
+  const panel = s.page.getByRole("separator", { name: /Resize file details/ });
+  const before = Number(await panel.getAttribute("aria-valuenow"));
+  const box = (await panel.boundingBox())!;
+  await s.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await s.page.mouse.down();
+  await s.page.mouse.move(box.x - 200, box.y + box.height / 2, { steps: 5 });
+  await s.page.mouse.up();
+  await expect.poll(async () => Number(await panel.getAttribute("aria-valuenow"))).toBeGreaterThan(before + 150);
+  await s.page.screenshot({ path: test.info().outputPath("graph-highlight.png") });
+  await panel.focus();
+  await s.page.keyboard.press("Home");
+  await expect(panel).toHaveAttribute("aria-valuenow", "384");
+
+  await s.page.keyboard.press("Escape");
+  await expect(s.page.getByRole("button", { name: "Close file details" })).toBeHidden();
+  await expect(node("backend/app/tasks/routes.py").getByText("used by it")).toBeHidden();
+});
+
 test("search finds a function by name", async () => {
   await s.page.goto(repo("search"));
   await s.page.getByRole("textbox", { name: "Question or function name" }).fill("verify_password");

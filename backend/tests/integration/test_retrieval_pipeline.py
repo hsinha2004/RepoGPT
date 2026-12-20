@@ -208,11 +208,11 @@ async def test_taskflow_hybrid_retrieval_benchmark_hit_rate() -> None:
     assert os.path.isdir(fixture_dir), f"Fixture dir missing: {fixture_dir}"
     assert os.path.isfile(benchmark_file), f"Benchmark file missing: {benchmark_file}"
 
-    # Load 30 questions
+    # Load the 44 questions
     with open(benchmark_file, encoding="utf-8") as bf:
         benchmark_data = yaml.safe_load(bf)
     questions = benchmark_data.get("questions", [])
-    assert len(questions) == 30, f"Expected 30 benchmark questions, found {len(questions)}"
+    assert len(questions) == 44, f"Expected 44 benchmark questions, found {len(questions)}"
 
     temp_dir = tempfile.mkdtemp(prefix="taskflow_retrieval_")
     zip_path = os.path.join(temp_dir, "taskflow.zip")

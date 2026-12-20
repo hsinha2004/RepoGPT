@@ -111,7 +111,7 @@ questions:
     expected_files:
       - backend/app/tasks/routes.py
     expected_symbols:
-      - create_task_endpoint
+      - create_task
     must_mention:
       - router
     reference_answer: Task endpoints are registered in backend/app/tasks/routes.py.
@@ -185,9 +185,9 @@ questions:
     expected_files:
       - backend/tests/test_auth.py
     expected_symbols:
-      - test_create_access_token
+      - test_token_creation_and_decoding
     must_mention:
-      - test_create_access_token
+      - test_token_creation_and_decoding
     reference_answer: Authentication unit tests are located in backend/tests/test_auth.py.
 
   - id: q16
@@ -197,9 +197,9 @@ questions:
     expected_files:
       - backend/tests/test_tasks.py
     expected_symbols:
-      - test_create_task
+      - test_task_service_validation
     must_mention:
-      - test_create_task
+      - test_task_service_validation
     reference_answer: Task unit tests are located in backend/tests/test_tasks.py.
 
   - id: q17
@@ -209,9 +209,9 @@ questions:
     expected_files:
       - frontend/src/api/client.ts
     expected_symbols:
-      - apiClient
+      - apiFetch
     must_mention:
-      - apiClient
+      - apiFetch
     reference_answer: The frontend API client wrapper is in frontend/src/api/client.ts.
 
   - id: q18
@@ -293,9 +293,9 @@ questions:
     expected_files:
       - services/reminder-worker/scheduler.go
     expected_symbols:
-      - StartScheduler
+      - Scheduler
     must_mention:
-      - StartScheduler
+      - Scheduler
     reference_answer: The scheduler is implemented in services/reminder-worker/scheduler.go.
 
   - id: q25
@@ -363,7 +363,7 @@ questions:
       - README.md
     expected_symbols: []
     must_mention:
-      - docker-compose
+      - docker compose
       - services
     reference_answer: Services are orchestrated with docker-compose.yml and documented in README.md.
 
@@ -380,3 +380,217 @@ questions:
     must_mention:
       - settings
     reference_answer: Configuration is defined in config/settings.yaml, .env.example, and backend/app/config.py.
+
+  # q31-q44 were added on 4 December 2026, after the router and scoring fixes, to give the
+  # explain, flow and architecture categories more than one question each.
+  - id: q31
+    question: What does verify_password do?
+    category: explain
+    expected_intent: explain
+    expected_files:
+      - backend/app/auth/security.py
+    expected_symbols:
+      - verify_password
+    must_mention:
+      - bcrypt
+      - hash
+    reference_answer: verify_password in backend/app/auth/security.py checks a plaintext password against the stored bcrypt hash using the passlib CryptContext.
+
+  - id: q32
+    question: Explain how get_current_user authenticates a request.
+    category: explain
+    expected_intent: explain
+    expected_files:
+      - backend/app/auth/dependencies.py
+    expected_symbols:
+      - get_current_user
+    must_mention:
+      - decode_token
+      - email
+      - "401"
+    reference_answer: get_current_user reads the Bearer token, decodes it with decode_token, takes the email from the sub claim, looks the user up in the users table, and raises a 401 error if any step fails.
+
+  - id: q33
+    question: How does TaskService.create_task validate a new task?
+    category: explain
+    expected_intent: explain
+    expected_files:
+      - backend/app/tasks/service.py
+    expected_symbols:
+      - TaskService.create_task
+    must_mention:
+      - title
+      - "200"
+      - priority
+    reference_answer: It rejects an empty title or one longer than 200 characters, resets an unknown priority to medium, and then calls TaskRepository.create.
+
+  - id: q34
+    question: What does the Start method of the Go Scheduler do?
+    category: explain
+    expected_intent: explain
+    expected_files:
+      - services/reminder-worker/scheduler.go
+    expected_symbols:
+      - Start
+    must_mention:
+      - ticker
+      - PollOverdueTasks
+    reference_answer: Start creates a ticker and, in a goroutine, calls PollOverdueTasks on every tick and prints an alert for each overdue task until Stop closes the stop channel.
+
+  - id: q35
+    question: What does TaskRepository.update do?
+    category: explain
+    expected_intent: explain
+    expected_files:
+      - backend/app/tasks/repository.py
+    expected_symbols:
+      - TaskRepository.update
+    must_mention:
+      - fields
+      - get_by_id
+    reference_answer: It builds an UPDATE statement from the non-null fields given, commits it, and returns the row again via get_by_id.
+
+  - id: q36
+    question: What happens when a user logs in, from the LoginPage to the token being returned?
+    category: flow
+    expected_intent: flow
+    expected_files:
+      - frontend/src/pages/LoginPage.tsx
+      - backend/app/auth/routes.py
+      - backend/app/auth/security.py
+    expected_symbols:
+      - login
+    must_mention:
+      - apiFetch
+      - verify_password
+      - create_access_token
+    reference_answer: LoginPage posts the email and password with apiFetch to /auth/login; the login route checks them with verify_password and returns a JWT from create_access_token.
+
+  - id: q37
+    question: How does the Go reminder worker find overdue tasks and alert users, step by step?
+    category: flow
+    expected_intent: flow
+    expected_files:
+      - services/reminder-worker/main.go
+      - services/reminder-worker/scheduler.go
+    expected_symbols:
+      - NewScheduler
+      - PollOverdueTasks
+    must_mention:
+      - NewScheduler
+      - PollOverdueTasks
+      - API_URL
+    reference_answer: main reads API_URL, creates a scheduler with NewScheduler and starts it every minute; each tick PollOverdueTasks calls the API's overdue endpoint and an alert is printed for every task returned.
+
+  - id: q38
+    question: Trace how marking a task complete flows from the TaskItem component to the database.
+    category: flow
+    expected_intent: flow
+    expected_files:
+      - frontend/src/components/TaskItem.tsx
+      - frontend/src/api/tasks.ts
+      - backend/app/tasks/routes.py
+      - backend/app/tasks/service.py
+      - backend/app/tasks/repository.py
+    expected_symbols:
+      - completeTask
+      - complete_task
+    must_mention:
+      - completeTask
+      - complete_task
+      - update
+    reference_answer: TaskItem calls onComplete, TasksPage calls completeTask in api/tasks.ts which sends PATCH /tasks/{id}/complete; the complete_task route calls TaskService.complete_task, which checks ownership and calls TaskRepository.update.
+
+  - id: q39
+    question: How does the Java report tool go from task data to a CSV file?
+    category: flow
+    expected_intent: flow
+    expected_files:
+      - tools/report/ReportGenerator.java
+      - tools/report/CsvExporter.java
+    expected_symbols:
+      - exportToCsv
+    must_mention:
+      - TaskSummary
+      - exportToCsv
+      - tasks_report.csv
+    reference_answer: ReportGenerator.main builds a list of TaskSummary objects and passes it to CsvExporter.exportToCsv, which writes a header and one escaped row per task to reports/tasks_report.csv.
+
+  - id: q40
+    question: How does a request to delete a task travel from the frontend to the database?
+    category: flow
+    expected_intent: flow
+    expected_files:
+      - frontend/src/api/tasks.ts
+      - backend/app/tasks/routes.py
+      - backend/app/tasks/repository.py
+    expected_symbols:
+      - deleteTask
+      - delete_task
+    must_mention:
+      - deleteTask
+      - delete_task
+      - "403"
+    reference_answer: deleteTask in api/tasks.ts sends DELETE /tasks/{id}; the delete_task route loads the task, returns 404 if missing or 403 if another user owns it, and then calls TaskRepository.delete.
+
+  - id: q41
+    question: What are the main components of TaskFlow and how do they communicate?
+    category: architecture
+    expected_intent: architecture
+    expected_files:
+      - docs/architecture.md
+      - README.md
+    expected_symbols: []
+    must_mention:
+      - FastAPI
+      - React
+      - SQLite
+      - reminder worker
+    reference_answer: A React SPA calls the FastAPI backend over HTTP, the backend stores data in SQLite, and a Go reminder worker polls the API for overdue tasks; a Java tool exports reports.
+
+  - id: q42
+    question: What database does TaskFlow use and how does the backend connect to it?
+    category: architecture
+    expected_intent: architecture
+    expected_files:
+      - backend/app/db.py
+      - docs/architecture.md
+    expected_symbols:
+      - get_db
+    must_mention:
+      - SQLite
+      - aiosqlite
+      - get_db
+    reference_answer: TaskFlow uses SQLite; backend/app/db.py opens an aiosqlite connection per request in the get_db dependency, using the path from DATABASE_URL.
+
+  - id: q43
+    question: How is the backend task code organised into layers?
+    category: architecture
+    expected_intent: architecture
+    expected_files:
+      - backend/app/tasks/routes.py
+      - backend/app/tasks/service.py
+      - backend/app/tasks/repository.py
+    expected_symbols:
+      - TaskService
+      - TaskRepository
+    must_mention:
+      - routes
+      - TaskService
+      - TaskRepository
+    reference_answer: HTTP handling is in routes.py, business rules in TaskService (service.py), and SQL access in TaskRepository (repository.py).
+
+  - id: q44
+    question: Which programming languages and frameworks does TaskFlow use?
+    category: architecture
+    expected_intent: architecture
+    expected_files:
+      - README.md
+      - docs/architecture.md
+    expected_symbols: []
+    must_mention:
+      - Python
+      - TypeScript
+      - Java
+      - FastAPI
+    reference_answer: Python with FastAPI for the backend, TypeScript with React for the frontend, Go for the reminder worker, and Java for the report tool.

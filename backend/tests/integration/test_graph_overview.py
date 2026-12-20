@@ -40,10 +40,11 @@ class MockCollection:
     async def find_one(self, query: dict[str, Any]):
         if "_id" in query:
             return self.docs.get(str(query["_id"]))
-        if "repo_id" in query:
-            for d in self.docs.values():
-                if str(d.get("repo_id")) == str(query["repo_id"]):
-                    return d
+        # Match every plain field, so an upsert keyed on (repo, source, target, type) finds
+        # its own edge; operator values such as {"$in": ...} are not modelled and match anything.
+        for d in self.docs.values():
+            if all(isinstance(v, dict) or str(d.get(k)) == str(v) for k, v in query.items()):
+                return d
         return None
 
     def find(self, query: dict[str, Any]):
@@ -205,6 +206,7 @@ async def test_pipeline_graph_and_overview_stages():
         # Check that import and call edges exist
         edge_types = {e.get("type") for e in edges}
         assert "imports" in edge_types
+        assert "calls" in edge_types  # needs the file text, which ingestion now passes in
 
         # 2. Assert Stage 10 (Overview) results
         overview_doc = await overview_repo.get_by_repo(repo_id)

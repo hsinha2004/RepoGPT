@@ -26,6 +26,8 @@ class GraphEdge(BaseModel):
     type: Literal["imports", "calls"] = "imports"
     heuristic: bool = False
     symbol: str | None = None
+    # Every function call or HTTP route behind this link (one edge per file pair).
+    symbols: list[str] = Field(default_factory=list)
     weight: int = 1
 
 

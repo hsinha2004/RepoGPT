@@ -245,7 +245,8 @@ class ChatService:
                 "valid": valid_citations,
                 "removed": final_state.get("removed_citations", []),
             }
-            yield {"event": "citations", "data": json.dumps(citations_data)}
+            # The verified text replaces the streamed one: verification may add or drop [S#] tags.
+            yield {"event": "citations", "data": json.dumps({**citations_data, "text": full_text})}
 
             conf_data = final_state.get("confidence", {})
             yield {"event": "confidence", "data": json.dumps(conf_data)}

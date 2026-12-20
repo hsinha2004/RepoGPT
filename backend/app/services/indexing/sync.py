@@ -439,9 +439,19 @@ class IncrementalSyncService:
                         pass
                 break
 
+        # Call and HTTP edges are found in the file text, which the file docs don't carry.
+        snapshot_root = Path(self.settings.DATA_DIR) / "snapshots" / repo_id / new_commit_sha
+        files_with_text = []
+        for f_doc in all_current_files:
+            try:
+                text = (snapshot_root / f_doc["path"]).read_text(encoding="utf-8", errors="replace")
+            except (OSError, KeyError):
+                text = ""
+            files_with_text.append({**f_doc, "content": text})
+
         graph_builder = GraphBuilder()
         edges = graph_builder.build_edges(
-            all_current_files, symbols_by_file=symbols_by_file, go_module=go_module
+            files_with_text, symbols_by_file=symbols_by_file, go_module=go_module
         )
         graph_repo = GraphRepository()
         await graph_repo.delete_for_repo(repo_id)

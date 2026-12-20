@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from app.services.eval.metrics import (
+    answer_names_expected_file,
     compute_brier_score,
     compute_citation_metrics,
     compute_ece_and_bins,
@@ -132,3 +133,17 @@ def test_percentiles():
     p50, p95 = compute_percentiles(values)
     assert p50 == 50.0
     assert p95 == 90.0
+
+
+def test_must_mention_treats_underscore_as_space():
+    text = "Returns tasks whose due date is earlier than now; see list_overdue."
+    assert compute_must_mention_coverage(text, ["list_overdue", "due_date"]) == 1.0
+
+
+def test_answer_names_expected_file():
+    files = ["backend/tests/test_auth.py"]
+    assert answer_names_expected_file("They are in `backend/tests/test_auth.py`.", files)
+    assert answer_names_expected_file("See test_auth.py in the tests folder.", files)
+    # A different file that merely contains the name, or only the folder, is not enough.
+    assert not answer_names_expected_file("See test_auth.pyc or old_test_auth.py.", files)
+    assert not answer_names_expected_file("They are in `backend/tests`.", files)

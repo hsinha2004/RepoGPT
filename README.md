@@ -47,7 +47,7 @@
    - [4.3 Information Retrieval & Calibration Metrics](#43-information-retrieval--calibration-metrics)
 5. [Technology Stack & Architectural Trade-off Analysis](#5-technology-stack--architectural-trade-off-analysis)
 6. [Empirical Results & Benchmark Validation](#6-empirical-results--benchmark-validation)
-   - [6.1 Search and answer benchmark (TaskFlow, 30 questions)](#61-search-and-answer-benchmark-taskflow-30-questions)
+   - [6.1 Search and answer benchmark (TaskFlow, 44 questions; psf/requests, 15)](#61-search-and-answer-benchmark-taskflow-44-questions-psfrequests-15)
    - [6.2 Phase 2 Seeded Vulnerability PR Review Suite](#62-phase-2-seeded-vulnerability-pr-review-suite)
 7. [Installation, Reproduction & Operations Guide](#7-installation-reproduction--operations-guide)
    - [7.1 Prerequisites](#71-prerequisites)
@@ -364,7 +364,7 @@ $$Confidence = 0.35\,R + 0.20\,C + 0.15\,K + 0.30\,G$$
 3. **$K$ (Citation coverage):** fraction of paragraphs and list items that carry at least one valid citation.
 4. **$G$ (Grounding):** an LLM verdict on the whole answer against the sources: supported = 1.0, partial = 0.5, unsupported = 0. If the check is disabled or fails, $G$ is left out and the other weights are renormalised ($0.35/0.70$, $0.20/0.70$, $0.15/0.70$).
 
-When retrieval is judged insufficient (mean relevance of the top 3 below 0.30 after the reformulation attempt), the score is capped at 0.35. Labels: High $\ge 0.75$, Medium $\ge 0.50$, otherwise Low. These weights are design choices. Measured on 150 TaskFlow answers, the calibration error (ECE) is 0.22–0.31, so the label is a rough hint rather than a probability (§6.1).
+When retrieval is judged insufficient (mean relevance of the top 3 below 0.30 after the reformulation attempt), the score is capped at 0.35. Labels: High $\ge 0.75$, Medium $\ge 0.50$, otherwise Low. These weights are design choices. Measured on 220 TaskFlow answers, the calibration error (ECE) is 0.09–0.20, so the label is a useful hint but not a probability (§6.1).
 
 ### 4.3 Information Retrieval & Calibration Metrics
 During benchmarking, the evaluation harness calculates:
@@ -411,24 +411,46 @@ During benchmarking, the evaluation harness calculates:
 
 ## 6. Empirical Results & Benchmark Validation
 
-### 6.1 Search and answer benchmark (TaskFlow, 30 questions)
-**Measured on 4 December 2026** (run `6b1252374a5251903281ff99`, commit `2cc6b4b`). All 30 questions were asked with each of the five search methods, and every answer was written by the model, 150 answers in all. Full tables are in [`docs/report/results/report.md`](docs/report/results/report.md), with per-question rows in `results.csv` and `results.json`.
+### 6.1 Search and answer benchmark (TaskFlow, 44 questions; psf/requests, 15)
+**Measured on 4 December 2026.** Every question was asked with each of the five search methods, and every answer was written by the model. Full tables are in [`docs/report/results/report.md`](docs/report/results/report.md) (TaskFlow) and [`docs/report/results-psf/report.md`](docs/report/results-psf/report.md) (psf/requests), with per-question rows in `results.csv` and `results.json`. [docs/evaluation.md §5](docs/evaluation.md) explains every change since the first run.
 
 Setup: answers by the local `repogpt-coder` model (qwen2.5-coder 3B on Ollama, 8k context); embeddings `jinaai/jina-embeddings-v2-base-code`; the fine-tuned reranker (`repogpt/rerank`, top 30 candidates); one machine, so latencies include the local model.
 
-| Search method | Right file first (Hit@1) | Right file in top 5 | MRR | nDCG@10 | Citation precision | Answer correct | Time per answer (p50) |
+Each answer gets two scores. **Strict** is the original rule: the answer mentions at least 60% of the question's required terms and cites a right file, or mentions at least 80% of them. **Correct** also accepts a "where is X" answer that names the right file. Neither is a human or AI judge.
+
+**TaskFlow** (run `6b128b9357e8480fe8ada3be`, 220 answers):
+
+| Search method | Right file first (Hit@1) | Right file in top 5 | MRR | Citation precision | Strict | Correct | ECE | Time per answer (p50) |
+|---|---|---|---|---|---|---|---|---|
+| Words only (keyword) | 0.68 | 0.93 | 0.78 | 0.66 | 0.64 | 0.73 | 0.199 | 1.4 s |
+| Meaning only (vector) | 0.86 | 0.95 | 0.92 | 0.80 | 0.77 | 0.89 | 0.123 | 2.6 s |
+| Words + meaning (hybrid) | 0.77 | 0.95 | 0.85 | 0.79 | 0.77 | **0.91** | **0.088** | 1.3 s |
+| Hybrid + reranker | 0.80 | 1.00 | 0.88 | 0.76 | 0.73 | 0.84 | 0.152 | 4.9 s |
+| Auto (router picks) | 0.80 | 1.00 | 0.88 | 0.76 | 0.70 | 0.84 | 0.159 | 4.5 s |
+
+**psf/requests** (run `6b128edce56aa9f0e28cd156`, 75 answers; a real repository whose questions were not changed):
+
+| Search method | Hit@1 | Right file in top 5 | MRR | Citation precision | Strict | Correct | Time (p50) |
 |---|---|---|---|---|---|---|---|
-| Words only (keyword) | 0.67 | 0.93 | 0.77 | 0.81 | 0.47 | 0.70 | 1.7 s |
-| Meaning only (vector) | 0.87 | 0.97 | 0.92 | 0.91 | 0.62 | 0.73 | 3.6 s |
-| Words + meaning (hybrid) | 0.73 | 0.90 | 0.83 | 0.85 | 0.65 | 0.77 | 1.6 s |
-| Hybrid + reranker | 0.80 | 1.00 | 0.88 | 0.89 | 0.50 | 0.73 | 5.1 s |
-| Auto (router picks) | 0.80 | 1.00 | 0.88 | 0.88 | 0.53 | 0.70 | 4.6 s |
+| Words only (keyword) | 0.33 | 0.60 | 0.44 | 0.46 | 0.67 | 0.80 | 2.7 s |
+| Meaning only (vector) | 0.67 | 0.73 | 0.72 | 0.53 | 0.73 | 0.80 | 4.3 s |
+| Words + meaning (hybrid) | 0.53 | 0.87 | 0.67 | 0.49 | 0.73 | 0.87 | 2.4 s |
+| Hybrid + reranker | **0.80** | **0.93** | **0.86** | **0.64** | **0.87** | **0.93** | 7.2 s |
+| Auto (router picks) | 0.73 | 0.80 | 0.78 | 0.57 | 0.80 | 0.87 | 4.5 s |
 
 How to read it:
-- **Retrieval is strong on this small repository** (37 files). Every method finds the right file in its top 5 for at least 90% of questions; the reranker and auto get all 30.
-- **Answer quality is limited by the 3B model,** not by search. About 3 in 4 answers are correct whatever the method. "Correct" is the harness's rule, not a human or AI judge: the answer mentions at least 60% of the question's required terms and cites a right file, or mentions at least 80% of them.
-- **Confidence is not calibrated** (ECE 0.22–0.31), so treat the confidence label as a rough hint (see the calibration note in §7.3.1).
-- **Limits:** one fixture repository, 30 questions, 24 of them "where is X" questions. The explain, flow and architecture categories have one question each, too few to compare.
+- **What improved since the first run:**
+  - On the original 30 TaskFlow questions, the strict score rose from 0.70–0.77 to 0.73–0.83.
+  - Causes: citations link to the files they name, "where" questions are routed better, frontend calls are linked to backend routes, the eval uses the chat's real prompt, and six wrong names in the answer key were fixed.
+  - The 14 new questions (q31–q44) and the router fixes came after looking at failures, so the psf/requests table is the fairer check.
+- **Retrieval is strong.** The right file is in the top 5 for 93–100% of TaskFlow questions. On the larger psf/requests, the reranker lifts that from 60% (keyword) to 93%.
+- **The 3B model is the limit.** "Where is X" questions are 96% correct. "Explain" questions are 70% correct and "how does a request flow" questions 53%: the model finds the code but rarely traces it across three files.
+- **Hybrid is the best default** for a small repository: the most often correct, the best calibrated and the fastest. Use the reranker on large repositories.
+- **Confidence is a hint, not a probability** (ECE 0.09–0.20 on TaskFlow, down from 0.22–0.31). A fitted calibration made held-out answers worse, so it stays off (§7.3.1).
+- **Limits:**
+  - Two repositories.
+  - 44 and 15 questions, most of them "where is X".
+  - psf/requests has one question each for architecture, dependency and config.
 
 Reproduce: import the TaskFlow sample, then `make eval REPO_ID=<its id>` and `make eval-report` (see [docs/evaluation.md](docs/evaluation.md)).
 
@@ -518,6 +540,8 @@ To fine-tune the search models and calibrate the confidence score on your own da
 The fine-tuned reranker is worth using (`RERANKER_MODEL=repogpt/rerank`, `RERANKER_MODEL_PATH=/models/finetuned/repogpt-rerank`). The fine-tuned embedder improved on held-out pairs from its own training repositories (MRR 0.826 → 0.929) but lost on unseen code, most likely because the generated training questions are repetitive, so jina stays. A grid search of the fusion settings (`app.services.eval.tune search`) did not beat the defaults on the 10 held-out questions (MRR 0.850 both), so `TUNED_PARAMS_PATH` stays empty.
 
 Confidence calibration (2 December 2026): a TaskFlow run that wrote answers with the local `qwen2.5-coder:3b` model scored 73% correct answers (MRR 0.876, right file in top 5 for every question) but a poor calibration error (ECE 0.237): eleven answers rated about 26% confident were 73% right. Fitting `app.services.eval.tune calibrate` on 20 questions made the 10 held-out questions worse (ECE 0.265 → 0.311); 30 answers are too few for an isotonic fit, so no calibration is enabled. A larger answer set (more benchmark questions or several runs) is needed before this is worth turning on.
+
+Rechecked on 4 December 2026 with 220 TaskFlow answers: the raw confidence is better calibrated (ECE 0.09–0.20), but fitting on 20 questions still made the 24 held-out questions worse (ECE 0.116 → 0.131), so calibration stays off.
 
 Reranker candidate count (`RERANK_TOP_N`, 2 December 2026, retrieval only, words + meaning, double-checked):
 

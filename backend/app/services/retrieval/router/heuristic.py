@@ -52,13 +52,14 @@ DEPENDENCY_RE = re.compile(
 CONFIG_RE = re.compile(
     r"\b(how\s+to\s+(run|start|install|setup|build|launch|deploy)|"
     r"docker|docker-compose|dockerfile|env\s+variables?|environment\s+variables?|"
-    r"\.env|configuration|config\s+settings?|prerequisites?|requirements\.txt)\b",
+    r"\.env|configuration|config\s+settings?|prerequisites?|requirements\.txt|"
+    r"(read|loaded|set|comes?)\s+from\s+(the\s+)?(environment|env))\b",
     re.IGNORECASE,
 )
 
 # Locate patterns
 LOCATE_RE = re.compile(
-    r"\b(where\s+is|find\s+(the\s+)?(class|function|method|file|symbol|interface|endpoint)|"
+    r"\b(where\s+(is|are|do|does)|find\s+(the\s+)?(class|function|method|file|symbol|interface|endpoint)|"
     r"which\s+file\s+(contains|defines|implements|has)|show\s+me\s+(the\s+)?(definition|implementation))\b",
     re.IGNORECASE,
 )

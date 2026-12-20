@@ -452,9 +452,12 @@ export const ChatPage: React.FC = () => {
           } else if (event.event === "citations") {
             const data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
             setStreamingCitations(data.valid || []);
-            // Tokens arrive before verification; drop citation tags that failed it.
+            // Tokens arrive before verification; show the verified text, which may add or drop
+            // citation tags.
             const removed: string[] = data.removed || [];
-            if (removed.length > 0) {
+            if (typeof data.text === "string" && data.text) {
+              setStreamingContent(data.text);
+            } else if (removed.length > 0) {
               setStreamingContent((prev) => stripCitations(prev, removed));
             }
           } else if (event.event === "confidence") {
