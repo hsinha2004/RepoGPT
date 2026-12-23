@@ -51,6 +51,11 @@ t.configure(t.PackConfig(cache_dir='/opt/grammars')); \
 t.download(['python', 'javascript', 'typescript', 'tsx', 'java', 'go', 'c', 'cpp', 'csharp', 'php', 'ruby', 'rust'])" && \
     chmod -R a+rX /opt/grammars
 
+# The word list for counting tokens. Without it here, every new container downloads it while
+# starting, and does not start at all when it is offline.
+ENV TIKTOKEN_CACHE_DIR=/opt/tiktoken
+RUN python -c "import tiktoken; tiktoken.get_encoding('cl100k_base')" && chmod -R a+rX /opt/tiktoken
+
 # Copy application source
 COPY --chown=app:app app /app/app
 
