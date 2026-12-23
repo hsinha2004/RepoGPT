@@ -44,7 +44,6 @@ class GroundingVerdict(BaseModel):
     """Grounding check output (GROUNDING_SYSTEM_PROMPT)."""
 
     verdict: str = "unsupported"
-    unsupported_claims: list[str] = Field(default_factory=list)
 
 
 class Reformulation(BaseModel):

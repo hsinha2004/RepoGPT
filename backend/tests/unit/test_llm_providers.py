@@ -261,20 +261,29 @@ async def test_claude_stream_fits_the_installed_sdk(monkeypatch: pytest.MonkeyPa
 
 
 @pytest.mark.parametrize(
-    ("model", "expected"),
+    ("provider_name", "model", "expected"),
     [
-        ("gpt-6-luna", {"max_completion_tokens": 100 + THINKING_ROOM, "reasoning_effort": "low"}),
-        ("gemini-3.8-flash", {"max_tokens": 100 + THINKING_ROOM, "reasoning_effort": "low"}),
-        ("openai/gpt-oss-20b", {"max_tokens": 1100, "reasoning_effort": "low"}),
-        ("gpt-4o-mini", {"max_tokens": 100}),
-        ("repogpt-coder", {"max_tokens": 100}),
+        (
+            "openai",
+            "gpt-6-luna",
+            {"max_completion_tokens": 100 + THINKING_ROOM, "reasoning_effort": "low"},
+        ),
+        (
+            "openai",
+            "gemini-3.8-flash",
+            {"max_tokens": 100 + THINKING_ROOM, "reasoning_effort": "low"},
+        ),
+        ("openai", "openai/gpt-oss-20b", {"max_tokens": 1100, "reasoning_effort": "low"}),
+        ("openai", "gpt-4o-mini", {"max_tokens": 100}),
+        ("ollama", "repogpt-qwen3.5", {"max_tokens": 100, "reasoning_effort": "none"}),
+        ("ollama", "gpt-oss:20b", {"max_tokens": 1100, "reasoning_effort": "low"}),
     ],
 )
 async def test_openai_style_limits(
-    monkeypatch: pytest.MonkeyPatch, model: str, expected: dict[str, Any]
+    monkeypatch: pytest.MonkeyPatch, provider_name: str, model: str, expected: dict[str, Any]
 ) -> None:
     provider = OpenAICompatibleProvider(
-        name="openai",
+        name=provider_name,
         api_key="k",
         base_url="http://localhost:1",
         limiter=_Limiter(),  # type: ignore[arg-type]
@@ -291,3 +300,25 @@ async def test_openai_style_limits(
         expected = {**expected, "temperature": 0.2}
     assert sent == expected
     assert result.usage.completion_tokens == 100
+
+
+@pytest.mark.parametrize(("name", "form"), [("ollama", "json_schema"), ("groq", "json_object")])
+async def test_only_ollama_gets_the_exact_answer_form(
+    monkeypatch: pytest.MonkeyPatch, name: str, form: str
+) -> None:
+    provider = OpenAICompatibleProvider(
+        name=name,
+        base_url="http://localhost:1",
+        limiter=_Limiter(),  # type: ignore[arg-type]
+    )
+    content = '{"name": "a", "count": 1}'
+    reply = NS(choices=[NS(message=NS(content=content), finish_reason="stop")], usage=None)
+    seen: list[dict[str, Any]] = []
+    completions = provider.client.chat.completions
+    monkeypatch.setattr(completions, "create", _checked(completions.create, reply, seen))
+    result = await provider.complete(HELLO, model="m", response_schema=SampleSchema)
+    assert result.parsed == SampleSchema(name="a", count=1)
+    sent = seen[0]["response_format"]
+    assert sent["type"] == form
+    if form == "json_schema":
+        assert sent["json_schema"]["schema"]["required"] == ["name", "count"]

@@ -53,6 +53,8 @@ async def test_grounding_verdict_is_read(verdict: str, g: float) -> None:
     }
     out = await _runner(llm).node_verify(state)  # type: ignore[arg-type]
     assert llm.schemas == [GroundingVerdict]
+    # A list of claims next to it was cut off at the token limit: 13 s of retries, no verdict.
+    assert list(GroundingVerdict.model_fields) == ["verdict"]
     assert out["confidence"]["factors"]["g"] == g
 
 

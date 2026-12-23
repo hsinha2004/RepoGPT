@@ -20,7 +20,7 @@ from app.services.llm.structured import make_repair_message, parse_structured_re
 logger = structlog.get_logger(__name__)
 
 
-def _limits(model: str, max_tokens: int, temperature: float) -> dict[str, Any]:
+def _limits(provider: str, model: str, max_tokens: int, temperature: float) -> dict[str, Any]:
     """Token limit and sampling settings in the form this model accepts."""
     name = model.lower().rsplit("/", 1)[-1]
     if re.match(r"gpt-(?!oss|3|4)|o\d", name):
@@ -31,6 +31,9 @@ def _limits(model: str, max_tokens: int, temperature: float) -> dict[str, Any]:
         # Groq's free tier counts the limit against 8,000 tokens a minute: less room for gpt-oss.
         limits["max_tokens"] += 1000 if name.startswith("gpt-oss") else THINKING_ROOM
         limits["reasoning_effort"] = "low"
+    elif provider == "ollama":
+        # Small local models spend the whole token limit on hidden thinking and answer nothing.
+        limits["reasoning_effort"] = "none"
     return limits
 
 
@@ -93,10 +96,21 @@ class OpenAICompatibleProvider:
                 kwargs: dict[str, Any] = {
                     "model": model,
                     "messages": current_messages,
-                    **_limits(model, max_tokens, temperature),
+                    **_limits(self.name, model, max_tokens, temperature),
                 }
                 if response_schema is not None:
-                    kwargs["response_format"] = {"type": "json_object"}
+                    # Ollama enforces the exact form. The others only promise to send JSON.
+                    kwargs["response_format"] = (
+                        {
+                            "type": "json_schema",
+                            "json_schema": {
+                                "name": response_schema.__name__,
+                                "schema": response_schema.model_json_schema(),
+                            },
+                        }
+                        if self.name == "ollama"
+                        else {"type": "json_object"}
+                    )
                 if timeout:
                     kwargs["timeout"] = timeout
 
@@ -204,7 +218,7 @@ class OpenAICompatibleProvider:
             kwargs: dict[str, Any] = {
                 "model": model,
                 "messages": formatted,
-                **_limits(model, max_tokens, temperature),
+                **_limits(self.name, model, max_tokens, temperature),
                 "stream": True,
                 "stream_options": {"include_usage": True},
             }

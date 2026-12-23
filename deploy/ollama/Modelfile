@@ -1,7 +1,16 @@
-# RepoGPT's local model: Qwen2.5-Coder 3B with room for the answer prompt.
-# Create it once with:  ollama create repogpt-coder -f deploy/ollama/Modelfile
-# Ollama's default context window is too small for 8 code snippets (~4-5k tokens), which would
-# be cut off silently; 8192 fits in the RTX 3050's 4 GB together with the ~2 GB model.
-FROM qwen2.5-coder:3b
-PARAMETER num_ctx 8192
+# RepoGPT's local model: Qwen3.5 4B with room for the answer prompt.
+# Create it with deploy/ollama/create.sh, which puts the FROM line in: only the language part of
+# the model. The image part, which RepoGPT never uses, would take 900 MB of graphics memory.
+TEMPLATE {{ .Prompt }}
+RENDERER qwen3.5
+PARSER qwen3.5
+PARAMETER presence_penalty 1.5
+PARAMETER top_k 20
+PARAMETER top_p 0.95
 PARAMETER temperature 0.1
+# Ollama's default context window is too small for 8 code snippets (~4-5k tokens), which would
+# be cut off silently.
+PARAMETER num_ctx 8192
+# Whole model on the graphics card (about 3 GB). Left alone, Ollama may put a part of it on the
+# slow processor. Remove this line on a computer with less than 4 GB of graphics memory.
+PARAMETER num_gpu 99

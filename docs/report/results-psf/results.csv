@@ -1,0 +1,76 @@
+question_id,category,strategy,question,expected_intent,predicted_intent,hit_at_5,reciprocal_rank,citation_valid,citation_precision,citation_recall,must_mention_coverage,answer_correct,answer_correct_strict,confidence,latency_ms,tokens,cost_usd
+q01,locate,auto,"Where is the main request function defined that powers get, post, and other HTTP methods?",locate,locate,True,1.0,True,1.0,1.0,1.0,True,True,0.7147,7203.91,3843,0.0
+q02,locate,auto,Where is the Session class implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,True,0.7359,4937.85,4194,0.0
+q03,locate,auto,Where is the PreparedRequest data structure created and configured?,locate,locate,True,1.0,True,0.5,1.0,1.0,True,True,0.6694,11248.83,5204,0.0
+q04,locate,auto,Where is HTTPAdapter and transport adapter logic defined?,locate,locate,True,1.0,True,0.5,1.0,0.5,True,False,0.7595,8828.52,4712,0.0
+q05,locate,auto,Where is basic authentication implemented in requests?,locate,locate,True,0.5,True,0.5,1.0,1.0,True,True,0.7509,8215.59,4938,0.0
+q06,locate,auto,"Where are custom exceptions like RequestException, ConnectionError, and Timeout defined?",locate,locate,True,1.0,True,1.0,1.0,1.0,True,True,0.7986,6550.59,2904,0.0
+q07,locate,auto,Where is CaseInsensitiveDict implemented for HTTP headers?,locate,locate,True,1.0,True,0.2,1.0,1.0,True,True,0.8305,8589.85,2224,0.0
+q08,explain,auto,How does requests handle cookie persistence and cookie jars?,explain,explain,True,1.0,True,0.25,1.0,1.0,True,True,0.7103,10701.35,4115,0.0
+q09,flow,auto,"How does a requests.get call flow through Session, PreparedRequest, and HTTPAdapter to return a Response?",flow,flow,True,1.0,True,1.0,0.5,1.0,True,True,0.676,13731.55,5636,0.0
+q10,architecture,auto,What is the high-level architecture of requests and how are responsibilities divided?,architecture,architecture,True,0.25,True,0.25,0.3333,0.25,False,False,0.35,12325.35,5530,0.0
+q11,dependency,auto,What external packages does requests depend on according to pyproject.toml or setup.py?,dependency,dependency,True,1.0,True,0.6667,1.0,0.25,False,False,0.7221,4089.99,1668,0.0
+q12,locate,auto,How does requests find netrc authentication credentials?,locate,explain,True,1.0,True,0.25,1.0,1.0,True,True,0.5254,12498.74,6603,0.0
+q13,locate,auto,Where are event hooks defined and dispatched during request execution?,locate,locate,True,1.0,True,0.3333,1.0,1.0,True,True,0.6764,9735.3,3741,0.0
+q14,locate,auto,Where are HTTP status code aliases such as codes.ok and codes.not_found defined?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,True,0.6504,5305.11,2742,0.0
+q15,config,auto,How do I install requests in development mode with test dependencies?,config,dependency,False,0.0,True,0.0,0.0,1.0,True,True,0.35,5136.68,1916,0.0
+q01,locate,hybrid,"Where is the main request function defined that powers get, post, and other HTTP methods?",locate,locate,True,0.2,True,1.0,1.0,0.5,True,False,0.5048,5675.17,2182,0.0
+q02,locate,hybrid,Where is the Session class implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,True,0.6723,2691.17,1745,0.0
+q03,locate,hybrid,Where is the PreparedRequest data structure created and configured?,locate,locate,True,1.0,True,0.5,1.0,1.0,True,True,0.7638,6820.43,3470,0.0
+q04,locate,hybrid,Where is HTTPAdapter and transport adapter logic defined?,locate,locate,True,0.3333,True,0.5,1.0,0.5,True,False,0.7298,6705.02,4351,0.0
+q05,locate,hybrid,Where is basic authentication implemented in requests?,locate,locate,True,1.0,True,0.5,1.0,1.0,True,True,0.7918,5803.2,4503,0.0
+q06,locate,hybrid,"Where are custom exceptions like RequestException, ConnectionError, and Timeout defined?",locate,locate,True,1.0,True,0.5,1.0,1.0,True,True,0.7572,5206.26,2379,0.0
+q07,locate,hybrid,Where is CaseInsensitiveDict implemented for HTTP headers?,locate,locate,True,0.5,True,0.5,1.0,1.0,True,True,0.696,50627.35,1815,0.0
+q08,explain,hybrid,How does requests handle cookie persistence and cookie jars?,explain,explain,True,1.0,True,0.3333,1.0,1.0,True,True,0.6519,6666.9,3601,0.0
+q09,flow,hybrid,"How does a requests.get call flow through Session, PreparedRequest, and HTTPAdapter to return a Response?",flow,flow,True,1.0,True,1.0,0.5,1.0,True,True,0.6702,9037.25,5524,0.0
+q10,architecture,hybrid,What is the high-level architecture of requests and how are responsibilities divided?,architecture,architecture,False,0.0,True,0.0,0.0,0.5,False,False,0.35,8890.19,5480,0.0
+q11,dependency,hybrid,What external packages does requests depend on according to pyproject.toml or setup.py?,dependency,dependency,True,1.0,True,0.6667,1.0,0.25,False,False,0.7935,3781.39,1662,0.0
+q12,locate,hybrid,How does requests find netrc authentication credentials?,locate,explain,True,0.5,True,0.3333,1.0,1.0,True,True,0.6869,8260.21,4393,0.0
+q13,locate,hybrid,Where are event hooks defined and dispatched during request execution?,locate,locate,True,0.5,True,0.3333,1.0,1.0,True,True,0.6815,5943.91,2944,0.0
+q14,locate,hybrid,Where are HTTP status code aliases such as codes.ok and codes.not_found defined?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,True,0.7695,4915.82,2189,0.0
+q15,config,hybrid,How do I install requests in development mode with test dependencies?,config,dependency,False,0.0,True,0.0,0.0,1.0,True,True,0.35,13627.87,2049,0.0
+q01,locate,hybrid_rerank,"Where is the main request function defined that powers get, post, and other HTTP methods?",locate,locate,True,1.0,True,1.0,1.0,1.0,True,True,0.7147,6996.53,3840,0.0
+q02,locate,hybrid_rerank,Where is the Session class implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,True,0.7359,4924.73,4192,0.0
+q03,locate,hybrid_rerank,Where is the PreparedRequest data structure created and configured?,locate,locate,True,1.0,True,0.5,1.0,1.0,True,True,0.658,8939.49,5134,0.0
+q04,locate,hybrid_rerank,Where is HTTPAdapter and transport adapter logic defined?,locate,locate,True,1.0,True,0.5,1.0,0.5,True,False,0.7618,6919.94,4637,0.0
+q05,locate,hybrid_rerank,Where is basic authentication implemented in requests?,locate,locate,True,0.5,True,0.5,1.0,1.0,True,True,0.8121,7428.89,4919,0.0
+q06,locate,hybrid_rerank,"Where are custom exceptions like RequestException, ConnectionError, and Timeout defined?",locate,locate,True,1.0,True,0.5,1.0,1.0,True,True,0.8525,5938.2,2886,0.0
+q07,locate,hybrid_rerank,Where is CaseInsensitiveDict implemented for HTTP headers?,locate,locate,True,1.0,True,0.3333,1.0,1.0,True,True,0.9382,4300.86,2011,0.0
+q08,explain,hybrid_rerank,How does requests handle cookie persistence and cookie jars?,explain,explain,True,1.0,True,0.3333,1.0,1.0,True,True,0.7567,7590.92,3973,0.0
+q09,flow,hybrid_rerank,"How does a requests.get call flow through Session, PreparedRequest, and HTTPAdapter to return a Response?",flow,flow,True,1.0,True,1.0,0.5,1.0,True,True,0.7889,11103.9,5513,0.0
+q10,architecture,hybrid_rerank,What is the high-level architecture of requests and how are responsibilities divided?,architecture,architecture,True,1.0,True,0.6667,0.6667,0.75,True,True,0.4872,16755.72,7003,0.0
+q11,dependency,hybrid_rerank,What external packages does requests depend on according to pyproject.toml or setup.py?,dependency,dependency,True,1.0,True,0.6667,1.0,0.5,False,False,0.6945,6628.14,1443,0.0
+q12,locate,hybrid_rerank,How does requests find netrc authentication credentials?,locate,explain,True,1.0,True,0.3333,1.0,1.0,True,True,0.6255,11026.98,6539,0.0
+q13,locate,hybrid_rerank,Where are event hooks defined and dispatched during request execution?,locate,locate,True,1.0,True,0.3333,1.0,1.0,True,True,0.661,9830.28,3752,0.0
+q14,locate,hybrid_rerank,Where are HTTP status code aliases such as codes.ok and codes.not_found defined?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,True,0.6504,5295.28,2742,0.0
+q15,config,hybrid_rerank,How do I install requests in development mode with test dependencies?,config,dependency,False,0.0,True,0.0,0.0,0.5,False,False,0.5231,7707.93,4534,0.0
+q01,locate,keyword,"Where is the main request function defined that powers get, post, and other HTTP methods?",locate,locate,False,0.0,True,0.0,0.0,0.5,True,False,0.5288,6646.37,3865,0.0
+q02,locate,keyword,Where is the Session class implemented?,locate,locate,False,0.1111,True,0.0,0.0,1.0,True,True,0.35,4096.55,2292,0.0
+q03,locate,keyword,Where is the PreparedRequest data structure created and configured?,locate,locate,True,1.0,True,0.5,1.0,1.0,True,True,0.5777,10442.65,4550,0.0
+q04,locate,keyword,Where is HTTPAdapter and transport adapter logic defined?,locate,locate,True,0.3333,True,0.3333,1.0,1.0,True,True,0.6641,7939.42,4537,0.0
+q05,locate,keyword,Where is basic authentication implemented in requests?,locate,locate,True,0.5,True,0.5,1.0,1.0,True,True,0.6883,5540.41,4097,0.0
+q06,locate,keyword,"Where are custom exceptions like RequestException, ConnectionError, and Timeout defined?",locate,locate,True,1.0,True,0.5,1.0,1.0,True,True,0.8072,5331.17,3275,0.0
+q07,locate,keyword,Where is CaseInsensitiveDict implemented for HTTP headers?,locate,locate,True,1.0,True,0.3333,1.0,1.0,True,True,0.7845,7606.1,1926,0.0
+q08,explain,keyword,How does requests handle cookie persistence and cookie jars?,explain,explain,True,0.3333,True,0.3333,1.0,1.0,True,True,0.6993,7070.8,3302,0.0
+q09,flow,keyword,"How does a requests.get call flow through Session, PreparedRequest, and HTTPAdapter to return a Response?",flow,flow,True,1.0,True,0.6667,0.5,1.0,True,True,0.6792,9791.68,5866,0.0
+q10,architecture,keyword,What is the high-level architecture of requests and how are responsibilities divided?,architecture,architecture,False,0.0,True,0.0,0.0,0.5,False,False,0.35,28097.09,3574,0.0
+q11,dependency,keyword,What external packages does requests depend on according to pyproject.toml or setup.py?,dependency,dependency,True,1.0,True,0.25,0.5,0.0,False,False,0.7079,5972.9,1384,0.0
+q12,locate,keyword,How does requests find netrc authentication credentials?,locate,explain,True,0.2,True,0.5,1.0,1.0,True,True,0.6896,9502.15,6247,0.0
+q13,locate,keyword,Where are event hooks defined and dispatched during request execution?,locate,locate,True,0.3333,True,0.3333,1.0,0.5,True,False,0.8014,5444.17,4074,0.0
+q14,locate,keyword,Where are HTTP status code aliases such as codes.ok and codes.not_found defined?,locate,locate,True,1.0,True,0.5,1.0,1.0,True,True,0.7207,6112.89,3071,0.0
+q15,config,keyword,How do I install requests in development mode with test dependencies?,config,dependency,False,0.0,True,0.0,0.0,1.0,True,True,0.2785,5499.79,2903,0.0
+q01,locate,vector,"Where is the main request function defined that powers get, post, and other HTTP methods?",locate,locate,True,0.5,True,1.0,1.0,1.0,True,True,0.7137,9645.67,3186,0.0
+q02,locate,vector,Where is the Session class implemented?,locate,locate,True,1.0,True,1.0,1.0,1.0,True,True,0.696,78510.09,3163,0.0
+q03,locate,vector,Where is the PreparedRequest data structure created and configured?,locate,locate,True,1.0,True,0.5,1.0,1.0,True,True,0.6818,6778.72,3166,0.0
+q04,locate,vector,Where is HTTPAdapter and transport adapter logic defined?,locate,locate,True,1.0,True,0.5,1.0,1.0,True,True,0.759,5531.75,4072,0.0
+q05,locate,vector,Where is basic authentication implemented in requests?,locate,locate,True,1.0,True,0.5,1.0,1.0,True,True,0.6347,7170.75,4214,0.0
+q06,locate,vector,"Where are custom exceptions like RequestException, ConnectionError, and Timeout defined?",locate,locate,True,1.0,True,1.0,1.0,1.0,True,True,0.877,4540.69,1986,0.0
+q07,locate,vector,Where is CaseInsensitiveDict implemented for HTTP headers?,locate,locate,True,1.0,True,0.5,1.0,1.0,True,True,0.7825,4197.54,1908,0.0
+q08,explain,vector,How does requests handle cookie persistence and cookie jars?,explain,explain,True,1.0,True,0.3333,1.0,1.0,True,True,0.6593,6833.31,3960,0.0
+q09,flow,vector,"How does a requests.get call flow through Session, PreparedRequest, and HTTPAdapter to return a Response?",flow,flow,True,1.0,True,1.0,0.5,1.0,True,True,0.745,10145.08,5297,0.0
+q10,architecture,vector,What is the high-level architecture of requests and how are responsibilities divided?,architecture,architecture,True,0.25,True,0.5,0.3333,0.25,False,False,0.35,79678.64,5447,0.0
+q11,dependency,vector,What external packages does requests depend on according to pyproject.toml or setup.py?,dependency,dependency,False,0.0,True,0.0,0.0,0.25,False,False,0.4578,6340.02,2546,0.0
+q12,locate,vector,How does requests find netrc authentication credentials?,locate,explain,True,1.0,True,0.5,1.0,1.0,True,True,0.4991,10704.87,4675,0.0
+q13,locate,vector,Where are event hooks defined and dispatched during request execution?,locate,locate,True,1.0,True,0.5,1.0,0.5,True,False,0.848,4055.07,1617,0.0
+q14,locate,vector,Where are HTTP status code aliases such as codes.ok and codes.not_found defined?,locate,locate,True,1.0,True,0.5,1.0,1.0,True,True,0.685,6613.21,3002,0.0
+q15,config,vector,How do I install requests in development mode with test dependencies?,config,dependency,False,0.0,True,0.0,0.0,1.0,True,True,0.35,2745.65,1409,0.0

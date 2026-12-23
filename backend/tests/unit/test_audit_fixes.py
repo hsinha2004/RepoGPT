@@ -251,3 +251,23 @@ async def test_review_prompt_never_contains_a_secret_from_the_diff() -> None:
 
     assert sent and "+x = 1" in sent[0]
     assert token not in sent[0]
+
+
+@pytest.mark.asyncio
+async def test_local_review_enforces_the_form_and_reports_an_unreadable_answer() -> None:
+    """qwen3.5 sent lists as line numbers: findings were lost, or the review failed."""
+    from app.agents.review_graph import LocalFindings, ReviewGraphRunner, UnreadableReplyError
+
+    forms: list[Any] = []
+
+    class Llm:
+        name = "ollama"
+
+        async def complete(self, *args: Any, response_schema: Any = None, **kwargs: Any) -> Any:
+            forms.append(response_schema)
+            raise ValueError("Failed to produce structured output")
+
+    runner = ReviewGraphRunner(llm_provider=Llm())  # type: ignore[arg-type]
+    with pytest.raises(UnreadableReplyError):
+        await runner._llm_review_file("app/x.py", {"hunks": []}, [], [], [])
+    assert forms == [LocalFindings]

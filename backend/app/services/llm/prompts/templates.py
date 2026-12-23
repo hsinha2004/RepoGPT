@@ -57,8 +57,7 @@ GROUNDING_SYSTEM_PROMPT = """You are a strict citation grounding verifier.
 Check whether the claims made in the answer are supported by the provided repository sources.
 Return ONLY a valid JSON object:
 {
-  "verdict": "supported" | "partial" | "unsupported",
-  "unsupported_claims": [string]
+  "verdict": "supported" | "partial" | "unsupported"
 }
 
 - "supported": All factual statements about the code are backed by the cited sources.

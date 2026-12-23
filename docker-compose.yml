@@ -134,10 +134,12 @@ services:
 
   # Profile: local-llm (§16.2)
   ollama:
-    image: ollama/ollama:0.5.4
+    image: ollama/ollama:0.40.25
     profiles:
       - local-llm
     restart: unless-stopped
+    environment:
+      LLAMA_ARG_CACHE_RAM: "0"  # old prompts fill up to 8 GB of memory; qwen3.5 gains nothing from them
     volumes:
       - ollama_data:/root/.ollama
     networks:

@@ -6,10 +6,11 @@ Orchestrates: prepare -> review_files -> validate -> summarize.
 from __future__ import annotations
 
 import json
-from typing import Any, TypedDict
+from typing import Any, Literal, TypedDict
 
 import structlog
 from langgraph.graph import END, START, StateGraph
+from pydantic import BaseModel
 
 from app.core.config import Settings, get_settings
 from app.core.errors import UpstreamError
@@ -74,6 +75,32 @@ class ReviewGraphState(TypedDict, total=False):
     summary: str
     risk_level: str
     stats: dict[str, Any]
+
+
+class LocalFinding(BaseModel):
+    """One finding in the form REVIEW_SYSTEM_PROMPT asks for."""
+
+    start_line: int
+    end_line: int
+    category: Literal[
+        "bug",
+        "security",
+        "performance",
+        "error_handling",
+        "concurrency",
+        "api_contract",
+        "testing",
+        "maintainability",
+    ]
+    severity: Literal["critical", "high", "medium", "low", "info"]
+    title: str
+    explanation: str
+    suggestion: str
+    confidence: float
+
+
+class LocalFindings(BaseModel):
+    findings: list[LocalFinding]
 
 
 class UnreadableReplyError(ValueError):
@@ -415,13 +442,21 @@ class ReviewGraphRunner:
         # Provider errors (rate limit, outage) propagate: a file that was never reviewed must
         # fail the review, not report "no findings". Only unreadable output is skipped.
         problem = ""
+        # A small local model drifts from a form that is only described, so Ollama enforces it.
+        form = LocalFindings if getattr(self.llm, "name", "") == "ollama" else None
         for _attempt in range(2):
-            resp = await self.llm.complete(
-                messages,
-                model=self.model,
-                max_tokens=REVIEW_MAX_OUTPUT_TOKENS,
-                temperature=0.1,
-            )
+            try:
+                resp = await self.llm.complete(
+                    messages,
+                    model=self.model,
+                    max_tokens=REVIEW_MAX_OUTPUT_TOKENS,
+                    temperature=0.1,
+                    response_schema=form,
+                )
+            except ValueError as exc:  # three answers in a row that do not fit the form
+                raise UnreadableReplyError(
+                    "the AI's answer was not in the expected format"
+                ) from exc
             if resp.finish_reason in ("length", "max_tokens"):
                 problem = "the AI's answer was cut off"
                 continue

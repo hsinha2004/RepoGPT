@@ -88,7 +88,7 @@ restore:
 	bash deploy/restore.sh $(BACKUP)
 
 ollama-pull:
-	docker compose exec ollama ollama pull qwen2.5-coder:7b-instruct
+	docker compose exec ollama ollama pull qwen3.5:4b
 
 clean:
 	@echo "Cleaning caches and artifacts..."

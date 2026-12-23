@@ -75,7 +75,7 @@ Evaluated across 20 changes to TaskFlow (`eval/patches/*.patch`): 16 with one se
 | **`sample_repo.yaml`** | TaskFlow (Full-Stack FastAPI + React) | 44 questions | locate (24), explain (6), flow (6), architecture (5), config (3) |
 | **`psf_requests.yaml`** | psf/requests (v2.32.3) | 15 questions | locate (10), explain (1), flow (1), architecture (1), dependency (1), config (1) |
 | **`eval/patches/expected.yaml`** | Changes to TaskFlow | 20 patches | 16 with one bug each (security, bugs, error handling, performance, concurrency, contract) in Python, Go, TypeScript and Java; 4 without a bug |
-| **`pallets_flask.yaml`**, **`encode_httpx.yaml`**, **`gorilla_mux.yaml`** | Flask, HTTPX, gorilla/mux | 14 questions each | locate, explain, flow, architecture, dependency. Not measured yet. Use `hybrid` only: the reranker was trained on these three repositories |
+| **`pallets_flask.yaml`**, **`encode_httpx.yaml`**, **`gorilla_mux.yaml`** | Flask, HTTPX, gorilla/mux | 14 questions each | locate, explain, flow, architecture, dependency. Use `hybrid` only: the reranker was trained on these three repositories |
 
 ---
 
@@ -109,33 +109,95 @@ make eval-reviews REPO_ID=<TaskFlow's id>
 ```
 With the ID, the benchmark runs the same steps as a real review (callers, tests, changed symbols, Ruff).
 
-Results (4 December 2026, first version of the set with 6 patches and without that context):
+Results with a local model (24 December 2026, all 20 patches, same steps as a real review, answers in the enforced JSON form):
 
-| Reviewer | Detection recall | Strict recall | Precision | Time |
-|---|---|---|---|---|
-| Rule-based offline reviewer (no LLM; its patterns were written for these patches) | 100% (6/6) | 100% (6/6) | 100% | instant |
-| LLM reviewer, local `repogpt-coder` (qwen2.5-coder 3B) | 33% (2/6) | 17% (1/6) | 100% (2/2) | 26 s |
+| Reviewer | Detection recall | Strict recall | Precision | Findings | Clean patches flagged | Time |
+|---|---|---|---|---|---|---|
+| `repogpt-qwen3.5` (Qwen3.5 4B, current) | 88% (14/16) | 63% (10/16) | 81% | 36 | 4 of 4 | 177 s |
+| `repogpt-coder` (Qwen2.5-Coder 3B, before) | 81% (13/16) | 63% (10/16) | 81% | 16 | 3 of 4 | 81 s |
 
-The offline result checks the pipeline end to end; only the LLM row says anything about review quality.
+A bug counts as found when a finding points at its lines; nobody has checked by hand that the text describes the bug. Both models report something in nearly every patch without a bug. A second step in which the model judges its own findings was tried: it removed the false alarms, but also most of the real bugs (6 of 16 found), so it is not used.
+
+Without a model, the rule-based offline reviewer finds the 6 bugs of the first version of the set. Its patterns were written for them, so this only shows that the pipeline works, not how good reviews are.
 
 ## 5. Latest Results
 
-Sections 5.1 to 5.4 were measured on 4 December 2026, with the search and the scoring of that day. Section 5.5 is the search alone, measured again after the changes of 22 December 2026.
+Section 5.2 has the current results. Sections 5.3 to 5.5 are the results of 4 December 2026 with the smaller model of that time (`repogpt-coder`, qwen2.5-coder 3B, 8k context) and the search and scoring of that day; they are kept for comparison. Section 5.6 is the search alone, measured on 22 December 2026.
 
-Models for every run: `repogpt-coder` (qwen2.5-coder 3B, Ollama, 8k context) writes every answer, `jinaai/jina-embeddings-v2-base-code` embeddings, fine-tuned `repogpt/rerank` reranker (top 30). No LLM judge.
+Embeddings (`jinaai/jina-embeddings-v2-base-code`) and the fine-tuned reranker (`repogpt/rerank`, top 30) are the same in every run. No LLM judge.
 
 ### 5.1 How answers are scored
 
 Each answer gets two scores:
 
 - **Strict** (the original rule): the answer mentions at least 60% of the question's required terms and cites a right file, or mentions at least 80% of them.
-- **Correct** (the rule used from this run on): strict, **or**, for a "where is X" (locate) question, the answer names the expected file. A locate question is answered by pointing at the right file, and the strict rule failed answers that did exactly that but phrased the function differently.
+- **Correct** (used since 4 December 2026): strict, **or**, for a "where is X" (locate) question, the answer names the expected file. A locate question is answered by pointing at the right file, and the strict rule failed answers that did exactly that but phrased the function differently.
 
 Both columns are reported, so the change of rule is visible.
 
-### 5.2 What changed since the first run
+### 5.2 Current results, 24 December 2026
 
-The first run (`6b1252374a5251903281ff99`, 30 questions, commit `2cc6b4b`) scored 0.70–0.77 correct. Before this run:
+Model: `repogpt-qwen3.5` (Qwen3.5 4B without its image part, thinking off, 8k context, all of it on the graphics card). Hardware: a laptop with an NVIDIA RTX 3050 (4 GB) and 16 GB of memory, one question at a time, Ollama's prompt store off. Some answers contain a pause because the measurement waits when the card gets too hot or memory runs low; medians (p50) are reliable, the averages in the full report are not.
+
+**TaskFlow, 44 questions × 5 strategies = 220 answers** (run `6b2c320ec2de99d7f7cd186f`)
+
+| Strategy | Hit@1 | Hit@5 | MRR | nDCG@10 | Cit. precision | Cit. recall | Strict | Correct | ECE | p50 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| keyword | 0.70 | 0.95 | 0.81 | 0.77 | 0.65 | 0.86 | 0.89 | 0.91 | 0.214 | 3.8 s |
+| vector | 0.86 | 1.00 | 0.93 | 0.85 | 0.68 | 0.96 | 0.98 | **1.00** | 0.314 | 4.4 s |
+| hybrid | 0.77 | 0.98 | 0.87 | 0.84 | 0.66 | 0.96 | 0.95 | 0.98 | 0.282 | **3.7 s** |
+| hybrid_rerank | 0.80 | 1.00 | 0.88 | 0.83 | 0.74 | 0.97 | 0.93 | 0.98 | 0.250 | 4.6 s |
+| auto | 0.80 | 1.00 | 0.88 | 0.83 | 0.69 | 0.98 | 0.93 | 0.98 | 0.234 | 4.5 s |
+
+| Category | Answers | Hit@5 | Correct | Correct on 4 December |
+|---|---|---|---|---|
+| locate | 120 | 0.97 | 1.00 | 0.96 |
+| config | 15 | 1.00 | 1.00 | 1.00 |
+| explain | 30 | 1.00 | 0.93 | 0.70 |
+| architecture | 25 | 1.00 | 0.92 | 0.72 |
+| flow | 30 | 1.00 | 0.90 | 0.53 |
+
+The change since 4 December has two causes, the model and the better search of 22 December (5.6). The comparison further down changes the model only.
+
+**psf/requests, 15 questions × 5 strategies = 75 answers** (run `6b2c38e46d6f1e6473bf9ec6`)
+
+| Strategy | Hit@1 | Hit@5 | MRR | nDCG@10 | Cit. precision | Strict | Correct | ECE | p50 |
+|---|---|---|---|---|---|---|---|---|---|
+| keyword | 0.40 | 0.73 | 0.52 | 0.54 | 0.32 | 0.73 | 0.87 | 0.273 | 6.6 s |
+| vector | 0.73 | 0.87 | 0.78 | 0.71 | 0.56 | 0.80 | 0.87 | 0.217 | 6.8 s |
+| hybrid | 0.53 | 0.87 | 0.67 | 0.68 | 0.54 | 0.73 | 0.87 | 0.209 | 6.7 s |
+| hybrid_rerank | 0.87 | 0.93 | 0.90 | 0.79 | 0.58 | 0.80 | 0.87 | 0.226 | 7.4 s |
+| auto | 0.80 | 0.93 | 0.85 | 0.77 | 0.56 | 0.80 | 0.87 | 0.205 | 8.6 s |
+
+All locate, explain and flow answers are correct. The failures are the architecture question (1 of 5 answers correct) and the dependency question (0 of 5); the config question failed once. The best strategy scored 0.93 on 4 December, one question more than now.
+
+**Same questions, same search, two models** (hybrid search)
+
+| Questions | Model before: correct / strict | Current model: correct / strict | p50 before → now |
+|---|---|---|---|
+| TaskFlow and psf/requests (59) | 51 / 45 | 56 / 53 | not compared |
+| Flask (14) | 5 / 4 | 9 / 8 | 4.0 → 7.8 s |
+| HTTPX (14) | 7 / 6 | 8 / 7 | 3.1 → 6.9 s |
+| gorilla/mux (14) | 5 / 5 | 10 / 10 | 4.6 → 8.5 s |
+| The three new sets together (42) | 17 / 15 | 27 / 25 | 3.7 → 7.5 s |
+
+By category on the three new sets, before → now: locate 8 → 8 of 9, explain 5 → 8 of 12, flow 1 → 7 of 15, architecture 0 → 1 of 3, dependency 3 → 3 of 3.
+
+`granite4.2:3b` was tested as well (52 correct and 45 strict of 59) and was hardly better than the model before.
+
+**What the numbers say:**
+
+- **The new model is better at explaining and at following a request**, and about twice as slow or more. The times above are the search and the answer only; the chat also rewrites follow-up questions and checks the finished answer. Six questions in the running app: first words after 4 to 6 seconds, complete after 8 to 15.
+- **TaskFlow is too easy now.** Its questions helped to improve RepoGPT, and nearly all answers are correct. The three new sets say more about an unknown repository: 64% correct.
+- **The question type is often guessed wrong on the new sets** (18 of 42 right, on TaskFlow 39 of 44). It decides how the search signals are weighted, so this is a good place for the next improvement.
+- **Confidence** is too low on TaskFlow (0.71 on average, 97% correct) and about right on the new sets (0.67 and 64%). A calibration fitted on TaskFlow would make it too high elsewhere, so none is used.
+- **Not checked:** no person has read a sample of the answers. The scoring looks for expected words and files, so it can accept an answer with a wrong detail.
+
+Full reports: [`report/results/report.md`](report/results/report.md) and [`report/results-psf/report.md`](report/results-psf/report.md).
+
+### 5.3 What changed between the first run and 4 December
+
+The first run (`6b1252374a5251903281ff99`, 30 questions, commit `2cc6b4b`) scored 0.70–0.77 correct. Before the run of 4 December:
 
 1. **Product fixes:**
    - Citations whose text names a file are linked to that file.
@@ -145,7 +207,7 @@ The first run (`6b1252374a5251903281ff99`, 30 questions, commit `2cc6b4b`) score
 3. **Answer-key fixes.** Six questions in `sample_repo.yaml` expected names that do not exist in TaskFlow. For example, `create_task_endpoint` is really `create_task` and `apiClient` is really `apiFetch`. No answer could have matched them.
 4. **14 new questions (q31–q44)** give the explain, flow and architecture categories five or six questions each instead of one. They were written **after** the fixes above, and the router fixes were tuned on questions that had failed. Read the new numbers with that in mind.
 
-### 5.3 TaskFlow, 44 questions × 5 strategies = 220 answers
+### 5.4 TaskFlow on 4 December, 44 questions × 5 strategies = 220 answers
 
 Run `6b128b9357e8480fe8ada3be`, on the working tree after commit `54bcc64`.
 
@@ -184,9 +246,9 @@ By category (all strategies together):
 - **Hybrid without the reranker is the best default.** It is the most often correct, best calibrated and fastest (1.3 s).
 - **Calibration is better but still not a probability.** Raw ECE is 0.09–0.20, down from 0.22–0.31. Fitting `app.services.eval.tune calibrate` on 20 questions made the 24 held-out ones worse (ECE 0.116 → 0.131), so calibration stays off (`TUNED_PARAMS_PATH` empty).
 
-Full report: [`report/results/report.md`](report/results/report.md).
+Full report: `git show e6be1f9:docs/report/results/report.md`.
 
-### 5.4 psf/requests, 15 questions × 5 strategies = 75 answers
+### 5.5 psf/requests on 4 December, 15 questions × 5 strategies = 75 answers
 
 A real open-source repository that RepoGPT was not built around (run `6b128edce56aa9f0e28cd156`). Its questions were written before any of the fixes above and were not changed.
 
@@ -200,9 +262,7 @@ A real open-source repository that RepoGPT was not built around (run `6b128edce5
 
 On a larger, unfamiliar codebase the reranker matters: it raises Hit@5 from 0.60 (keyword) to 0.93. The weak spots are the single architecture, dependency and config questions, which ask about the package as a whole or about `pyproject.toml`, `setup.py` and `README.md` rather than about code (Hit@5 0.40, 0.20 and 0.00). With one question per category these are anecdotes, not rates. 15 questions are too few for a held-out calibration fit.
 
-Full report: [`report/results-psf/report.md`](report/results-psf/report.md).
-
-### 5.5 Search measured again on 22 December 2026
+### 5.6 Search measured again on 22 December 2026
 
 Chat, the search page and the benchmark now find their candidates with the same code (`app/services/retrieval/candidates.py`). The scoring was corrected at the same time:
 
@@ -210,7 +270,7 @@ Chat, the search page and the benchmark now find their candidates with the same 
 - nDCG counts expected files that were not found.
 - `psf_requests.yaml` listed 18 paths that do not exist in v2.32.3 (`requests/api.py`; the real path is `src/requests/api.py`). They were removed.
 
-The numbers below are therefore **not comparable with 5.3 and 5.4**. "Before" is the old search, measured with the corrected scoring. Models: `jina-embeddings-v2-base-code` and the fine-tuned reranker. No answers were written, so answer quality and calibration were not measured again.
+The numbers below are therefore **not comparable with 5.4 and 5.5**. "Before" is the old search, measured with the corrected scoring. Models: `jina-embeddings-v2-base-code` and the fine-tuned reranker. No answers were written, so answer quality and calibration were not measured again.
 
 **TaskFlow, 44 questions**
 
@@ -234,7 +294,7 @@ The first right file is found earlier or equally early everywhere. Recall@8 fell
 
 The check "is there enough evidence to answer" was measured too, with 12 questions about things the repositories do not have. At the limit of 0.30 it notices 34 of 36 question and repository pairs without an answer, and wrongly doubts 7 of 74 pairs with one. The limit was chosen on these same questions, so expect somewhat worse results on others.
 
-### 5.6 Questions from your own users
+### 5.7 Questions from your own users
 
 A thumbs-down on an answer can name the files with the right answer. These questions form their own benchmark of that repository:
 

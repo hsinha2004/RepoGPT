@@ -51,8 +51,7 @@ class FakeProvider:
 
             # Grounding check schema
             if "verdict" in schema_fields:
-                data = {"verdict": "supported", "unsupported_claims": []}
-                parsed = response_schema.model_validate(data)
+                parsed = response_schema.model_validate({"verdict": "supported"})
                 latency = round((time.perf_counter() - start_time) * 1000, 2)
                 return LLMResult(
                     text=parsed.model_dump_json(),

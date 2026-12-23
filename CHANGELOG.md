@@ -19,14 +19,16 @@ After updating, rebuild the containers and run `docker compose exec api python -
 - **Editor access:** a read-only API token and a small MCP server (`frontend/public/repogpt_mcp.py`).
 - **Password reset by email** (optional, needs `SMTP_HOST`).
 - `python -m app.scripts.reindex` builds the search index again from the stored files.
+- `deploy/ollama/create.sh` sets up the local model in one step.
 
 ### Changed
 - The Chroma server is 1.5.9, the same version as its Python package. Before, the two refused each other and vectors were kept in a local folder.
+- **New local model:** Qwen3.5 4B replaces Qwen2.5-Coder 3B. Answers to "explain" and "how does it flow" questions are clearly better; they take about twice as long: in the chat, the first words appear after 4 to 6 seconds. Run `bash deploy/ollama/create.sh` and set `LLM_MODEL` and `LLM_FAST_MODEL` to `repogpt-qwen3.5`; the old model keeps working. The optional Ollama container is version 0.40.25; the old one cannot run the new model.
 - Search metrics count each file once and count missing expected files; the numbers in the README and `docs/evaluation.md` were measured again.
 - The documentation and diagrams were checked against the code. `docs/SPEC.md` is marked as the original plan.
 - Build tools: Vite 8, Vitest 5, ESLint 10 and the current major versions of all GitHub actions.
 - The chat and reviews pages are split into smaller files by job.
-- The review benchmark has 20 patches (before 6), four of them without a bug, and runs the same steps as a real review. Three new question sets: Flask, HTTPX and gorilla/mux.
+- The review benchmark has 20 patches (before 6), four of them without a bug, and runs the same steps as a real review. Three new question sets: Flask, HTTPX and gorilla/mux. All results were measured again with the new model.
 - Caddy 2.11.9 and the package updates of December.
 
 ### Removed
@@ -38,6 +40,9 @@ After updating, rebuild the containers and run `docker compose exec api python -
 - Signing out ends the whole session family. The MongoDB address is no longer written to the log with its password.
 
 ### Fixed
+- Models on Ollama that think before they answer (Qwen3.5, Granite 4.2) returned empty answers.
+- The last check of a chat answer sometimes failed and cost 13 extra seconds: the model also listed doubtful claims, which nobody used, and was cut off.
+- Reviews with a small local model lost findings or failed when the model's answer had the wrong form. Ollama now enforces the form.
 - The API downloaded a file on every start and did not start without internet; the file is now part of the image.
 - Rust: a comment or attribute above an item was taken as part of its signature, and public items counted as private.
 - Accepting or rejecting one review finding threw away the text being typed in another.

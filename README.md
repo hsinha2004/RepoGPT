@@ -426,67 +426,65 @@ During benchmarking, the evaluation harness calculates:
 ## 6. Empirical Results & Benchmark Validation
 
 ### 6.1 Search and answer benchmark (TaskFlow, 44 questions; psf/requests, 15)
-**Measured on 4 December 2026.** Every question was asked with each of the five search methods, and every answer was written by the model. Full tables are in [`docs/report/results/report.md`](docs/report/results/report.md) (TaskFlow) and [`docs/report/results-psf/report.md`](docs/report/results-psf/report.md) (psf/requests), with per-question rows in `results.csv` and `results.json`. [docs/evaluation.md §5](docs/evaluation.md) explains every change since the first run.
+**Measured on 24 December 2026.** Every question was asked with each of the five search methods, and the model wrote every answer. Full tables are in [`docs/report/results/report.md`](docs/report/results/report.md) (TaskFlow) and [`docs/report/results-psf/report.md`](docs/report/results-psf/report.md) (psf/requests), with one row per question in `results.csv` and `results.json`. The earlier results and every change since then are in [docs/evaluation.md §5](docs/evaluation.md).
 
-Setup: answers by the local `repogpt-coder` model (qwen2.5-coder 3B on Ollama, 8k context); embeddings `jinaai/jina-embeddings-v2-base-code`; the fine-tuned reranker (`repogpt/rerank`, top 30 candidates); one machine, so latencies include the local model.
+Setup: answers by the local `repogpt-qwen3.5` model (Qwen3.5 4B on Ollama, 8k context); embeddings `jinaai/jina-embeddings-v2-base-code`; the fine-tuned reranker (`repogpt/rerank`, top 30 candidates). Everything ran on one laptop with an NVIDIA RTX 3050 (4 GB), one question at a time, so the times include the local model.
 
-Each answer gets two scores. **Strict** is the original rule: the answer mentions at least 60% of the question's required terms and cites a right file, or mentions at least 80% of them. **Correct** also accepts a "where is X" answer that names the right file. Neither is a human or AI judge.
+Each answer gets two scores. **Strict**: the answer mentions at least 60% of the question's required terms and cites a right file, or mentions at least 80% of them. **Correct** also accepts a "where is X" answer that names the right file. Both are automatic checks; no person or AI judge has read the answers.
 
-**TaskFlow** (run `6b128b9357e8480fe8ada3be`, 220 answers):
+**TaskFlow** (run `6b2c320ec2de99d7f7cd186f`, 220 answers):
 
 | Search method | Right file first (Hit@1) | Right file in top 5 | MRR | Citation precision | Strict | Correct | ECE | Time per answer (p50) |
 |---|---|---|---|---|---|---|---|---|
-| Words only (keyword) | 0.68 | 0.93 | 0.78 | 0.66 | 0.64 | 0.73 | 0.199 | 1.4 s |
-| Meaning only (vector) | 0.86 | 0.95 | 0.92 | 0.80 | 0.77 | 0.89 | 0.123 | 2.6 s |
-| Words + meaning (hybrid) | 0.77 | 0.95 | 0.85 | 0.79 | 0.77 | **0.91** | **0.088** | 1.3 s |
-| Hybrid + reranker | 0.80 | 1.00 | 0.88 | 0.76 | 0.73 | 0.84 | 0.152 | 4.9 s |
-| Auto (router picks) | 0.80 | 1.00 | 0.88 | 0.76 | 0.70 | 0.84 | 0.159 | 4.5 s |
+| Words only (keyword) | 0.70 | 0.95 | 0.81 | 0.65 | 0.89 | 0.91 | 0.214 | 3.8 s |
+| Meaning only (vector) | 0.86 | 1.00 | 0.93 | 0.68 | 0.98 | **1.00** | 0.314 | 4.4 s |
+| Words + meaning (hybrid) | 0.77 | 0.98 | 0.87 | 0.66 | 0.95 | 0.98 | 0.282 | **3.7 s** |
+| Hybrid + reranker | 0.80 | 1.00 | 0.88 | 0.74 | 0.93 | 0.98 | 0.250 | 4.6 s |
+| Auto (router picks) | 0.80 | 1.00 | 0.88 | 0.69 | 0.93 | 0.98 | 0.234 | 4.5 s |
 
-**psf/requests** (run `6b128edce56aa9f0e28cd156`, 75 answers; a real repository whose questions were not changed):
+**psf/requests** (run `6b2c38e46d6f1e6473bf9ec6`, 75 answers; a real repository; its questions were used only to set the limit for weak evidence):
 
 | Search method | Hit@1 | Right file in top 5 | MRR | Citation precision | Strict | Correct | Time (p50) |
 |---|---|---|---|---|---|---|---|
-| Words only (keyword) | 0.33 | 0.60 | 0.44 | 0.46 | 0.67 | 0.80 | 2.7 s |
-| Meaning only (vector) | 0.67 | 0.73 | 0.72 | 0.53 | 0.73 | 0.80 | 4.3 s |
-| Words + meaning (hybrid) | 0.53 | 0.87 | 0.67 | 0.49 | 0.73 | 0.87 | 2.4 s |
-| Hybrid + reranker | **0.80** | **0.93** | **0.86** | **0.64** | **0.87** | **0.93** | 7.2 s |
-| Auto (router picks) | 0.73 | 0.80 | 0.78 | 0.57 | 0.80 | 0.87 | 4.5 s |
+| Words only (keyword) | 0.40 | 0.73 | 0.52 | 0.32 | 0.73 | 0.87 | 6.6 s |
+| Meaning only (vector) | 0.73 | 0.87 | 0.78 | 0.56 | 0.80 | 0.87 | 6.8 s |
+| Words + meaning (hybrid) | 0.53 | 0.87 | 0.67 | 0.54 | 0.73 | 0.87 | 6.7 s |
+| Hybrid + reranker | **0.87** | **0.93** | **0.90** | **0.58** | 0.80 | 0.87 | 7.4 s |
+| Auto (router picks) | 0.80 | 0.93 | 0.85 | 0.56 | 0.80 | 0.87 | 8.6 s |
 
-**Search measured again on 22 December 2026**, after fixes to chat search, file cards, secret hiding and the scoring itself. No answers were written in this run, so it says nothing about answer quality. Both columns use the same questions, models and corrected scoring, so they can be compared with each other but not with the tables above:
+**The model before and now.** Until December the answers came from `qwen2.5-coder:3b`. Both models got the same questions, the same search results (hybrid) and the same scoring:
 
-| Search method | TaskFlow MRR, before → after | psf/requests MRR, before → after |
-|---|---|---|
-| Chat (auto) | 0.880 → 0.880 | 0.856 → 0.856 |
-| Words only (keyword) | 0.794 → 0.805 | 0.573 → 0.606 |
-| Meaning only (vector) | 0.897 → 0.932 | 0.733 → 0.789 |
-| Words + meaning (hybrid) | 0.848 → 0.867 | 0.772 → 0.817 |
+| Questions | Qwen2.5-Coder 3B, correct | Qwen3.5 4B, correct | Time per answer (p50) |
+|---|---|---|---|
+| TaskFlow and psf/requests (59) | 51 (86%) | **56 (95%)** | not compared |
+| Flask (14, new) | 5 (36%) | **9 (64%)** | 4.0 → 7.8 s |
+| HTTPX (14, new) | 7 (50%) | **8 (57%)** | 3.1 → 6.9 s |
+| gorilla/mux (14, new) | 5 (36%) | **10 (71%)** | 4.6 → 8.5 s |
 
 How to read it:
-- **What improved since the first run:**
-  - On the original 30 TaskFlow questions, the strict score rose from 0.70–0.77 to 0.73–0.83.
-  - Causes: citations link to the files they name, "where" questions are routed better, frontend calls are linked to backend routes, the eval uses the chat's real prompt, and six wrong names in the answer key were fixed.
-  - The 14 new questions (q31–q44) and the router fixes came after looking at failures, so the psf/requests table is the fairer check.
-- **Retrieval is strong.** The right file is in the top 5 for 93–100% of TaskFlow questions. On the larger psf/requests, the reranker lifts that from 60% (keyword) to 93%.
-- **The 3B model is the limit.** "Where is X" questions are 96% correct. "Explain" questions are 70% correct and "how does a request flow" questions 53%: the model finds the code but rarely traces it across three files.
-- **Hybrid is the best default** for a small repository: the most often correct, the best calibrated and the fastest. Use the reranker on large repositories.
-- **Confidence is a hint, not a probability** (ECE 0.09–0.20 on TaskFlow, down from 0.22–0.31). A fitted calibration made held-out answers worse, so it stays off (§7.3.1).
-- **Limits:**
-  - Two repositories.
-  - 44 and 15 questions, most of them "where is X".
-  - psf/requests has one question each for architecture, dependency and config.
+- **The larger model explains better.** On TaskFlow, "explain" questions went from 70% to 93% correct, "how does a request flow" from 53% to 90% and architecture from 72% to 92% (all search methods together; the search also improved a little in between).
+- **It is slower.** A typical answer now takes about 4 seconds on TaskFlow and 7 to 9 seconds on larger repositories, roughly twice as long as before or more. The chat needs a few seconds more, because it also rewrites follow-up questions and checks the finished answer against the code (§7.3.1).
+- **Expect less on an unknown repository.** The three new question sets are the fairest check: they were never used to improve RepoGPT, and the reranker, which was trained on these projects, is off here. 27 of 42 answers are correct (17 with the old model). "Where is X" works (8 of 9), "how does it flow" is the weak spot (7 of 15).
+- **psf/requests did not get better.** The best result was 0.93 with the old model and is 0.87 now. With 15 questions, that is one question.
+- **The right file is nearly always found** on TaskFlow (95–100% in the top 5). On psf/requests, the reranker puts it first more often.
+- **Confidence is a hint, not a probability.** On TaskFlow it is now too low (about 0.71 on average, although 97% of the answers are correct); on the three new repositories it fits better (0.67 and 64%). It is therefore left as it is.
+- **Limits:** few questions, most of them "where is X"; the scoring looks for expected words and files, so a person should also read a sample of the answers.
 
 Reproduce: import the TaskFlow sample, then `make eval REPO_ID=<its id>` and `make eval-report` (see [docs/evaluation.md](docs/evaluation.md)).
 
 ### 6.2 PR review on seeded patches
 `eval/patches/` holds 20 changes to the TaskFlow sample: 16 with one bug each (Python, Go, TypeScript and Java) and 4 without a bug, which must not be reported. Without an LLM key the review graph uses a **rule-based offline reviewer** whose patterns were written for the first 6; it finds those 6 within the harness's ±3-line tolerance. That result checks the pipeline end to end but is **not** evidence of general review quality.
 
-**The LLM review path, measured on 4 December 2026** with the local `repogpt-coder` model (qwen2.5-coder 3B), on the first version of the set (6 patches, without the context a real review gets). The 20 patches have not been measured yet:
+**With a local model, measured on 24 December 2026** on all 20 patches, with the same steps as a real review. Both models had to answer in the exact form RepoGPT expects:
 
-| Seeded bugs found | Found with the right category | Findings that were real bugs | False alarms per 100 changed lines | Time for all 6 patches |
-|---|---|---|---|---|
-| 2 of 6 (33%) | 1 of 6 (17%) | 2 of 2 (precision 1.0) | 0 | 26 s |
+| Model | Bugs found | Found with the right category | Findings on a real bug | Findings in total | Patches without a bug that were flagged | Time for all 20 |
+|---|---|---|---|---|---|---|
+| Qwen3.5 4B (current) | **14 of 16 (88%)** | 10 of 16 (63%) | 81% | 36 | 4 of 4 | 177 s |
+| Qwen2.5-Coder 3B (before) | 13 of 16 (81%) | 10 of 16 (63%) | 81% | 16 | **3 of 4** | 81 s |
 
-The small local model is cautious: it reported only two findings, both correct, and missed four of the six bugs. Expect a larger hosted model (set `LLM_PROVIDER`) to find more; that has not been measured here.
+"Found" means that a finding points at the right lines (±3), not that a person confirmed its text. **Both models raise false alarms:** they reported something in nearly every patch without a bug. Use the findings as hints for a human reviewer, not as a verdict. A larger hosted model (set `LLM_PROVIDER`) has not been measured.
+
+---
 
 ## 7. Installation, Reproduction & Operations Guide
 
@@ -542,14 +540,17 @@ After an update, run `docker compose exec api python -m app.scripts.reindex`. It
 
 ### 7.3.1 Run fully local (no API key)
 
-RepoGPT can answer with a small model on your own machine through [Ollama](https://ollama.com). With an NVIDIA GPU of 4 GB, `qwen2.5-coder:3b` fits and answers in roughly 5–30 seconds; it is weaker than a large hosted model, but no code leaves the machine and there are no rate limits.
+RepoGPT can answer with a small model on your own machine through [Ollama](https://ollama.com). With an NVIDIA GPU of 4 GB, `qwen3.5:4b` fits. In the chat, the first words appear after about 4 to 6 seconds and the checked answer is complete after 8 to 15; the first question after a break takes about 10 seconds longer, because Ollama loads the model. It is weaker than a large hosted model, but no code leaves the machine and there are no rate limits.
 
 1. Install Ollama for Windows, macOS or Linux.
-2. Create RepoGPT's model (Qwen2.5-Coder 3B with an 8k context window, so the code snippets aren't cut off):
+2. Create RepoGPT's model: Qwen3.5 4B without its image part, which RepoGPT never uses, and with an 8k context window, so the code snippets aren't cut off. The first time, Ollama downloads 3.3 GB. On Windows, use Git Bash:
    ```bash
-   ollama create repogpt-coder -f deploy/ollama/Modelfile
+   bash deploy/ollama/create.sh
    ```
-3. In `.env` set `LLM_PROVIDER=ollama`, `LLM_BASE_URL=http://host.docker.internal:11434/v1`, `LLM_MODEL=repogpt-coder`, `LLM_FAST_MODEL=repogpt-coder`, `LLM_TIMEOUT_SECONDS=180`, then recreate the containers.
+3. In `.env` set `LLM_PROVIDER=ollama`, `LLM_BASE_URL=http://host.docker.internal:11434/v1`, `LLM_MODEL=repogpt-qwen3.5`, `LLM_FAST_MODEL=repogpt-qwen3.5`, `LLM_TIMEOUT_SECONDS=180`, then recreate the containers.
+4. **Switch off Ollama's prompt store.** Ollama keeps past prompts in normal memory, up to 8 GB (about 200 MB per question), until the model has been idle for 5 minutes. This model gains nothing from it. On Windows run `setx LLAMA_ARG_CACHE_RAM 0` once, then quit and start Ollama; on Linux and macOS set the same variable for the Ollama service.
+
+On a weaker computer, the smaller `qwen2.5-coder:3b` is about twice as fast, but its answers to "explain" and "how does it flow" questions are clearly worse (§6.1): `ollama pull` it, create a copy with `PARAMETER num_ctx 8192`, and put its name in `.env`.
 
 To fine-tune the search models and calibrate the confidence score on your own data, see [training/README.md](training/README.md).
 
@@ -571,7 +572,7 @@ The fine-tuned reranker is worth using (`RERANKER_MODEL=repogpt/rerank`, `RERANK
 
 Confidence calibration (2 December 2026): a TaskFlow run that wrote answers with the local `qwen2.5-coder:3b` model scored 73% correct answers (MRR 0.876, right file in top 5 for every question) but a poor calibration error (ECE 0.237): eleven answers rated about 26% confident were 73% right. Fitting `app.services.eval.tune calibrate` on 20 questions made the 10 held-out questions worse (ECE 0.265 → 0.311); 30 answers are too few for an isotonic fit, so no calibration is enabled. A larger answer set (more benchmark questions or several runs) is needed before this is worth turning on.
 
-Rechecked on 4 December 2026 with 220 TaskFlow answers: the raw confidence is better calibrated (ECE 0.09–0.20), but fitting on 20 questions still made the 24 held-out questions worse (ECE 0.116 → 0.131), so calibration stays off.
+Rechecked on 4 December 2026 with 220 TaskFlow answers: the raw confidence is better calibrated (ECE 0.09–0.20), but fitting on 20 questions still made the 24 held-out questions worse (ECE 0.116 → 0.131), so calibration stays off. With the new model (24 December 2026) the confidence is too low on TaskFlow but about right on the three new repositories (§6.1), so a fit on TaskFlow would make it too sure of itself elsewhere.
 
 Reranker candidate count (`RERANK_TOP_N`, 2 December 2026, retrieval only, words + meaning, double-checked):
 
