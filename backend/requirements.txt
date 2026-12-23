@@ -436,7 +436,7 @@ tenacity==9.2.1
     #   langchain-core
 tiktoken==0.14.0
     # via repogpt-backend (pyproject.toml)
-tokenizers==0.23.3
+tokenizers==1.0.0
     # via
     #   chromadb
     #   fastembed
