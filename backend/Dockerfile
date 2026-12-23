@@ -3,7 +3,7 @@
 # ==============================================================================
 
 # Stage 1: Build virtual environment with uv
-FROM python:3.12-slim-bookworm AS builder
+FROM python:3.15-slim-bookworm AS builder
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -23,7 +23,7 @@ RUN pip install --no-cache-dir uv && \
     uv pip install --python /opt/venv/bin/python --no-cache -r pyproject.toml -c requirements.txt
 
 # Stage 2: Minimal runtime image
-FROM python:3.12-slim-bookworm AS runtime
+FROM python:3.15-slim-bookworm AS runtime
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
