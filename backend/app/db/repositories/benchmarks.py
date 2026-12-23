@@ -68,8 +68,13 @@ def _format(doc: dict[str, Any]) -> dict[str, Any]:
     return doc
 
 
+def feedback_benchmark(repo_id: str) -> str:
+    """Name of the benchmark made from the answers that users of a repository marked down."""
+    return f"feedback:{repo_id}"
+
+
 class BenchmarkRepository:
-    """Evaluation benchmarks (§14.1): built-ins from disk plus uploads in MongoDB."""
+    """Evaluation benchmarks (§14.1): built-ins from disk, uploads and feedback in MongoDB."""
 
     def __init__(self, collection: AsyncCollection | None = None) -> None:
         self._col_raw = collection
@@ -96,40 +101,44 @@ class BenchmarkRepository:
         for b in _builtins():
             if benchmark_id in (b["id"], b["name"]):
                 return b
-        if not ObjectId.is_valid(benchmark_id):
+        query: dict[str, Any]
+        if benchmark_id.startswith("feedback:"):
+            query = {"name": benchmark_id}
+        elif ObjectId.is_valid(benchmark_id):
+            query = {"_id": ObjectId(benchmark_id)}
+        else:
             return None
-        query: dict[str, Any] = {"_id": ObjectId(benchmark_id)}
         if owner_id is not None:
             query["owner_id"] = owner_id
         doc = await self._col.find_one(query)
         return _format(doc) if doc else None
 
-    async def create_benchmark(
-        self,
-        name: str,
-        description: str,
-        repo: dict[str, Any],
-        questions: list[dict[str, Any]],
-        owner_id: str,
-    ) -> dict[str, Any]:
-        """Stores an uploaded benchmark owned by ``owner_id``."""
-        doc: dict[str, Any] = {
-            "name": name,
-            "description": description,
-            "repo": repo,
-            "questions": questions,
-            "question_count": len(questions),
-            "is_builtin": False,
-            "owner_id": owner_id,
-            "created_at": datetime.now(UTC).isoformat(),
-        }
-        res = await self._col.insert_one(doc)
-        doc["_id"] = res.inserted_id
-        return _format(doc)
+    async def add_feedback_question(
+        self, repo_id: str, repo_name: str, user_id: str, question: dict[str, Any]
+    ) -> None:
+        """Add (or replace) a question whose answer a user marked down, with the right files."""
+        await self.remove_feedback_question(repo_id, question["id"])
+        await self._col.update_one(
+            {"name": feedback_benchmark(repo_id)},
+            {
+                "$push": {"questions": {**question, "user_id": user_id}},
+                "$setOnInsert": {
+                    "description": f"Questions about {repo_name} whose answers users marked down",
+                    "repo": {"type": "indexed", "id": repo_id},
+                    "is_builtin": False,
+                    "created_at": datetime.now(UTC).isoformat(),
+                },
+            },
+            upsert=True,
+        )
 
-    async def delete_benchmark(self, benchmark_id: str, owner_id: str) -> bool:
-        """Deletes an uploaded benchmark; built-ins and other users' uploads are refused."""
-        if not ObjectId.is_valid(benchmark_id):
-            return False
-        res = await self._col.delete_one({"_id": ObjectId(benchmark_id), "owner_id": owner_id})
-        return bool(res.deleted_count)
+    async def remove_feedback_question(self, repo_id: str, question_id: str) -> None:
+        await self._col.update_one(
+            {"name": feedback_benchmark(repo_id)}, {"$pull": {"questions": {"id": question_id}}}
+        )
+
+    async def delete_for_repo(self, repo_id: str) -> None:
+        await self._col.delete_many({"name": feedback_benchmark(repo_id)})
+
+    async def delete_questions_of_user(self, user_id: str) -> None:
+        await self._col.update_many({}, {"$pull": {"questions": {"user_id": user_id}}})

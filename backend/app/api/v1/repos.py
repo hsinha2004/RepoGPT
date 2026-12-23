@@ -23,7 +23,7 @@ from app.db.repositories.overview import OverviewRepository
 from app.db.repositories.repos import RepositoryRepository
 from app.db.repositories.symbols import SymbolRepository
 from app.db.repositories.users import UserRepository
-from app.jobs.dispatch import enqueue
+from app.jobs.dispatch import enqueue, start_sync
 from app.schemas.graph import GraphResponse, RepoStatsResponse
 from app.schemas.overview import OverviewResponse
 from app.schemas.repos import (
@@ -130,13 +130,14 @@ async def start_ingestion(
     repo_id: str,
     archive_path: str | None,
     user_id: str,
+    reuse_snapshot: bool = False,
 ) -> None:
     """Queue ingestion on the ``ingest`` queue; a dead broker fails the job and the repo."""
     from app.jobs.tasks import _async_ingest_runner, ingest_repository_task
 
     async def run_inline() -> None:
         try:
-            await _async_ingest_runner(job_id, repo_id, archive_path, user_id)
+            await _async_ingest_runner(job_id, repo_id, archive_path, user_id, reuse_snapshot)
         except Exception as exc:
             logger.warning("inline_ingest_failed", repo_id=repo_id, error=str(exc))
 
@@ -152,9 +153,43 @@ async def start_ingestion(
         repo_id=repo_id,
         archive_path=archive_path,
         requester_id=user_id,
+        reuse_snapshot=reuse_snapshot,
     )
     if task_id:
         await job_repo.set_celery_task_id(job_id, task_id)
+
+
+def uses_stored_files(repo_doc: dict[str, Any]) -> bool:
+    """Whether importing again must use the stored files (ZIP uploads) or fetch them (GitHub)."""
+    if (repo_doc.get("source") or {}).get("type") == "github":
+        return False
+    snapshot = os.path.join(
+        get_settings().DATA_DIR,
+        "snapshots",
+        str(repo_doc["_id"]),
+        repo_doc.get("commit_sha") or "-",
+    )
+    if not os.path.isdir(snapshot):
+        raise ValidationFailedError(
+            "The uploaded files were not saved, so this import cannot be repeated. "
+            "Delete the repository and upload the ZIP again.",
+            code="UPLOAD_NOT_STORED",
+        )
+    return True
+
+
+def snapshot_folder(repo_doc: dict[str, Any]) -> str:
+    """Folder with the repository's stored files."""
+    if not repo_doc.get("commit_sha"):
+        raise ConflictError("This repository hasn't finished importing yet.")
+    folder = os.path.realpath(
+        os.path.join(
+            get_settings().DATA_DIR, "snapshots", str(repo_doc["_id"]), repo_doc["commit_sha"]
+        )
+    )
+    if not os.path.isdir(folder):
+        raise NotFoundError("The repository's files are not available. Try re-syncing it.")
+    return folder
 
 
 @router.post(
@@ -333,13 +368,7 @@ async def update_repository_settings(
     """Updates settings for a repository (requires owner or editor role)."""
     repo_doc = await get_accessible_repo(repo_id, user, "editor")
 
-    current_settings = repo_doc.get("settings", {})
-    if payload.auto_review is not None:
-        current_settings["auto_review"] = payload.auto_review
-    if payload.extra_ignore_patterns is not None:
-        current_settings["extra_ignore_patterns"] = payload.extra_ignore_patterns
-
-    await repo_repo.update_settings(repo_id, current_settings)
+    await repo_repo.update_settings(repo_id, payload.model_dump(exclude_none=True))
     updated = await repo_repo.get_by_id(repo_id)
     return _format_repo_response(updated or repo_doc)
 
@@ -379,7 +408,9 @@ async def list_repo_files(
     """Lists indexed files within the repository."""
     await get_accessible_repo(repo_id, user, "viewer")
 
-    files = await file_repo.list_files(repo_id=repo_id, kind=kind, language=language)
+    files = await file_repo.list_files(
+        repo_id=repo_id, kind=kind, language=language, limit=get_settings().MAX_FILES
+    )
     for f in files:
         f["id"] = str(f["_id"])
         del f["_id"]
@@ -450,7 +481,7 @@ async def get_file_detail(
 async def list_repo_symbols(
     repo_id: str,
     path: str | None = Query(None, description="Filter by file path"),
-    q: str | None = Query(None, description="Search symbol by name"),
+    q: str | None = Query(None, description="Symbols whose name starts with this"),
     limit: int = Query(100, ge=1, le=500),
     user: dict[str, Any] = Depends(get_current_user),
     symbol_repo: SymbolRepository = Depends(get_symbol_repository),
@@ -461,7 +492,7 @@ async def list_repo_symbols(
     if path:
         docs = await symbol_repo.list_for_file(repo_id, path)
     elif q:
-        docs = await symbol_repo.search_by_name(repo_id, q, limit=limit)
+        docs = await symbol_repo.search_by_prefix(repo_id, q, limit=limit)
     else:
         cursor = symbol_repo._col.find({"repo_id": str(repo_id)}).limit(limit)
         docs = await cursor.to_list(length=limit)
@@ -607,7 +638,6 @@ async def sync_repository(
     repo_id: str,
     payload: RepoSyncRequest | None = None,
     user: dict[str, Any] = Depends(get_current_user),
-    repo_repo: RepositoryRepository = Depends(get_repo_repository),
     job_repo: JobRepository = Depends(get_job_repository),
 ) -> RepoSyncResponse:
     """Queue an incremental sync against the latest commit of the stored ref (or ``ref``).
@@ -627,32 +657,42 @@ async def sync_repository(
         )
 
     user_id = str(user["_id"])
+    await check_and_consume_quota(user_id, "syncs")
     job_doc = await job_repo.create_job(job_type="sync", repo_id=repo_id, user_id=user_id)
     job_id = str(job_doc["_id"])
-    await repo_repo.update_status(repo_id, status="syncing", status_message="Sync queued")
-    ref = payload.ref if payload else None
-
-    from app.jobs.tasks import _async_sync_runner, sync_repository_task
-
-    async def run_inline() -> None:
-        try:
-            await _async_sync_runner(job_id, repo_id, ref, user_id)
-        except Exception as exc:
-            logger.warning("inline_sync_failed", repo_id=repo_id, error=str(exc))
-
-    async def mark_failed(message: str) -> None:
-        await job_repo.mark_failed(job_id, "WORKERS_UNAVAILABLE", message)
-        await repo_repo.update_status(repo_id, status="ready", status_message=message)
-
-    await enqueue(
-        sync_repository_task,
-        inline=run_inline,
-        on_dispatch_failure=mark_failed,
-        job_id=job_id,
-        repo_id=repo_id,
-        ref=ref,
-        requester_id=user_id,
+    await start_sync(job_id, repo_id, payload.ref if payload else None, user_id)
+    job = await job_repo.get_by_id(job_id) or job_doc
+    return RepoSyncResponse(
+        job_id=job_id, status=job.get("status", "queued"), message=job.get("message", "")
     )
+
+
+@router.post(
+    "/{repo_id}/reimport",
+    response_model=RepoSyncResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Import a repository again from the start",
+)
+async def reimport_repository(
+    repo_id: str,
+    user: dict[str, Any] = Depends(get_current_user),
+    repo_repo: RepositoryRepository = Depends(get_repo_repository),
+    job_repo: JobRepository = Depends(get_job_repository),
+) -> RepoSyncResponse:
+    """Retry a failed or cancelled import, or build the index of a ready repository again."""
+    repo_doc = await get_accessible_repo(repo_id, user, "editor")
+    if repo_doc.get("status") not in ("failed", "ready"):
+        raise ConflictError(
+            "This repository is still being imported or synced. Try again when it finishes.",
+            code="REPO_BUSY",
+        )
+    reuse = uses_stored_files(repo_doc)
+    user_id = str(user["_id"])
+    await check_and_consume_quota(user_id, "ingestions")
+    job_doc = await job_repo.create_job(job_type="ingest", repo_id=repo_id, user_id=user_id)
+    job_id = str(job_doc["_id"])
+    await repo_repo.update_status(repo_id, status="queued", status_message="Import queued")
+    await start_ingestion(job_repo, repo_repo, job_id, repo_id, None, user_id, reuse)
     job = await job_repo.get_by_id(job_id) or job_doc
     return RepoSyncResponse(
         job_id=job_id, status=job.get("status", "queued"), message=job.get("message", "")
@@ -764,6 +804,20 @@ async def _build_and_save_overview(
     return saved
 
 
+def _overview_response(repo_id: str, doc: dict[str, Any]) -> OverviewResponse:
+    return OverviewResponse(
+        repo_id=str(repo_id),
+        commit_sha=doc.get("commit_sha"),
+        markdown=doc.get("markdown", ""),
+        suggested_questions=doc.get("suggested_questions", []),
+        tech_stack=doc.get("tech_stack", []),
+        entry_points=doc.get("entry_points", []),
+        reading_order=doc.get("reading_order", []),
+        sources=doc.get("sources", []),
+        updated_at=doc["updated_at"].isoformat() if doc.get("updated_at") else None,
+    )
+
+
 @router.get(
     "/{repo_id}/overview",
     response_model=OverviewResponse,
@@ -781,17 +835,7 @@ async def get_repository_overview(
 
     existing = await overview_repo.get_by_repo(repo_id)
     if existing:
-        return OverviewResponse(
-            repo_id=str(repo_id),
-            commit_sha=existing.get("commit_sha"),
-            markdown=existing.get("markdown", ""),
-            suggested_questions=existing.get("suggested_questions", []),
-            tech_stack=existing.get("tech_stack", []),
-            entry_points=existing.get("entry_points", []),
-            reading_order=existing.get("reading_order", []),
-            sources=existing.get("sources", []),
-            updated_at=existing["updated_at"].isoformat() if existing.get("updated_at") else None,
-        )
+        return _overview_response(repo_id, existing)
 
     # Compute and persist on-demand if missing
     created = await _build_and_save_overview(
@@ -802,17 +846,7 @@ async def get_repository_overview(
         graph_repo=graph_repo,
         overview_repo=overview_repo,
     )
-    return OverviewResponse(
-        repo_id=str(repo_id),
-        commit_sha=created.get("commit_sha"),
-        markdown=created.get("markdown", ""),
-        suggested_questions=created.get("suggested_questions", []),
-        tech_stack=created.get("tech_stack", []),
-        entry_points=created.get("entry_points", []),
-        reading_order=created.get("reading_order", []),
-        sources=created.get("sources", []),
-        updated_at=created["updated_at"].isoformat() if created.get("updated_at") else None,
-    )
+    return _overview_response(repo_id, created)
 
 
 @router.post(
@@ -829,6 +863,7 @@ async def regenerate_repository_overview(
     overview_repo: OverviewRepository = Depends(get_overview_repository),
 ) -> OverviewResponse:
     repo_doc = await get_accessible_repo(repo_id, user, "editor")
+    await check_and_consume_quota(str(user["_id"]), "questions")  # it is one AI answer
 
     created = await _build_and_save_overview(
         repo_id=repo_id,
@@ -838,17 +873,7 @@ async def regenerate_repository_overview(
         graph_repo=graph_repo,
         overview_repo=overview_repo,
     )
-    return OverviewResponse(
-        repo_id=str(repo_id),
-        commit_sha=created.get("commit_sha"),
-        markdown=created.get("markdown", ""),
-        suggested_questions=created.get("suggested_questions", []),
-        tech_stack=created.get("tech_stack", []),
-        entry_points=created.get("entry_points", []),
-        reading_order=created.get("reading_order", []),
-        sources=created.get("sources", []),
-        updated_at=created["updated_at"].isoformat() if created.get("updated_at") else None,
-    )
+    return _overview_response(repo_id, created)
 
 
 @router.get(
@@ -960,15 +985,9 @@ async def get_security_check(
     from app.services.security.report import build_report
 
     repo_doc = await get_accessible_repo(repo_id, user, "viewer")
-    commit_sha = repo_doc.get("commit_sha")
-    if not commit_sha:
-        raise ConflictError("This repository hasn't finished importing yet.")
     settings = get_settings()
-    snapshot_dir = os.path.realpath(
-        os.path.join(settings.DATA_DIR, "snapshots", repo_id, commit_sha)
-    )
-    if not os.path.isdir(snapshot_dir):
-        raise NotFoundError("The repository's files are not available. Try re-syncing it.")
+    snapshot_dir = snapshot_folder(repo_doc)
+    commit_sha = repo_doc["commit_sha"]
 
     key = f"security-check:{repo_id}:{commit_sha}"
     try:

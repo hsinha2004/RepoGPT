@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { Copy, ExternalLink, RefreshCw, Trash2, UserPlus } from "lucide-react";
 import { authFetch, readApiError } from "../../api/client";
 import { useAuthStore } from "../../stores/authStore";
+import { useConfirm } from "../../components/ui/useConfirm";
+import { LastChanges } from "./LastChanges";
 
 interface RepoDoc {
   id: string;
@@ -22,7 +24,7 @@ interface RepoDoc {
     ref?: string | null;
     upload_filename?: string | null;
   };
-  settings: { auto_review: boolean; extra_ignore_patterns: string[] };
+  settings: { auto_review: boolean; auto_sync: boolean; commit_status: boolean; extra_ignore_patterns: string[] };
   last_indexed_at?: string | null;
 }
 
@@ -77,6 +79,43 @@ const secondaryButton = `${buttonBase} border border-zinc-200 bg-white text-zinc
 const inputClass =
   "w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20";
 
+/** How to connect GitHub. One webhook serves automatic sync and automatic reviews. */
+const WebhookHelp: React.FC = () => {
+  const webhookUrl = `${window.location.origin}/api/v1/webhooks/github`;
+  const copy = () =>
+    navigator.clipboard.writeText(webhookUrl).then(
+      () => toast.success("Copied"),
+      () => toast.error("Copy failed")
+    );
+  return (
+    <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-4 text-xs text-zinc-700">
+      <p className="font-medium text-zinc-900">
+        Add a webhook in GitHub once: repository Settings → Webhooks → Add webhook
+      </p>
+      <dl className="mt-3 grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-x-3 gap-y-2">
+        <dt className="text-zinc-500">Payload URL</dt>
+        <dd className="flex min-w-0 items-center gap-2">
+          <code className="truncate font-mono text-zinc-900">{webhookUrl}</code>
+          <button
+            type="button"
+            onClick={copy}
+            className="shrink-0 rounded p-1 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900"
+            aria-label="Copy payload URL"
+          >
+            <Copy className="size-3.5" />
+          </button>
+        </dd>
+        <dt className="text-zinc-500">Content type</dt>
+        <dd className="font-mono text-zinc-900">application/json</dd>
+        <dt className="text-zinc-500">Secret</dt>
+        <dd>The webhook secret configured on this server. Ask your administrator for it.</dd>
+        <dt className="text-zinc-500">Events</dt>
+        <dd>Let me select individual events → Pushes (for sync) and Pull requests (for reviews)</dd>
+      </dl>
+    </div>
+  );
+};
+
 export const RepoSettingsPage: React.FC = () => {
   const { repoId } = useParams<{ repoId: string }>();
   const navigate = useNavigate();
@@ -117,14 +156,27 @@ export const RepoSettingsPage: React.FC = () => {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // --- Sync ---
+  // --- Sync, or read everything again ---
+  const [confirm, confirmDialog] = useConfirm();
   const [syncJobId, setSyncJobId] = useState<string | null>(null);
   const syncMutation = useMutation({
-    mutationFn: () =>
-      api<{ job_id: string }>(`/api/v1/repos/${repoId}/sync`, { method: "POST", body: "{}" }, "Could not start the sync"),
+    mutationFn: (kind: "sync" | "reimport") =>
+      api<{ job_id: string }>(
+        `/api/v1/repos/${repoId}/${kind}`,
+        { method: "POST", body: kind === "sync" ? "{}" : undefined },
+        "Could not start"
+      ),
     onSuccess: (res) => setSyncJobId(res.job_id),
     onError: (e: Error) => toast.error(e.message),
   });
+  const reimport = async () => {
+    const ok = await confirm({
+      title: "Read the code again from the start?",
+      body: "This can take several minutes for a big project. Your chats and reviews stay. It counts as one import of your daily limit.",
+      confirmLabel: "Read again",
+    });
+    if (ok) syncMutation.mutate("reimport");
+  };
   const jobQuery = useQuery<Job>({
     queryKey: ["job", syncJobId],
     queryFn: () => api<Job>(`/api/v1/jobs/${syncJobId}`, {}, "Could not load the sync status"),
@@ -135,13 +187,12 @@ export const RepoSettingsPage: React.FC = () => {
     },
   });
   const job = jobQuery.data;
+  const jobStatus = job?.status;
   const syncing = syncMutation.isPending || (!!job && (job.status === "queued" || job.status === "running"));
   useEffect(() => {
-    if (job && (job.status === "succeeded" || job.status === "failed")) {
-      queryClient.invalidateQueries({ queryKey: ["repo", repoId] });
-      queryClient.invalidateQueries({ queryKey: ["repos"] });
-    }
-  }, [job, queryClient, repoId]);
+    // Files, map, overview and search results are all new after a sync.
+    if (jobStatus && jobStatus !== "queued" && jobStatus !== "running") void queryClient.invalidateQueries();
+  }, [jobStatus, queryClient]);
 
   // --- Members ---
   const [newEmail, setNewEmail] = useState("");
@@ -179,13 +230,6 @@ export const RepoSettingsPage: React.FC = () => {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const webhookUrl = `${window.location.origin}/api/v1/webhooks/github`;
-  const copy = (text: string) =>
-    navigator.clipboard.writeText(text).then(
-      () => toast.success("Copied"),
-      () => toast.error("Copy failed")
-    );
-
   if (repoQuery.isLoading) {
     return (
       <div className="mx-auto max-w-3xl p-8 text-sm text-zinc-600" role="status">
@@ -203,6 +247,7 @@ export const RepoSettingsPage: React.FC = () => {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
+      {confirmDialog}
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-zinc-950">Repository settings</h1>
         <p className="mt-1 text-sm text-zinc-600 text-pretty">
@@ -260,17 +305,29 @@ export const RepoSettingsPage: React.FC = () => {
             : "Uploaded repositories cannot be synced. To index a newer version, upload the new ZIP from the dashboard."
         }
       >
-        {isGitHub ? (
           <div className="space-y-3">
-            <button
-              type="button"
-              className={primaryButton}
-              disabled={!canEdit || syncing || repo.status !== "ready"}
-              onClick={() => syncMutation.mutate()}
-            >
-              <RefreshCw className={`size-3.5 ${syncing ? "animate-spin" : ""}`} />
-              {syncing ? "Syncing…" : "Sync now"}
-            </button>
+            <div className="flex flex-wrap gap-2">
+              {isGitHub && (
+                <button
+                  type="button"
+                  className={primaryButton}
+                  disabled={!canEdit || syncing || repo.status !== "ready"}
+                  onClick={() => syncMutation.mutate("sync")}
+                >
+                  <RefreshCw className={`size-3.5 ${syncing ? "animate-spin" : ""}`} />
+                  {syncing ? "Working…" : "Sync now"}
+                </button>
+              )}
+              <button
+                type="button"
+                className={secondaryButton}
+                disabled={!canEdit || syncing || !["ready", "failed"].includes(repo.status)}
+                onClick={() => void reimport()}
+                title="Use this after changing the ignored files, or when an import failed"
+              >
+                Read again from the start
+              </button>
+            </div>
             {!canEdit && <p className="text-xs text-zinc-600">Only owners and editors can sync.</p>}
             {job && (
               <p
@@ -278,23 +335,36 @@ export const RepoSettingsPage: React.FC = () => {
                 className={`text-xs ${job.status === "failed" ? "text-red-700" : "text-zinc-700"}`}
               >
                 {job.status === "failed"
-                  ? `Sync failed: ${job.error?.message || job.message}`
+                  ? `That did not work: ${job.error?.message || job.message}`
                   : job.status === "succeeded"
                     ? `${job.message}${
-                        job.counters
+                        job.counters?.added_files !== undefined
                           ? ` (${job.counters.added_files ?? 0} added, ${job.counters.changed_files ?? 0} changed, ${job.counters.removed_files ?? 0} removed)`
                           : ""
                       }`
                     : job.message || "Waiting for a worker…"}
               </p>
             )}
+            {isGitHub && (
+              <label className="flex items-center gap-3 border-t border-zinc-200 pt-3 text-sm text-zinc-900">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-emerald-700"
+                  checked={repo.settings.auto_sync}
+                  disabled={!canEdit || settingsMutation.isPending}
+                  onChange={(e) => settingsMutation.mutate({ auto_sync: e.target.checked })}
+                />
+                Sync by itself after every push to this branch
+              </label>
+            )}
+            {isGitHub && repo.settings.auto_sync && <WebhookHelp />}
+            {isGitHub && <LastChanges repoId={repo.id} />}
           </div>
-        ) : null}
       </Section>
 
       <Section
         title="Ignored files"
-        description="Files or folders RepoGPT should skip, one per line (for example docs/old/** skips that folder). Applies the next time the code is read."
+        description="Files or folders RepoGPT should skip, one per line (for example docs/old/** skips that folder). Applies the next time everything is read: use “Read again from the start” above."
       >
         <form
           className="space-y-3"
@@ -341,36 +411,26 @@ export const RepoSettingsPage: React.FC = () => {
               />
               Review new pull requests automatically
             </label>
-            {repo.settings.auto_review && (
-              <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-4 text-xs text-zinc-700">
-                <p className="font-medium text-zinc-900">
-                  Add a webhook in GitHub: repository Settings → Webhooks → Add webhook
-                </p>
-                <dl className="mt-3 grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-x-3 gap-y-2">
-                  <dt className="text-zinc-500">Payload URL</dt>
-                  <dd className="flex min-w-0 items-center gap-2">
-                    <code className="truncate font-mono text-zinc-900">{webhookUrl}</code>
-                    <button
-                      type="button"
-                      onClick={() => copy(webhookUrl)}
-                      className="shrink-0 rounded p-1 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900"
-                      aria-label="Copy payload URL"
-                    >
-                      <Copy className="size-3.5" />
-                    </button>
-                  </dd>
-                  <dt className="text-zinc-500">Content type</dt>
-                  <dd className="font-mono text-zinc-900">application/json</dd>
-                  <dt className="text-zinc-500">Secret</dt>
-                  <dd>The webhook secret configured on this server. Ask your administrator for it.</dd>
-                  <dt className="text-zinc-500">Events</dt>
-                  <dd>Let me select individual events → Pull requests</dd>
-                </dl>
-                <p className="mt-3 text-zinc-600">
-                  Reviews run as the repository owner and use the owner's saved GitHub token.
-                </p>
-              </div>
-            )}
+            <label className="flex items-start gap-3 text-sm text-zinc-900">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4 accent-emerald-700"
+                checked={repo.settings.commit_status}
+                disabled={!canEdit || !repo.settings.auto_review || settingsMutation.isPending}
+                onChange={(e) => settingsMutation.mutate({ commit_status: e.target.checked })}
+              />
+              <span>
+                Show the result as a check mark on the pull request
+                <span className="mt-0.5 block text-xs text-zinc-600 text-pretty">
+                  Everyone who can see the pull request sees “no serious problems” or “problems found”, not the details.
+                  The owner's GitHub token needs the “repo” or “commit statuses: write” permission.
+                </span>
+              </span>
+            </label>
+            {repo.settings.auto_review && <WebhookHelp />}
+            <p className="text-xs text-zinc-600">
+              Reviews run as the repository owner and use the owner's saved GitHub token.
+            </p>
           </div>
         </Section>
       )}

@@ -1,6 +1,8 @@
+import time
+
 import pytest
 
-from app.services.retrieval.router.heuristic import route_heuristically
+from app.services.retrieval.router import route_heuristically, route_query
 
 ROUTER_TEST_CASES = [
     # 1. Locate intent
@@ -69,6 +71,14 @@ ROUTER_TEST_CASES = [
     ("what is the weather in Paris today?", "out_of_scope"),
     ("tell me a funny joke", "out_of_scope"),
     ("write a poem about computers", "out_of_scope"),
+    ("Hello there, how is the weather?", "out_of_scope"),
+    ("thanks!", "out_of_scope"),
+    # A greeting or a topic word does not make a question about the code small talk.
+    ("Hi, where is create_access_token defined?", "locate"),
+    ("hello, how do I run the project with docker?", "config"),
+    ("Where is the weather API called?", "locate"),
+    ("what does the movie recommendation service do?", "explain"),
+    ("where is the recipe model defined?", "locate"),
 ]
 
 
@@ -78,6 +88,13 @@ def test_router_heuristics_table(query: str, expected_intent: str) -> None:
     assert res.intent == expected_intent, (
         f"Failed for query: '{query}' -> got {res.intent}, expected {expected_intent}"
     )
+
+
+def test_a_long_message_is_routed_quickly() -> None:
+    start = time.perf_counter()
+    for text in ("who won" + " " * 3900 + "(", "who won " + "a " * 1900 + "("):
+        route_heuristically(text)
+    assert time.perf_counter() - start < 1.0
 
 
 def test_router_reason_word_count() -> None:
@@ -97,12 +114,13 @@ def test_router_weights_and_enrichment_flags() -> None:
     flow_res = route_heuristically("how does request flow from React to DB?")
     assert flow_res.enrich.graph_expand is True
 
-    # Architecture intent should have summary_scope enabled
-    arch_res = route_heuristically("what is the high-level architecture of this repo?")
-    assert arch_res.enrich.summary_scope is True
+    # A search picked by the user runs on its own; "auto" and the hybrids keep the extras.
+    for picked in ("keyword", "vector"):
+        enrich = route_query("how does request flow from React to DB?", picked).enrich
+        assert not (enrich.symbol_lookup or enrich.graph_expand)
+    assert route_query("how does request flow from React to DB?", "hybrid").enrich.graph_expand
 
     # Out of scope should disable all enrichments
     oos_res = route_heuristically("hello there")
     assert oos_res.enrich.symbol_lookup is False
     assert oos_res.enrich.graph_expand is False
-    assert oos_res.enrich.summary_scope is False

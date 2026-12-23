@@ -21,6 +21,7 @@ from app.db.repositories.repos import RepositoryRepository
 from app.db.repositories.symbols import SymbolRepository
 from app.services.indexing.sync import IncrementalSyncService, RepoDeletionService
 from app.services.keyword.bm25_index import get_bm25_manager
+from tests.fake_mongo import FakeCollection
 
 
 class MockRepoCollection:
@@ -52,55 +53,6 @@ class MockRepoCollection:
             del self.docs[oid]
             return type("Res", (), {"deleted_count": 1})()
         return type("Res", (), {"deleted_count": 0})()
-
-
-class MockFileCollection:
-    def __init__(self):
-        self.files = {}
-
-    async def bulk_write(self, ops, ordered=False):
-        _ = ordered
-        for op in ops:
-            query = getattr(op, "_filter", {})
-            doc = op._doc.get("$set", {})
-            repo_id = query.get("repo_id") or doc.get("repo_id")
-            path = query.get("path") or doc.get("path")
-            key = f"{repo_id}:{path}"
-            if key not in self.files:
-                self.files[key] = {"repo_id": repo_id, "path": path}
-            self.files[key].update(doc)
-        return type("Res", (), {"upserted_count": len(ops), "modified_count": len(ops)})()
-
-    def find(self, query):
-        rid = query.get("repo_id")
-        matches = [f for f in self.files.values() if f.get("repo_id") == rid]
-
-        class MockCursor:
-            def sort(self, *_a):
-                return self
-
-            def limit(self, *_a):
-                return self
-
-            async def to_list(self, length=None):
-                _ = length
-                return matches
-
-        return MockCursor()
-
-    async def delete_many(self, query):
-        rid = query.get("repo_id")
-        paths = query.get("path", {}).get("$in")
-        deleted = 0
-        to_del = []
-        for k, v in self.files.items():
-            if v.get("repo_id") == rid:
-                if paths is None or v.get("path") in paths:
-                    to_del.append(k)
-                    deleted += 1
-        for k in to_del:
-            del self.files[k]
-        return type("Res", (), {"deleted_count": deleted})()
 
 
 class MockSymbolCollection:
@@ -151,55 +103,6 @@ class MockSymbolCollection:
         return type("Res", (), {"deleted_count": deleted})()
 
 
-class MockChunkCollection:
-    def __init__(self):
-        self.chunks = {}
-
-    async def bulk_write(self, ops, ordered=False):
-        _ = ordered
-        for op in ops:
-            doc = op._doc["$set"]
-            cid = str(doc.get("_id"))
-            self.chunks[cid] = doc
-        return type("Res", (), {"upserted_count": len(ops), "modified_count": 0})()
-
-    def find(self, query):
-        rid = query.get("repo_id")
-        paths = query.get("path", {}).get("$in")
-        matches = []
-        for c in self.chunks.values():
-            if c.get("repo_id") == rid:
-                if paths is None or c.get("path") in paths:
-                    matches.append(c)
-
-        class MockChunkCursor:
-            def sort(self, *_a):
-                return self
-
-            def limit(self, *_a):
-                return self
-
-            async def to_list(self, length=None):
-                _ = length
-                return matches
-
-        return MockChunkCursor()
-
-    async def delete_many(self, query):
-        rid = query.get("repo_id")
-        paths = query.get("path", {}).get("$in")
-        deleted = 0
-        to_del = []
-        for k, v in self.chunks.items():
-            if v.get("repo_id") == rid:
-                if paths is None or v.get("path") in paths:
-                    to_del.append(k)
-                    deleted += 1
-        for k in to_del:
-            del self.chunks[k]
-        return type("Res", (), {"deleted_count": deleted})()
-
-
 @pytest.mark.asyncio
 async def test_incremental_sync_and_deletion(monkeypatch):
     temp_dir = tempfile.mkdtemp()
@@ -211,12 +114,12 @@ async def test_incremental_sync_and_deletion(monkeypatch):
 
         # 1. Setup mock repositories
         mock_repo_col = MockRepoCollection()
-        mock_file_col = MockFileCollection()
+        mock_file_col = FakeCollection()
         mock_sym_col = MockSymbolCollection()
-        mock_chunk_col = MockChunkCollection()
+        mock_chunk_col = FakeCollection()
 
         repo_repo = RepositoryRepository(mock_repo_col)
-        file_repo = FileRepository(mock_file_col, mock_file_col)
+        file_repo = FileRepository(mock_file_col, FakeCollection())
         symbol_repo = SymbolRepository(mock_sym_col)
         chunk_repo = ChunkRepository(mock_chunk_col)
 
@@ -253,7 +156,7 @@ async def test_incremental_sync_and_deletion(monkeypatch):
         updated_repo = await repo_repo.get_by_id(repo_id)
         assert updated_repo["commit_sha"] == sha_v1
         assert updated_repo["status"] == "ready"
-        assert len(mock_chunk_col.chunks) > 0
+        assert len(mock_chunk_col.docs) > 0
 
         # Verify BM25 index v1 exists
         bm25_mgr = get_bm25_manager()
@@ -332,9 +235,9 @@ async def test_incremental_sync_and_deletion(monkeypatch):
 
         # Verify repo removed from Mongo
         assert await repo_repo.get_by_id(repo_id) is None
-        assert len([c for c in mock_chunk_col.chunks.values() if c.get("repo_id") == repo_id]) == 0
+        assert len([c for c in mock_chunk_col.docs if c.get("repo_id") == repo_id]) == 0
         assert len([s for s in mock_sym_col.symbols.values() if s.get("repo_id") == repo_id]) == 0
-        assert len([f for f in mock_file_col.files.values() if f.get("repo_id") == repo_id]) == 0
+        assert len([f for f in mock_file_col.docs if f.get("repo_id") == repo_id]) == 0
 
         # Verify snapshot and index directory completely deleted from disk
         assert not os.path.exists(os.path.join(temp_dir, "snapshots", repo_id))

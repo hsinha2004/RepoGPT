@@ -19,6 +19,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useAuthStore } from "../../stores/authStore";
+import { ApiTokenSection } from "./ApiTokenSection";
 import {
   getAccessToken,
   getCsrfTokenFromCookie,
@@ -48,6 +49,7 @@ interface UsageData {
   quotas: {
     questions?: QuotaItem;
     ingestions?: QuotaItem;
+    syncs?: QuotaItem;
     reviews?: QuotaItem;
     tokens?: QuotaItem;
   };
@@ -58,6 +60,7 @@ export const SettingsPage: React.FC = () => {
   const navigate = useNavigate();
   const { user: authUser, setUser, logout } = useAuthStore();
   const [deleteConfirm, setDeleteConfirm] = useState("");
+  const [deletePassword, setDeletePassword] = useState("");
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const [activeTab, setActiveTab] = useState<"profile" | "github" | "security" | "usage">("profile");
 
@@ -685,6 +688,9 @@ export const SettingsPage: React.FC = () => {
             </div>
           </div>
 
+          <hr className="border-zinc-200" />
+          <ApiTokenSection />
+
           <div className="border-t border-zinc-200 pt-6 space-y-3">
             <div>
               <h2 className="text-lg font-semibold text-red-800">Delete account</h2>
@@ -700,7 +706,11 @@ export const SettingsPage: React.FC = () => {
                 if (deleteConfirm !== "DELETE") return;
                 setIsDeletingAccount(true);
                 try {
-                  const res = await authFetch("/api/v1/users/me", { method: "DELETE" });
+                  const res = await authFetch("/api/v1/users/me", {
+                    method: "DELETE",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ password: deletePassword }),
+                  });
                   if (!res.ok) throw new Error(await readApiError(res, "Could not delete the account"));
                   logout();
                   navigate("/", { replace: true });
@@ -720,9 +730,20 @@ export const SettingsPage: React.FC = () => {
                 autoComplete="off"
                 className="w-full bg-white border border-zinc-200 rounded-lg px-3 py-2 text-zinc-900 text-sm focus:outline-none focus:border-red-600 shadow-xs"
               />
+              <label htmlFor="settings-delete-password" className="block text-xs text-zinc-700">
+                Your password
+              </label>
+              <input
+                id="settings-delete-password"
+                type="password"
+                value={deletePassword}
+                onChange={(e) => setDeletePassword(e.target.value)}
+                autoComplete="current-password"
+                className="w-full bg-white border border-zinc-200 rounded-lg px-3 py-2 text-zinc-900 text-sm focus:outline-none focus:border-red-600 shadow-xs"
+              />
               <button
                 type="submit"
-                disabled={deleteConfirm !== "DELETE" || isDeletingAccount}
+                disabled={deleteConfirm !== "DELETE" || !deletePassword || isDeletingAccount}
                 className="inline-flex items-center gap-1.5 px-3 py-2 bg-red-700 hover:bg-red-800 text-white rounded-lg text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {isDeletingAccount ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
@@ -759,6 +780,7 @@ export const SettingsPage: React.FC = () => {
                 [
                   ["Questions asked", "questions", "questions"],
                   ["Repositories added", "ingestions", "repositories"],
+                  ["Repositories synced", "syncs", "syncs"],
                   ["Reviews started", "reviews", "reviews"],
                   ["AI tokens used", "tokens", "tokens"],
                 ] as const

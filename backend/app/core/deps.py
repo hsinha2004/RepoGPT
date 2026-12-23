@@ -6,11 +6,11 @@ from collections.abc import Callable
 from typing import Any
 
 from bson import ObjectId
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.errors import ForbiddenError, NotFoundError, UnauthorizedError
-from app.core.security import decode_access_token
+from app.core.security import decode_access_token, hash_token
 from app.db.mongo import get_database
 
 security_bearer = HTTPBearer(auto_error=False)
@@ -23,10 +23,31 @@ ROLE_HIERARCHY = {
 }
 
 
+API_TOKEN_PREFIX = "rgpt_"
+
+# All that an account can use while an administrator's temporary password is still set.
+PASSWORD_CHANGE_PATHS = {
+    "/api/v1/auth/me",
+    "/api/v1/auth/logout",
+    "/api/v1/auth/logout-all",
+    "/api/v1/users/me",
+    "/api/v1/users/me/password",
+}
+
+
+async def _user_of_api_token(request: Request, token: str) -> dict[str, Any] | None:
+    """API tokens (for the MCP server) can only read and search, and are never administrators."""
+    if request.method != "GET" and not request.url.path.endswith("/search"):
+        raise ForbiddenError("API tokens can only read and search.", code="API_TOKEN_READ_ONLY")
+    user = await get_database().users.find_one({"api_token.hash": hash_token(token)})
+    return {**user, "role": "user"} if user else None
+
+
 async def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(security_bearer),
 ) -> dict[str, Any]:
-    """Validate Bearer access token and load active user from database."""
+    """Validate the Bearer token (access token or API token) and load the active user."""
     if not credentials or not credentials.credentials:
         raise UnauthorizedError("Missing or invalid authorization header")
 
@@ -34,22 +55,24 @@ async def get_current_user(
     if not token or token in ("null", "undefined"):
         raise UnauthorizedError("Missing or invalid authorization header")
 
-    payload = decode_access_token(token)
-    user_id = payload.get("sub")
-    if not user_id:
-        raise UnauthorizedError("Invalid token payload")
-
-    db = get_database()
-    try:
-        user = await db.users.find_one({"_id": ObjectId(user_id)})
-    except Exception:
-        user = await db.users.find_one({"_id": user_id})
+    if token.startswith(API_TOKEN_PREFIX):
+        user = await _user_of_api_token(request, token)
+    else:
+        user_id = decode_access_token(token)["sub"]
+        db = get_database()
+        try:
+            user = await db.users.find_one({"_id": ObjectId(user_id)})
+        except Exception:
+            user = await db.users.find_one({"_id": user_id})
 
     if not user:
         raise UnauthorizedError("User account not found")
 
     if not user.get("is_active", True):
         raise UnauthorizedError("User account is inactive or disabled")
+
+    if user.get("must_change_password") and request.url.path not in PASSWORD_CHANGE_PATHS:
+        raise ForbiddenError("Choose a new password first.", code="PASSWORD_CHANGE_REQUIRED")
 
     return dict(user)
 

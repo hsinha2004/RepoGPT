@@ -1,8 +1,12 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import type { ThemedToken } from "shiki/core";
 import { Copy, Check, MessageSquareCode, Link2 } from "lucide-react";
 import { toast } from "sonner";
+import { grammarFor, highlight } from "./highlight";
 
 interface CodeViewerProps {
+  path: string;
   content: string;
   language: string;
   highlightRange: { start: number; end: number } | null;
@@ -10,44 +14,119 @@ interface CodeViewerProps {
   onAskAboutSelection: (start: number, end: number) => void;
 }
 
+const LINES_PER_BLOCK = 100;
+const LINE_HEIGHT = 24; // px, the h-6 below
+
+/** Columns a line needs at most: tabs jump up to 8, non-Latin letters can be two wide. */
+const width = (line: string) => line.replace(/\t/g, "        ").replace(/[\u0080-\uffff]/g, "xx").length;
+
+interface LineBlockProps {
+  first: number;
+  lines: string[];
+  tokens?: ThemedToken[][];
+  /** The selected part of this block; null keeps every other block from drawing again. */
+  from: number | null;
+  to: number | null;
+  onLineClick: (line: number, event: React.MouseEvent) => void;
+}
+
+const LineBlock = React.memo<LineBlockProps>(({ first, lines, tokens, from, to, onLineClick }) => (
+  <div
+    // The browser skips blocks outside the screen, and Ctrl+F still finds text in them.
+    style={{ contentVisibility: "auto", containIntrinsicSize: `auto ${lines.length * LINE_HEIGHT}px` }}
+  >
+    {lines.map((line, index) => {
+      const lineNum = first + index;
+      const selected = from !== null && to !== null && lineNum >= from && lineNum <= to;
+      return (
+        <div
+          key={lineNum}
+          data-line={lineNum}
+          className={`group flex h-6 leading-6 ${
+            selected ? "bg-emerald-50/80 text-emerald-950" : "text-zinc-800 hover:bg-zinc-50"
+          }`}
+        >
+          <span
+            onClick={(e) => onLineClick(lineNum, e)}
+            className={`w-14 shrink-0 cursor-pointer select-none border-r border-zinc-200 px-3 text-right text-[11px] tabular-nums ${
+              selected
+                ? "bg-emerald-100/60 font-semibold text-emerald-700"
+                : "text-zinc-500 group-hover:text-zinc-700"
+            }`}
+          >
+            {lineNum}
+          </span>
+          <span className="whitespace-pre px-4">
+            {tokens?.[index]?.map((t, i) => (
+              <span key={i} style={{ color: t.color }}>
+                {t.content}
+              </span>
+            )) ?? line}
+          </span>
+        </div>
+      );
+    })}
+  </div>
+));
+
 export const CodeViewer: React.FC<CodeViewerProps> = ({
+  path,
   content,
+  language,
   highlightRange,
   onSelectRange,
   onAskAboutSelection,
 }) => {
   const [copied, setCopied] = useState(false);
-  const lineRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const codeRef = useRef<HTMLDivElement>(null);
 
-  const lines = React.useMemo(() => content.split("\n"), [content]);
+  const lines = useMemo(() => content.split(/\r?\n/), [content]);
+  const minWidth = useMemo(() => lines.reduce((longest, line) => Math.max(longest, width(line)), 0), [lines]);
+  const blocks = useMemo(
+    () =>
+      Array.from({ length: Math.ceil(lines.length / LINES_PER_BLOCK) }, (_, i) =>
+        lines.slice(i * LINES_PER_BLOCK, (i + 1) * LINES_PER_BLOCK)
+      ),
+    [lines]
+  );
+
+  const grammar = grammarFor(path, language);
+  // Plain text first; the colours follow. If they cannot be loaded, the text simply stays plain.
+  const { data: tokenBlocks } = useQuery({
+    queryKey: ["highlight", grammar, content],
+    queryFn: async () => {
+      const tokens = await highlight(content, grammar!);
+      return tokens && blocks.map((_, i) => tokens.slice(i * LINES_PER_BLOCK, (i + 1) * LINES_PER_BLOCK));
+    },
+    enabled: !!grammar,
+    staleTime: Infinity,
+    gcTime: 60_000,
+    retry: false,
+  });
 
   // Scroll to highlightRange start when it changes
   useEffect(() => {
     if (highlightRange && highlightRange.start) {
-      const el = lineRefs.current[highlightRange.start];
-      if (el) {
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
-      }
+      codeRef.current
+        ?.querySelector(`[data-line="${highlightRange.start}"]`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
     }
   }, [highlightRange]);
 
-  const handleLineClick = (lineNum: number, event: React.MouseEvent) => {
-    if (event.shiftKey && highlightRange) {
-      const start = Math.min(highlightRange.start, lineNum);
-      const end = Math.max(highlightRange.end, lineNum);
-      onSelectRange({ start, end });
+  const selection = useRef(highlightRange);
+  selection.current = highlightRange;
+  const select = useRef(onSelectRange);
+  select.current = onSelectRange;
+  const handleLineClick = useCallback((lineNum: number, event: React.MouseEvent) => {
+    const current = selection.current;
+    if (event.shiftKey && current) {
+      select.current({ start: Math.min(current.start, lineNum), end: Math.max(current.end, lineNum) });
+    } else if (current?.start === lineNum && current.end === lineNum) {
+      select.current(null);
     } else {
-      if (
-        highlightRange &&
-        highlightRange.start === lineNum &&
-        highlightRange.end === lineNum
-      ) {
-        onSelectRange(null);
-      } else {
-        onSelectRange({ start: lineNum, end: lineNum });
-      }
+      select.current({ start: lineNum, end: lineNum });
     }
-  };
+  }, []);
 
   const copyPermalink = () => {
     let url = window.location.href.split("#")[0];
@@ -130,49 +209,25 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
       </div>
 
       {/* Code Text with Line Numbers */}
-      <div className="flex-1 overflow-auto py-2 custom-scrollbar">
-        <table className="w-full border-collapse">
-          <tbody>
-            {lines.map((line, index) => {
-              const lineNum = index + 1;
-              const isHighlighted =
-                highlightRange &&
-                lineNum >= highlightRange.start &&
-                lineNum <= highlightRange.end;
-
-              return (
-                <tr
-                  key={lineNum}
-                  ref={(el) => {
-                    lineRefs.current[lineNum] = el;
-                  }}
-                  className={`group transition-colors ${
-                    isHighlighted
-                      ? "bg-emerald-50/80 text-emerald-950"
-                      : "hover:bg-zinc-50 text-zinc-800"
-                  }`}
-                >
-                  {/* Line Number */}
-                  <td
-                    onClick={(e) => handleLineClick(lineNum, e)}
-                    className={`py-0.5 px-3 select-none text-right cursor-pointer w-12 border-r border-zinc-200 text-[11px] font-mono tabular-nums ${
-                      isHighlighted
-                        ? "text-emerald-700 font-semibold bg-emerald-100/60"
-                        : "text-zinc-500 group-hover:text-zinc-700"
-                    }`}
-                  >
-                    {lineNum}
-                  </td>
-
-                  {/* Line Content */}
-                  <td className="py-0.5 px-4 whitespace-pre font-mono leading-5 overflow-x-visible">
-                    {line || " "}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      <div ref={codeRef} className="flex-1 overflow-auto py-2 custom-scrollbar">
+        <div style={{ minWidth: `calc(${minWidth}ch + 6rem)` }}>
+          {blocks.map((block, i) => {
+            const first = i * LINES_PER_BLOCK + 1;
+            const last = first + block.length - 1;
+            const hit = highlightRange && highlightRange.start <= last && highlightRange.end >= first;
+            return (
+              <LineBlock
+                key={first}
+                first={first}
+                lines={block}
+                tokens={tokenBlocks?.[i]}
+                from={hit ? highlightRange.start : null}
+                to={hit ? highlightRange.end : null}
+                onLineClick={handleLineClick}
+              />
+            );
+          })}
+        </div>
       </div>
     </div>
   );

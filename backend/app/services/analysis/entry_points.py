@@ -70,6 +70,22 @@ class EntryPointDetector:
                 elif "@SpringBootApplication" in content:
                     add_entry(path, "spring_boot_app", "Spring Boot application entrypoint")
 
+            elif path.endswith((".c", ".cpp", ".cc", ".cxx")):
+                if re.search(r"^\s*(?:int|void|auto)\s+main\s*\(", content, re.MULTILINE):
+                    add_entry(path, "c_main", "C/C++ main function")
+            elif path.endswith(".cs"):
+                if re.search(r"\bstatic\s+(?:async\s+)?[\w<>]+\s+Main\s*\(", content):
+                    add_entry(path, "csharp_main", "C# Main method")
+                elif "WebApplication.CreateBuilder(" in content:
+                    add_entry(path, "aspnet_app", "ASP.NET Core application startup")
+            elif path.endswith(".rs"):
+                if re.search(r"^(?:pub\s+)?(?:async\s+)?fn\s+main\s*\(", content, re.MULTILINE):
+                    add_entry(path, "rust_main", "Rust main function")
+            elif base in ("index.php", "artisan"):
+                add_entry(path, "php_entry", f"PHP entry file {base}")
+            elif base == "config.ru":
+                add_entry(path, "rack_app", "Ruby web server (Rack) configuration")
+
             # 4. JavaScript / TypeScript Entry Points
             elif path.endswith((".tsx", ".jsx", ".ts", ".js")):
                 if base in ("main.tsx", "main.jsx", "index.tsx", "index.jsx") and (

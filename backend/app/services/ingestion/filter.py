@@ -5,6 +5,7 @@ Applies default ignores, .gitignore, binary detection, size limits, and minified
 
 import hashlib
 import os
+import re
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -170,6 +171,20 @@ FILENAME_LANGUAGE_MAP: dict[str, str] = {
     "cmakelists.txt": "cmake",
 }
 
+# Languages whose functions and imports are understood; others are only cut into blocks of lines.
+PARSED_LANGUAGES = {
+    "python",
+    "javascript",
+    "typescript",
+    "java",
+    "go",
+    "csharp",
+    "c",
+    "cpp",
+    "php",
+    "ruby",
+    "rust",
+}
 DOC_LANGUAGES = {"markdown", "rst", "asciidoc", "text"}
 CONFIG_LANGUAGES = {"json", "yaml", "toml", "ini", "dockerfile", "makefile", "config"}
 
@@ -198,9 +213,10 @@ def classify_file_kind(path_str: str, language: str) -> str:
         "test" in parts_lower
         or "tests" in parts_lower
         or "__tests__" in parts_lower
+        or ("spec" in parts_lower and language == "ruby")
         or filename_lower.startswith("test_")
-        or filename_lower.endswith("_test.py")
-        or filename_lower.endswith("_test.go")
+        or re.search(r"_(?:test|spec)\.(?:py|go|rb|rs|c|cc|cpp|cxx)$", filename_lower)
+        or re.search(r"[a-z0-9]Tests?\.(?:java|kt|cs|php)$", posix.name)
         or ".test." in filename_lower
         or ".spec." in filename_lower
     ):
@@ -414,7 +430,7 @@ class IngestionFilter:
                 priority = 0
                 if kind in ("doc", "config"):
                     priority += 30
-                elif language in ("python", "javascript", "typescript", "java", "go"):
+                elif language in PARSED_LANGUAGES:
                     priority += 20
                 else:
                     priority += 10

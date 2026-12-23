@@ -35,6 +35,7 @@ class MessageRepository:
         latency_ms: dict[str, float] | None = None,
         trace: dict[str, Any] | None = None,
         cached: bool = False,
+        paths: list[str] | None = None,
     ) -> dict[str, Any]:
         now = datetime.now(UTC)
         doc: dict[str, Any] = {
@@ -43,6 +44,7 @@ class MessageRepository:
             "role": role,
             "content": content,
             "status": status,
+            "paths": paths or [],
             "route": route,
             "sources": sources or [],
             "citations": citations or [],
@@ -72,8 +74,9 @@ class MessageRepository:
         """Messages oldest first; with ``limit``, only the most recent ``limit`` of them."""
         query = {"conversation_id": conversation_id}
         if limit is None:
-            return await self._col.find(query).sort("created_at", 1).to_list(length=None)
-        cursor = self._col.find(query).sort("created_at", -1).limit(limit)
+            cursor = self._col.find(query).sort([("created_at", 1), ("_id", 1)])
+            return await cursor.to_list(length=None)
+        cursor = self._col.find(query).sort([("created_at", -1), ("_id", -1)]).limit(limit)
         latest = await cursor.to_list(length=limit)
         return latest[::-1]
 
@@ -82,11 +85,13 @@ class MessageRepository:
         message_id: str,
         rating: str,
         comment: str | None = None,
+        expected_files: list[str] | None = None,
     ) -> bool:
         now = datetime.now(UTC)
         feedback_doc = {
             "rating": rating,
             "comment": comment,
+            "expected_files": expected_files or [],
             "at": now,
         }
         q: dict[str, Any]
@@ -151,6 +156,8 @@ class MessageRepository:
                     "latency_ms": latency_ms,
                     "trace": trace or {},
                     "cached": cached,
+                    # A new answer in place of an old one starts without the old one's rating.
+                    "feedback": None,
                 }
             },
         )

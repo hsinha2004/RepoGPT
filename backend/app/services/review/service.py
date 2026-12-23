@@ -27,8 +27,9 @@ from app.db.repositories.repos import RepositoryRepository
 from app.db.repositories.reviews import ReviewRepository
 from app.db.repositories.symbols import SymbolRepository
 from app.services.llm.retry import describe_llm_error
+from app.services.redaction.redactor import SecretRedactor
 from app.services.review.context import ReviewContextBuilder
-from app.services.review.diff_parser import apply_patch_to_text, parse_unified_diff
+from app.services.review.diff_parser import apply_patch_to_text, parse_unified_diff, patch_fits
 from app.services.review.github import GitHubReviewClient, parse_github_pr_url
 from app.services.review.static_analysis import StaticAnalyzer
 from app.services.review.validator import ReviewValidator
@@ -125,7 +126,8 @@ class ReviewService:
             repo_id=repo_id,
             user_id=user_id,
             source={"type": "upload", "patch_filename": patch_filename},
-            extra={"diff_text": diff_text},
+            # Only until the worker has used it, and without the secrets it may contain.
+            extra={"diff_text": SecretRedactor().redact(diff_text).redacted_text},
         )
 
     async def prepare_review_from_pr(
@@ -164,8 +166,11 @@ class ReviewService:
 
     async def _fetch_pr_input(
         self, review_doc: dict[str, Any], repo_doc: dict[str, Any]
-    ) -> tuple[str, str, str, bool]:
-        """Fetch a PR's diff and metadata. Returns (diff, title, description, commit mismatch)."""
+    ) -> tuple[str, str, str, dict[str, Any]]:
+        """Fetch a PR's diff and metadata.
+
+        Returns (diff, title, description, where to report the commit status).
+        """
         source = review_doc.get("source", {})
         parsed_pr = parse_github_pr_url(source.get("pr_url", ""))
         if not parsed_pr:
@@ -202,7 +207,32 @@ class ReviewService:
                 "indexed_commit_mismatch": mismatch,
             },
         )
-        return diff_text, title, pr_details.get("body") or "", mismatch
+        report_to = {"owner": owner, "repo": repo_name, "sha": head_sha, "custom_token": token}
+        return diff_text, title, pr_details.get("body") or "", report_to
+
+    async def _report_status(
+        self,
+        review_id: str,
+        repo_doc: dict[str, Any],
+        report_to: dict[str, Any],
+        state: str,
+        description: str,
+    ) -> None:
+        """Show the review next to the commit on GitHub when the repository asks for it."""
+        wanted = (repo_doc.get("settings") or {}).get("commit_status")
+        if not (wanted and report_to.get("sha") and report_to.get("custom_token")):
+            return
+        base_url = self.settings.APP_BASE_URL.rstrip("/")
+        try:
+            await self.github_client.set_commit_status(
+                **report_to,
+                state=state,
+                description=description,
+                target_url=f"{base_url}/app/repos/{repo_doc['_id']}/reviews?review={review_id}",
+            )
+        except AppError as exc:
+            # The review itself is fine; the page says why GitHub does not show it.
+            await self.review_repo.set_fields(review_id, {"commit_status_error": exc.message})
 
     async def execute_review(self, review_id: str) -> dict[str, Any]:
         """Run the review pipeline for a pending review (Celery ``review`` queue).
@@ -219,27 +249,43 @@ class ReviewService:
 
         await self.review_repo.set_fields(review_id, {"status": "running"})
         source = review_doc.get("source", {})
+        repo_doc: dict[str, Any] = {}
+        report_to: dict[str, Any] = {}
         try:
             repo_doc = await self._require_repo(str(review_doc["repo_id"]))
             if source.get("type") == "github":
-                diff_text, title, description, _ = await self._fetch_pr_input(review_doc, repo_doc)
+                diff_text, title, description, report_to = await self._fetch_pr_input(
+                    review_doc, repo_doc
+                )
+                await self._report_status(
+                    review_id, repo_doc, report_to, "pending", "Review in progress"
+                )
             else:
                 diff_text = review_doc.get("diff_text", "")
                 title = f"Review {source.get('patch_filename', 'uploaded.patch')}"
                 description = ""
-            parsed_diffs = self.validate_diff(diff_text)
+            parsed_diffs = self.validate_diff(SecretRedactor().redact(diff_text).redacted_text)
             result_state = await self._run_pipeline(
                 review_id, repo_doc, parsed_diffs, title, description
             )
+            risk_level = result_state.get("risk_level", "low")
+            findings = result_state.get("validated_findings", [])
             updated = await self.review_repo.update_results(
                 review_id=review_id,
                 status="completed",
-                risk_level=result_state.get("risk_level", "low"),
+                risk_level=risk_level,
                 stats=result_state.get("stats", {}),
                 summary=result_state.get("summary", ""),
                 file_walkthrough=result_state.get("file_walkthrough", []),
-                findings=result_state.get("validated_findings", []),
+                findings=findings,
                 general_comments=result_state.get("general_comments", []),
+            )
+            await self._report_status(
+                review_id,
+                repo_doc,
+                report_to,
+                "failure" if risk_level in ("high", "critical") else "success",
+                f"Risk {risk_level}, {len(findings)} finding(s)",
             )
             return updated or review_doc
         except Exception as exc:
@@ -262,10 +308,14 @@ class ReviewService:
                 general_comments=[],
                 error=message,
             )
+            await self._report_status(
+                review_id, repo_doc, report_to, "error", "The review could not be completed"
+            )
             return updated or review_doc
         finally:
-            if review_doc.get("github_token_encrypted"):
-                await self.review_repo.set_fields(review_id, {}, unset=["github_token_encrypted"])
+            await self.review_repo.set_fields(
+                review_id, {}, unset=["github_token_encrypted", "diff_text"]
+            )
 
     async def _run_pipeline(
         self,
@@ -281,15 +331,24 @@ class ReviewService:
         file_contexts: dict[str, list[dict[str, Any]]] = {}
         file_symbols: dict[str, list[dict[str, Any]]] = {}
         static_results: dict[str, list[dict[str, Any]]] = {}
+        redactor = SecretRedactor()
 
         for pd in parsed_diffs:
             path = pd.path
+            # Redacted like the diff, so that the unchanged lines of both can be compared.
             base_content = (
-                "" if pd.is_added else self.read_snapshot_file(repo_doc, pd.old_path or path)
+                ""
+                if pd.is_added
+                else redactor.redact(
+                    self.read_snapshot_file(repo_doc, pd.old_path or path)
+                ).redacted_text
             )
 
-            # Compute head content by applying patch (pure Python, §10.2)
-            head_content = apply_patch_to_text(base_content, pd)
+            # Compute head content by applying patch (pure Python, §10.2). Empty when the patch
+            # was made for another version of the file than the indexed one.
+            head_content = (
+                apply_patch_to_text(base_content, pd) if patch_fits(base_content, pd) else ""
+            )
 
             # Map hunks to symbols via tree-sitter
             mapped_syms = await self.context_builder.map_symbols(
@@ -423,6 +482,7 @@ class ReviewService:
                 summary=review_doc.get("summary", ""),
                 accepted_findings=accepted_findings,
                 custom_token=custom_token,
+                commit_id=source.get("head_sha"),
             )
         except Exception:
             await self.review_repo.release_publish(review_id)

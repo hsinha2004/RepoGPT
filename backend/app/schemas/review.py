@@ -81,12 +81,6 @@ class ReviewStats(BaseModel):
     rejected_count: int = 0
 
 
-class ReviewCreateGitHub(BaseModel):
-    pr_url: str = Field(
-        ..., description="GitHub pull request URL (e.g. https://github.com/owner/repo/pull/123)"
-    )
-
-
 class ReviewResponse(BaseModel):
     id: str
     repo_id: str
@@ -103,6 +97,7 @@ class ReviewResponse(BaseModel):
     github_review_id: str | None = None
     github_review_url: str | None = None
     error: str | None = None
+    commit_status_error: str | None = None
     indexed_commit_mismatch: bool = False
     created_at: str
     updated_at: str

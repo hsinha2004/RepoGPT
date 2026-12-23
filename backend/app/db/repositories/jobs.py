@@ -118,6 +118,7 @@ class JobRepository:
         result_ref: str | None = None,
         counters: dict[str, Any] | None = None,
         message: str = "Completed successfully",
+        changes: dict[str, Any] | None = None,
     ) -> bool:
         """Marks job as successfully finished with 100% progress."""
         oid = to_object_id(job_id)
@@ -133,9 +134,17 @@ class JobRepository:
             update_data["result_ref"] = result_ref
         if counters:
             update_data["counters"] = counters
+        if changes:
+            update_data["changes"] = changes
 
         result = await self._col.update_one({"_id": oid}, {"$set": update_data})
         return result.modified_count > 0
+
+    async def latest_with_changes(self, repo_id: str | ObjectId) -> dict[str, Any] | None:
+        """The last sync that found something new."""
+        return await self._col.find_one(
+            {"repo_id": str(repo_id), "changes": {"$exists": True}}, sort=[("created_at", -1)]
+        )
 
     async def mark_failed(
         self,
@@ -208,7 +217,9 @@ class JobRepository:
         query: dict[str, Any] = {}
         if status:
             query["status"] = status
-        cursor = self._col.find(query).sort("created_at", -1).skip(skip).limit(limit)
+        cursor = (
+            self._col.find(query, {"changes": 0}).sort("created_at", -1).skip(skip).limit(limit)
+        )
         return await cursor.to_list(length=limit)
 
     async def retry_job(self, job_id: str | ObjectId) -> dict[str, Any] | None:

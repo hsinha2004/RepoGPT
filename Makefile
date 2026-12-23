@@ -26,10 +26,10 @@ ps:
 	docker compose ps
 
 models:
-	$(PYTHON) -m app.scripts.download_models
+	docker compose exec api python -m app.scripts.download_models
 
 seed:
-	$(PYTHON) -m app.scripts.seed
+	docker compose exec api python -m app.scripts.seed
 
 test: test-backend test-frontend
 
@@ -85,7 +85,7 @@ backup:
 	bash deploy/backup.sh
 
 restore:
-	bash deploy/restore.sh
+	bash deploy/restore.sh $(BACKUP)
 
 ollama-pull:
 	docker compose exec ollama ollama pull qwen2.5-coder:7b-instruct

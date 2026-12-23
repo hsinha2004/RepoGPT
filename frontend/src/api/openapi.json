@@ -33,7 +33,7 @@
           "Health"
         ],
         "summary": "Readiness probe",
-        "description": "Readiness probe: checks MongoDB, Redis, vector store configuration,\nand LLM setup (cached for 60s, no paid LLM call).",
+        "description": "Readiness probe: checks MongoDB, Redis, the vector store and the LLM setup (no paid LLM\ncall). A good result is kept for 60s; a bad one is checked again every time.",
         "operationId": "ready_api_v1_health_ready_get",
         "responses": {
           "200": {
@@ -54,8 +54,8 @@
         "tags": [
           "webhooks"
         ],
-        "summary": "GitHub Pull Request Webhook",
-        "description": "Receives, verifies, and dispatches GitHub pull request webhook events.",
+        "summary": "GitHub webhook",
+        "description": "Receives, verifies, and dispatches GitHub pull request and push events.",
         "operationId": "github_webhook_api_v1_webhooks_github_post",
         "parameters": [
           {
@@ -198,6 +198,97 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/forgot-password": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Email a password reset link",
+        "description": "Always the same answer, whether or not the address has an account.",
+        "operationId": "forgot_password_api_v1_auth_forgot_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForgotPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Forgot Password Api V1 Auth Forgot Password Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/reset-password": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Set a new password by email link",
+        "operationId": "reset_password_api_v1_auth_reset_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Reset Password Api V1 Auth Reset Password Post"
                 }
               }
             }
@@ -441,7 +532,18 @@
           "Users"
         ],
         "summary": "Delete user account and all owned assets",
+        "description": "Needs the password: a borrowed or stolen session must not be able to erase everything.",
         "operationId": "delete_account_api_v1_users_me_delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -453,6 +555,16 @@
                   },
                   "type": "object",
                   "title": "Response Delete Account Api V1 Users Me Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -670,7 +782,67 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/users/me/api-token": {
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Create an API token",
+        "description": "A read-and-search token for the MCP server. Shown once; it replaces the previous one.",
+        "operationId": "create_api_token_api_v1_users_me_api_token_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTokenResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Remove the API token",
+        "operationId": "delete_api_token_api_v1_users_me_api_token_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Delete Api Token Api V1 Users Me Api Token Delete"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/users/me/usage": {
@@ -1200,10 +1372,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Search symbol by name",
+              "description": "Symbols whose name starts with this",
               "title": "Q"
             },
-            "description": "Search symbol by name"
+            "description": "Symbols whose name starts with this"
           },
           {
             "name": "limit",
@@ -1497,6 +1669,54 @@
             }
           }
         },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepoSyncResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/repos/{repo_id}/reimport": {
+      "post": {
+        "tags": [
+          "repos"
+        ],
+        "summary": "Import a repository again from the start",
+        "description": "Retry a failed or cancelled import, or build the index of a ready repository again.",
+        "operationId": "reimport_repository_api_v1_repos__repo_id__reimport_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "repo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Repo Id"
+            }
+          }
+        ],
         "responses": {
           "202": {
             "description": "Successful Response",
@@ -1885,6 +2105,223 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SecurityCheckResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/repos/{repo_id}/impact": {
+      "get": {
+        "tags": [
+          "repos"
+        ],
+        "summary": "What breaks if this file changes",
+        "description": "Files that use this one, directly or through others, and the tests among them.",
+        "operationId": "get_impact_api_v1_repos__repo_id__impact_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "repo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Repo Id"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "title": "Path"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/repos/{repo_id}/changes": {
+      "get": {
+        "tags": [
+          "repos"
+        ],
+        "summary": "What the last sync changed",
+        "description": "``null`` until a sync has found something new.",
+        "operationId": "get_changes_api_v1_repos__repo_id__changes_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "repo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Repo Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RepoChangesResponse"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Changes Api V1 Repos  Repo Id  Changes Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/repos/{repo_id}/package-check": {
+      "get": {
+        "tags": [
+          "repos"
+        ],
+        "summary": "Result of the last package check",
+        "description": "The stored result for the current commit, or ``null``. Sends nothing to anyone.",
+        "operationId": "get_package_check_api_v1_repos__repo_id__package_check_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "repo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Repo Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PackageCheckResponse"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Package Check Api V1 Repos  Repo Id  Package Check Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "repos"
+        ],
+        "summary": "Look up known security holes in the used packages",
+        "description": "Sends the names and versions of the packages (nothing else) to osv.dev.",
+        "operationId": "run_package_check_api_v1_repos__repo_id__package_check_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "repo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Repo Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackageCheckResponse"
                 }
               }
             }
@@ -2316,6 +2753,134 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ExportResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/conversations/{conversation_id}/share": {
+      "post": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Create a read-only link to the conversation",
+        "description": "Anyone with the link can read the questions and answers, so viewers cannot create one.",
+        "operationId": "share_conversation_api_v1_conversations__conversation_id__share_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Turn the read-only link off",
+        "operationId": "unshare_conversation_api_v1_conversations__conversation_id__share_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/shared/{share_token}": {
+      "get": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Read a shared conversation (no login)",
+        "operationId": "get_shared_conversation_api_v1_shared__share_token__get",
+        "parameters": [
+          {
+            "name": "share_token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Share Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedConversationResponse"
                 }
               }
             }
@@ -3365,6 +3930,24 @@
         "type": "object",
         "title": "AdminUserUpdate"
       },
+      "ApiTokenResponse": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token"
+          },
+          "last4": {
+            "type": "string",
+            "title": "Last4"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token",
+          "last4"
+        ],
+        "title": "ApiTokenResponse"
+      },
       "Body_upload_repository_archive_api_v1_repos_upload_post": {
         "properties": {
           "file": {
@@ -3410,6 +3993,51 @@
           "new_password"
         ],
         "title": "ChangePasswordRequest"
+      },
+      "ChangedSymbol": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "name",
+          "kind"
+        ],
+        "title": "ChangedSymbol"
       },
       "ConfidenceFactors": {
         "properties": {
@@ -3503,6 +4131,14 @@
               }
             ],
             "title": "Title"
+          },
+          "extra_repo_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "title": "Extra Repo Ids"
           }
         },
         "type": "object",
@@ -3562,6 +4198,24 @@
             "type": "string",
             "title": "Title"
           },
+          "extra_repo_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Extra Repo Ids"
+          },
+          "share_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share Token"
+          },
           "message_count": {
             "type": "integer",
             "title": "Message Count",
@@ -3603,6 +4257,19 @@
           "title"
         ],
         "title": "ConversationUpdate"
+      },
+      "DeleteAccountRequest": {
+        "properties": {
+          "password": {
+            "type": "string",
+            "title": "Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "title": "DeleteAccountRequest"
       },
       "EntryPointItem": {
         "properties": {
@@ -3671,6 +4338,16 @@
               }
             ],
             "title": "Comment"
+          },
+          "expected_files": {
+            "items": {
+              "type": "string",
+              "maxLength": 1000,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Expected Files"
           }
         },
         "type": "object",
@@ -3699,6 +4376,13 @@
               }
             ],
             "title": "Comment"
+          },
+          "expected_files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Expected Files"
           },
           "at": {
             "type": "string",
@@ -3797,6 +4481,21 @@
           "end_line"
         ],
         "title": "FindingEvidence"
+      },
+      "ForgotPasswordRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 3,
+            "title": "Email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "title": "ForgotPasswordRequest"
       },
       "GraphEdge": {
         "properties": {
@@ -4071,6 +4770,72 @@
         ],
         "title": "HealthReadyResponse"
       },
+      "ImpactFile": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "distance": {
+            "type": "integer",
+            "title": "Distance"
+          },
+          "via": {
+            "type": "string",
+            "title": "Via"
+          },
+          "certain": {
+            "type": "boolean",
+            "title": "Certain"
+          },
+          "symbols": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Symbols"
+          },
+          "is_test": {
+            "type": "boolean",
+            "title": "Is Test",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "distance",
+          "via",
+          "certain"
+        ],
+        "title": "ImpactFile"
+      },
+      "ImpactResponse": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ImpactFile"
+            },
+            "type": "array",
+            "title": "Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "total",
+          "files"
+        ],
+        "title": "ImpactResponse"
+      },
       "JobError": {
         "properties": {
           "code": {
@@ -4296,6 +5061,13 @@
             "title": "Status",
             "default": "complete"
           },
+          "paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Paths"
+          },
           "route": {
             "anyOf": [
               {
@@ -4504,6 +5276,97 @@
         ],
         "title": "OverviewSourceItem"
       },
+      "PackageCheckResponse": {
+        "properties": {
+          "commit_sha": {
+            "type": "string",
+            "title": "Commit Sha"
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Checked At"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "packages_checked": {
+            "type": "integer",
+            "title": "Packages Checked"
+          },
+          "incomplete": {
+            "type": "boolean",
+            "title": "Incomplete",
+            "default": false
+          },
+          "vulnerable": {
+            "items": {
+              "$ref": "#/components/schemas/VulnerablePackage"
+            },
+            "type": "array",
+            "title": "Vulnerable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "commit_sha",
+          "checked_at",
+          "files",
+          "packages_checked",
+          "vulnerable"
+        ],
+        "title": "PackageCheckResponse"
+      },
+      "PackageProblem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "moderate",
+              "low",
+              "unknown"
+            ],
+            "title": "Severity"
+          },
+          "fixed_in": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixed In"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "summary",
+          "severity",
+          "url"
+        ],
+        "title": "PackageProblem"
+      },
       "PatStatusResponse": {
         "properties": {
           "has_pat": {
@@ -4661,6 +5524,110 @@
           "password"
         ],
         "title": "RegisterRequest"
+      },
+      "RepoChangesResponse": {
+        "properties": {
+          "from_commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Commit"
+          },
+          "to_commit": {
+            "type": "string",
+            "title": "To Commit"
+          },
+          "synced_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Synced At"
+          },
+          "compare_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compare Url"
+          },
+          "files_added": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Files Added"
+          },
+          "files_changed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Files Changed"
+          },
+          "files_removed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Files Removed"
+          },
+          "symbols_added": {
+            "items": {
+              "$ref": "#/components/schemas/ChangedSymbol"
+            },
+            "type": "array",
+            "title": "Symbols Added"
+          },
+          "symbols_removed": {
+            "items": {
+              "$ref": "#/components/schemas/ChangedSymbol"
+            },
+            "type": "array",
+            "title": "Symbols Removed"
+          },
+          "signatures_changed": {
+            "items": {
+              "$ref": "#/components/schemas/ChangedSymbol"
+            },
+            "type": "array",
+            "title": "Signatures Changed"
+          },
+          "totals": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Totals"
+          }
+        },
+        "type": "object",
+        "required": [
+          "to_commit",
+          "files_added",
+          "files_changed",
+          "files_removed",
+          "symbols_added",
+          "symbols_removed",
+          "signatures_changed",
+          "totals"
+        ],
+        "title": "RepoChangesResponse",
+        "description": "What the last sync brought in. Lists are cut at 200 entries; ``totals`` has the real count."
       },
       "RepoCreateGitHubRequest": {
         "properties": {
@@ -4894,6 +5861,16 @@
           "auto_review": {
             "type": "boolean",
             "title": "Auto Review",
+            "default": false
+          },
+          "auto_sync": {
+            "type": "boolean",
+            "title": "Auto Sync",
+            "default": false
+          },
+          "commit_status": {
+            "type": "boolean",
+            "title": "Commit Status",
             "default": false
           },
           "extra_ignore_patterns": {
@@ -5155,7 +6132,32 @@
                 "type": "null"
               }
             ],
-            "title": "Auto Review"
+            "title": "Auto Review",
+            "description": "Review pull requests automatically"
+          },
+          "auto_sync": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Sync",
+            "description": "Sync when GitHub reports a push"
+          },
+          "commit_status": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit Status",
+            "description": "Show review results on GitHub commits"
           },
           "extra_ignore_patterns": {
             "anyOf": [
@@ -5174,6 +6176,28 @@
         },
         "type": "object",
         "title": "RepoUpdateSettingsRequest"
+      },
+      "ResetPasswordRequest": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 20,
+            "title": "Token"
+          },
+          "new_password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 10,
+            "title": "New Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token",
+          "new_password"
+        ],
+        "title": "ResetPasswordRequest"
       },
       "RetrievedChunk": {
         "properties": {
@@ -5692,6 +6716,17 @@
             ],
             "title": "Error"
           },
+          "commit_status_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit Status Error"
+          },
           "indexed_commit_mismatch": {
             "type": "boolean",
             "title": "Indexed Commit Mismatch",
@@ -5922,11 +6957,6 @@
             "type": "boolean",
             "title": "Graph Expand",
             "default": false
-          },
-          "summary_scope": {
-            "type": "boolean",
-            "title": "Summary Scope",
-            "default": false
           }
         },
         "type": "object",
@@ -6038,6 +7068,13 @@
             },
             "type": "object",
             "title": "Latency Ms"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
           }
         },
         "type": "object",
@@ -6265,6 +7302,16 @@
               }
             ],
             "title": "Regenerate Of"
+          },
+          "paths": {
+            "items": {
+              "type": "string",
+              "maxLength": 1000,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Paths"
           }
         },
         "type": "object",
@@ -6287,6 +7334,81 @@
           "token"
         ],
         "title": "SetPatRequest"
+      },
+      "ShareResponse": {
+        "properties": {
+          "share_token": {
+            "type": "string",
+            "title": "Share Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "share_token"
+        ],
+        "title": "ShareResponse"
+      },
+      "SharedConversationResponse": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "repo_name": {
+            "type": "string",
+            "title": "Repo Name"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/SharedMessage"
+            },
+            "type": "array",
+            "title": "Messages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "repo_name",
+          "messages"
+        ],
+        "title": "SharedConversationResponse",
+        "description": "What anyone with the link sees: no names, ids, scores or source snippets."
+      },
+      "SharedMessage": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/ValidCitation"
+            },
+            "type": "array",
+            "title": "Citations"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "content",
+          "created_at"
+        ],
+        "title": "SharedMessage"
       },
       "SkippedFileResponse": {
         "properties": {
@@ -6507,6 +7629,17 @@
             "title": "Must Change Password",
             "default": false
           },
+          "api_token_last4": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Token Last4"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -6634,6 +7767,56 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VulnerablePackage": {
+        "properties": {
+          "ecosystem": {
+            "type": "string",
+            "title": "Ecosystem"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "upgrade_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upgrade To"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/PackageProblem"
+            },
+            "type": "array",
+            "title": "Problems"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ecosystem",
+          "name",
+          "version",
+          "files",
+          "problems"
+        ],
+        "title": "VulnerablePackage"
       }
     },
     "securitySchemes": {

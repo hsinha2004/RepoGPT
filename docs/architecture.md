@@ -39,10 +39,10 @@ flowchart TD
     IngestReq["Ingest Request (GitHub Tarball / Uploaded ZIP)"] --> Tarball["Archive Security Verification (ZipBomb, Symlink Traversal)"]
     Tarball --> Snapshot["Create Base Snapshot on Disk (/data)"]
     Snapshot --> Filter["Path Filtering (.gitignore, binary & vendor exclusion)"]
-    Filter --> ParserRegistry["Tree-sitter AST Parsing (5 Tier-1 Languages + Fallbacks)"]
+    Filter --> ParserRegistry["Tree-sitter AST Parsing (11 Languages + Plain-Text Fallback)"]
     ParserRegistry --> Symbols["Extract Function/Class/Import AST Symbols"]
     ParserRegistry --> Redactor["Secret Redaction (Regex for API Keys, Tokens, PEM)"]
-    Redactor --> Chunker["Code-Aware AST Chunking (Max 500 tokens, 50 overlap)"]
+    Redactor --> Chunker["Code-Aware AST Chunking (functions and classes, long ones split at about 500 tokens, 3 lines overlap)"]
     Chunker --> Indexer["Multi-Modal Indexing Engine"]
     
     Indexer --> Dense["Dense Embeddings (FastEmbed / API) -> ChromaDB"]
@@ -53,15 +53,14 @@ flowchart TD
 
 ### 2.1 Archive Security & Path Normalization
 - **Strict Path Traversal Protection**: Archives are validated prior to extraction; paths resolving outside the target sandbox or containing symlinks pointing outside target directories are rejected.
-- **Decompression Bomb Defense**: Uncompressed archive size is limited to 200 MB and maximum file count capped at 10,000 files.
+- **Decompression Bomb Defense**: at most 600 MB uncompressed, 30,000 archive entries and 8,000 source files, and a compression ratio of at most 100:1 for large entries (all but the ratio are settings, see `.env.example`).
 
 ### 2.2 AST Symbol Extraction via Tree-sitter
-`ParserRegistry` dynamically loads pinned tree-sitter grammars for:
-- Python (`tree-sitter-python`)
-- TypeScript / TSX (`tree-sitter-typescript`)
-- JavaScript / JSX (`tree-sitter-javascript`)
-- Go (`tree-sitter-go`)
-- Rust (`tree-sitter-rust`)
+`ParserRegistry` loads the grammars of the pinned package `tree-sitter-language-pack`:
+
+- Full support: Python, TypeScript / TSX, JavaScript / JSX, Java, Go. Symbols, imports resolved to files, calls.
+- Symbols, imports and calls with general rules: C, C++, C#, PHP, Ruby, Rust.
+- Everything else (Markdown, YAML, shell scripts, ...) is indexed as text, without symbols.
 
 Extracted symbols record name, kind (`function`, `class`, `interface`, `method`), start line, end line, and signature.
 
@@ -69,16 +68,16 @@ Extracted symbols record name, kind (`function`, `class`, `interface`, `method`)
 
 ## 3. Retrieval & Routing Engine (§9.1, §9.2)
 
-RepoGPT implements a 5-strategy adaptive retrieval engine:
+The router reads the question with fixed rules (no model call) and picks a strategy. Named functions and classes are looked up in the symbol registry, and questions about call chains and dependencies also bring in the neighbours of the files found. A user can choose the strategy by hand:
 
 ```mermaid
 graph LR
-    Query["User Query"] --> Router{"Query Router (Heuristic / LLM)"}
+    Query["User Query"] --> Router{"Query Router (Rules)"}
     Router -->|keyword| BM25["Sparse BM25 Index"]
     Router -->|vector| Vector["Dense Chroma Index"]
     Router -->|hybrid| RRF["Reciprocal Rank Fusion (k=60)"]
     Router -->|hybrid_rerank| CrossEncoder["Cross-Encoder Reranker (top 30 -> top 8)"]
-    Router -->|symbol| SymbolLookup["Symbol Registry & Graph Neighbor Expansion"]
+    Router -->|named symbols, flow, dependency| SymbolLookup["Symbol Registry & Graph Neighbor Expansion"]
     
     BM25 --> Fusion["Context Aggregator"]
     Vector --> Fusion
@@ -100,24 +99,30 @@ The interactive chat and answering pipeline is orchestrated as a state machine i
 
 ```mermaid
 stateDiagram-v2
-    [*] --> RouteQuery
-    RouteQuery --> RetrieveContext: Search Strategies
-    RetrieveContext --> SufficiencyCheck: Inspect Citations & Evidence Score
-    SufficiencyCheck --> ReQuery: Evidence Score < 0.30 & Attempt < 2
-    ReQuery --> RetrieveContext: Reformulated Query
-    SufficiencyCheck --> GenerateAnswer: Evidence Score >= 0.30
-    GenerateAnswer --> VerifyCitations: Grounding & Line Number Validation
-    VerifyCitations --> ComputeConfidence: Brier Calibration & Grounding Ratio
-    ComputeConfidence --> [*]
+    [*] --> Contextualize
+    Contextualize --> Route: Standalone question
+    Route --> Generate: Small talk or general concept
+    Route --> Retrieve: Question about the code
+    Retrieve --> GraphExpand
+    GraphExpand --> Rerank
+    Rerank --> Assess
+    Assess --> Reformulate: Weak evidence and first attempt
+    Reformulate --> Retrieve: New search query
+    Assess --> Generate: Enough evidence, or second attempt
+    Generate --> Verify
+    Verify --> Finalize
+    Finalize --> [*]
 ```
 
 ### 4.1 State Machine Stages
-1. **`RouteQuery`**: Categorizes query intent into `locate`, `explain`, `flow`, `architecture`, `dependency`, or `config`.
-2. **`RetrieveContext`**: Gathers candidate code chunks capped by token budget (6,000 tokens).
-3. **`SufficiencyCheck`**: Evaluates whether retrieved evidence directly addresses the question. If score < 0.30, triggers automated re-querying.
-4. **`GenerateAnswer`**: Emits streamed markdown with strict `[S#]` inline citations.
-5. **`VerifyCitations`**: Validates each citation against actual file existence and line boundaries.
-6. **`ComputeConfidence`**: Assigns calibrated 0.0–1.0 confidence score.
+1. **`contextualize`**: Turns a follow-up question into one that can be understood alone.
+2. **`route`**: Finds the intent (`locate`, `explain`, `flow`, `architecture`, `dependency`, `config`, `general`, `out_of_scope`) and the search strategy.
+3. **`retrieve`**, **`graph_expand`**, **`rerank`**: Collect candidate chunks, add neighbours from the dependency graph where useful, and sort them.
+4. **`assess`**: Builds the context (at most 6,000 tokens) and checks whether the evidence fits the question. The threshold is explained in the README, section on confidence.
+5. **`reformulate`**: If the evidence is weak, searches once more with a new query.
+6. **`generate`**: Streams the Markdown answer with `[S#]` citations.
+7. **`verify`**: Removes citations that point to no retrieved source.
+8. **`finalize`**: Computes the confidence score (0.0–1.0).
 
 ---
 
@@ -127,13 +132,13 @@ Phase 2 PR Review is implemented as an independent LangGraph workflow (`review_g
 
 ```mermaid
 flowchart TD
-    PRTrigger["Trigger: PR URL / Webhook / Diff Upload"] --> Prepare["Node 1: Prepare Diff & Parse Hunks"]
-    Prepare --> Static["Node 2: Isolated Static Analysis (Ruff E9/F/B/S)"]
-    Static --> ReviewFiles["Node 3: Per-File Reviewer (AST Symbols + Related Tests)"]
-    ReviewFiles --> CrossFile["Node 4: Cross-File Analysis (Callers, Contract Breaks)"]
-    CrossFile --> Validate["Node 5: Validator (Anchoring ±0, Deduplication, Top 30)"]
-    Validate --> Summarize["Node 6: Executive Risk Summary & Walkthrough"]
+    PRTrigger["Trigger: PR URL / Webhook / Diff Upload"] --> Parse["Parse Diff, Run Ruff on Changed Python Files, Load Symbols and Callers"]
+    Parse --> Prepare["Node 1: prepare (Statistics)"]
+    Prepare --> ReviewFiles["Node 2: review_files (Static Findings, Rules, Model Review per File)"]
+    ReviewFiles --> Validate["Node 3: validate (Changed Lines Only, Deduplication, Ranking)"]
+    Validate --> Summarize["Node 4: summarize (Risk Level & Walkthrough)"]
     Summarize --> StoreReview["Persist Review in MongoDB"]
+    StoreReview --> Status["Optional: Commit Status on GitHub"]
     StoreReview --> HumanTriage["Human Triage UI: Accept / Reject / Edit"]
     HumanTriage --> GitHubPublish["Optional: Publish to GitHub (COMMENT Event)"]
 ```
@@ -142,16 +147,25 @@ flowchart TD
 
 ## 6. Data Model Hierarchy (§6)
 
-The system relies on MongoDB 8.0 for schema-validated collections:
+MongoDB 8.0 holds everything except the vectors (Chroma or FAISS), the keyword index and the repository files (both under `/data`). Pydantic models check the data before it is written. The indexes are created at start by `app/db/mongo.py`.
 
-| Collection | Key Fields | Indexes |
+| Collection | Holds | Indexes |
 |---|---|---|
-| **`users`** | `_id`, `email`, `password_hash`, `role`, `github`, `quotas` | `email` (unique), `github.id` |
-| **`repositories`** | `_id`, `name`, `owner_id`, `default_branch`, `status`, `stats` | `owner_id`, `name` |
-| **`snapshots`** | `_id`, `repo_id`, `commit_sha`, `file_count`, `created_at` | `repo_id`, `commit_sha` |
-| **`files`** | `_id`, `repo_id`, `path`, `language`, `line_count`, `content` | `(repo_id, path)` (unique) |
-| **`symbols`** | `_id`, `repo_id`, `path`, `name`, `kind`, `start_line`, `end_line` | `(repo_id, path)`, `(repo_id, name)` |
-| **`reviews`** | `_id`, `repo_id`, `status`, `risk_level`, `findings`, `walkthrough` | `repo_id`, `created_at` |
-| **`conversations`**| `_id`, `repo_id`, `user_id`, `title`, `created_at` | `(repo_id, user_id)` |
-| **`messages`** | `_id`, `conversation_id`, `role`, `content`, `citations`, `confidence` | `conversation_id`, `created_at` |
-| **`eval_runs`** | `_id`, `benchmark_id`, `status`, `strategy_metrics`, `duration_ms` | `benchmark_id`, `created_at` |
+| **`users`** | Accounts, password hash, role, encrypted GitHub token, API token hash | `email` (unique), `api_token.hash` (unique), `password_reset.token_hash` |
+| **`sessions`** | Refresh token hashes, grouped in families | `token_hash` (unique), `user_id`, `expires_at` (expires) |
+| **`audit_logs`** | Sign-ins, deletions, role changes and similar events | `(actor_id, created_at)`, `created_at` (expires) |
+| **`repositories`** | Source, branch, commit, status, statistics | `(owner_id, created_at)`, `(source.owner, source.name)` |
+| **`repo_members`** | Who may open a repository, and with which role | `(repo_id, user_id)` (unique), `user_id` |
+| **`repo_overviews`** | Generated overview per commit | `(repo_id, commit_sha)` (unique) |
+| **`jobs`** | Progress of imports, updates and reviews | `user_id`, `(repo_id, created_at)`, `(status, created_at)` |
+| **`files`** | Path, language, size, metrics (the content stays on disk) | `(repo_id, path)` (unique), `(repo_id, metrics.pagerank)` |
+| **`skipped_files`** | Files that were not indexed, and why | `repo_id` |
+| **`symbols`** | Functions, classes, methods with their lines | `(repo_id, name_lower)`, `(repo_id, qualified_name)`, `(repo_id, path)` |
+| **`chunks`** | Text pieces that search returns | `(repo_id, path)`, `(repo_id, chunk_type)` |
+| **`graph_edges`** | Imports and calls between files | `(repo_id, source)`, `(repo_id, target)` |
+| **`embedding_cache`** | Vectors of texts already embedded | `used_at` (expires) |
+| **`conversations`** | Chats, with optional share token | `(user_id, repo_id, updated_at)`, `share_token` (unique) |
+| **`messages`** | Questions, answers, citations, confidence, feedback | `(conversation_id, created_at)`, `(user_id, created_at)` |
+| **`reviews`** | Findings, risk level, walkthrough | `(repo_id, created_at)` |
+| **`webhook_deliveries`** | GitHub deliveries already handled | `delivery_id` (unique), `received_at` (expires) |
+| **`benchmarks`**, **`eval_runs`**, **`eval_results`** | Evaluation questions, runs and results | `name` (unique); `created_at`, `repo_id`; `(run_id, strategy)` |

@@ -7,6 +7,7 @@ import { RequireAuth } from "./RequireAuth";
 import { LandingPage } from "../features/landing/LandingPage";
 import { LoginPage } from "../features/auth/LoginPage";
 import { RegisterPage } from "../features/auth/RegisterPage";
+import { ForgotPasswordPage, ResetPasswordPage } from "../features/auth/PasswordPages";
 import { DashboardPage } from "../features/repos/DashboardPage";
 import { NotFoundPage } from "../features/not-found/NotFoundPage";
 
@@ -16,6 +17,9 @@ const OverviewPage = React.lazy(() =>
 );
 const ChatPage = React.lazy(() =>
   import("../features/chat/ChatPage").then((m) => ({ default: m.ChatPage }))
+);
+const SharedChatPage = React.lazy(() =>
+  import("../features/chat/SharedChatPage").then((m) => ({ default: m.SharedChatPage }))
 );
 const ExplorerPage = React.lazy(() =>
   import("../features/explorer/ExplorerPage").then((m) => ({ default: m.ExplorerPage }))
@@ -69,6 +73,16 @@ const AppRoutes: React.FC = () => {
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route
+          path="/shared/:token"
+          element={
+            <Suspense fallback={<RouteLoadingFallback />}>
+              <SharedChatPage />
+            </Suspense>
+          }
+        />
 
         {/* Authenticated Application Shell */}
         <Route

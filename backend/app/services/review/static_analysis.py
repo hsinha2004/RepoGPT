@@ -17,6 +17,19 @@ import structlog
 logger = structlog.get_logger(__name__)
 
 
+# Ruff rules worth a "high": code that cannot work, or that runs outside input.
+_HIGH_RISK = {
+    *("F63", "F7", "F82", "E9"),
+    *("S102", "S301", "S307", "S501", "S506", "S602", "S605", "S608", "S701"),
+}
+
+
+def _severity(code: str) -> str:
+    if code == "syntax-error" or any(code.startswith(rule) for rule in _HIGH_RISK):
+        return "high"
+    return "low" if code.startswith(("F401", "F841", "S110", "S112")) else "medium"
+
+
 class StaticAnalyzer:
     """
     Runs isolated static analysis (Ruff) on changed file contents.
@@ -62,6 +75,8 @@ class StaticAnalyzer:
                     "check",
                     "--select",
                     "E9,F,B,S",
+                    "--ignore",
+                    "S101",  # assert: normal in tests
                     "--output-format",
                     "json",
                     temp_file,
@@ -70,7 +85,7 @@ class StaticAnalyzer:
                 proc = subprocess.run(
                     cmd,
                     capture_output=True,
-                    text=True,
+                    encoding="utf-8",
                     timeout=5,
                     check=False,
                 )
@@ -80,21 +95,17 @@ class StaticAnalyzer:
                     for issue in raw_issues:
                         line_num = issue.get("location", {}).get("row", 1)
                         if line_num in changed_set:
-                            code = issue.get("code", "STATIC")
-                            severity = (
-                                "critical"
-                                if code.startswith("S")
-                                else "high"
-                                if code.startswith("F")
-                                else "medium"
-                            )
+                            # Ruff reports a syntax error with no code, or as invalid-syntax.
+                            code = issue.get("code") or "syntax-error"
+                            if code == "invalid-syntax":
+                                code = "syntax-error"
                             findings.append(
                                 {
                                     "code": code,
                                     "message": issue.get("message", "Static check violation"),
                                     "start_line": line_num,
                                     "end_line": line_num,
-                                    "severity": severity,
+                                    "severity": _severity(code),
                                     "category": "security" if code.startswith("S") else "bug",
                                 }
                             )

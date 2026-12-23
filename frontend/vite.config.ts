@@ -12,6 +12,8 @@ export default defineConfig({
     },
   },
   build: {
+    // No data: URLs in the output: the Content-Security-Policy allows fonts only as files.
+    assetsInlineLimit: 0,
     // ELK (graph layout) is ~1.4 MB on its own; it ships in a Web Worker loaded only by the
     // Graph page, so the warning threshold sits just above it.
     chunkSizeWarningLimit: 1500,
@@ -21,9 +23,7 @@ export default defineConfig({
           vendor: ["react", "react-dom", "react-router"],
           query: ["@tanstack/react-query"],
           flow: ["@xyflow/react"],
-          charts: ["recharts"],
           markdown: ["react-markdown", "remark-gfm", "rehype-sanitize"],
-          syntax: ["shiki"],
         },
       },
     },

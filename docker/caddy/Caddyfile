@@ -8,7 +8,7 @@
 
     # Strict Security Headers (§11.11)
     header {
-        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://github.com; object-src 'none';"
+        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none';"
         Strict-Transport-Security "max-age=31536000; includeSubDomains"
         X-Content-Type-Options "nosniff"
         X-Frame-Options "DENY"
@@ -32,20 +32,20 @@
         respond "Forbidden" 403
     }
 
+    # Scripts and styles. One of an older version is a 404, never index.html kept for a year.
+    handle /assets/* {
+        root * /usr/share/caddy
+        @found file
+        header @found Cache-Control "public, max-age=31536000, immutable"
+        file_server
+    }
+
     # Frontend Single Page Application
     handle {
         root * /usr/share/caddy
         try_files {path} /index.html
+        # Every page is index.html: the browser must ask whether a new version was deployed.
+        header Cache-Control "no-cache"
         file_server
-
-        @static {
-            path /assets/*
-        }
-        header @static Cache-Control "public, max-age=31536000, immutable"
-
-        @html {
-            path /index.html
-        }
-        header @html Cache-Control "no-cache, no-store, must-revalidate"
     }
 }

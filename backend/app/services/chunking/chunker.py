@@ -86,7 +86,9 @@ class CodeChunker:
             used_ids.add(cid)
             return cid
 
-        source_lines = redacted_source.splitlines()
+        # Split on \n only, like the parsers: str.splitlines() also breaks on form feeds and some
+        # Unicode characters, which shifts every line number after them.
+        source_lines = redacted_source.removesuffix("\n").split("\n") if redacted_source else []
         total_lines = len(source_lines)
         path = parsed_file.path
         lang = parsed_file.language
@@ -218,14 +220,15 @@ class CodeChunker:
             if s.kind in ("function", "method", "component", "section", "const")
         ]
 
-        # If no symbols extracted (e.g. fallback or empty), use fallback windows
+        # Code outside functions, or the whole file when no symbols were found, in windows
+        ranges = parsed_file.leftover_ranges
         if not callable_symbols and total_lines > 0:
+            ranges = [(1, total_lines)]
+        for start, last_line in ranges:
             window_size = 60
             overlap = 10
-            start = 1
-            idx = 1
-            while start <= total_lines:
-                end = min(total_lines, start + window_size - 1)
+            while start <= last_line:
+                end = min(last_line, start + window_size - 1)
                 chunk_lines = source_lines[start - 1 : end]
                 text = escape_source_delimiters("\n".join(chunk_lines))
                 c_header = self.build_contextual_header(
@@ -255,10 +258,9 @@ class CodeChunker:
                         "content_hash": self.compute_hash(text),
                     }
                 )
-                if end >= total_lines:
+                if end >= last_line:
                     break
                 start += max(1, window_size - overlap)
-                idx += 1
 
         for sym in callable_symbols:
             start_l = max(1, sym.start_line)

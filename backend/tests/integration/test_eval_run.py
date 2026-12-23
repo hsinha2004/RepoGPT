@@ -11,6 +11,8 @@ from app.schemas.retrieval import RetrievedChunk, RouteResult, SearchRequest, Se
 from app.services.eval.report import EvalReportExporter
 from app.services.eval.runner import EvaluationRunner
 from app.services.llm.fake import FakeProvider
+from app.services.retrieval.context_builder import ContextBuilder
+from app.services.retrieval.reranker.fake import FakeRerankerProvider
 
 
 class MockEvalRunsCollection:
@@ -76,14 +78,17 @@ class MockEvalResultsCollection:
 
 
 class MockRetrievalService:
-    def __init__(self) -> None:
-        pass
+    reranker = FakeRerankerProvider()
 
     async def search(self, repo_id: str, request: SearchRequest) -> SearchResponse:
-        _ = repo_id
-        # Return canned relevant chunks matching sample questions
+        # Canned relevant chunks matching sample questions
         chunks = [
             RetrievedChunk(
+                repo_id=repo_id,
+                commit_sha="abc",
+                language="python",
+                embed_text="def create_access_token(data, expire): return 'token'",
+                token_count=10,
                 chunk_id="c1",
                 path="backend/app/auth/security.py",
                 text="def create_access_token(data, expire): return 'token'",
@@ -93,6 +98,11 @@ class MockRetrievalService:
                 end_line=25,
             ),
             RetrievedChunk(
+                repo_id=repo_id,
+                commit_sha="abc",
+                language="python",
+                embed_text="def login(): return create_access_token()",
+                token_count=10,
                 chunk_id="c2",
                 path="backend/app/auth/routes.py",
                 text="def login(): return create_access_token()",
@@ -107,13 +117,14 @@ class MockRetrievalService:
             strategy=request.strategy or "hybrid_rerank",
             reason="Mock search route",
         )
+        context, selected = ContextBuilder().build_context(chunks)
         return SearchResponse(
             query=request.query,
-            strategy=request.strategy or "hybrid_rerank",
             route=route,
-            chunks=chunks,
+            results=selected,
+            context=context,
             total_candidates=2,
-            timings={"route": 5.0, "retrieve": 12.0, "rerank": 4.0},
+            latency_ms={"route": 5.0, "retrieve": 12.0, "rerank": 4.0},
         )
 
 
@@ -197,6 +208,8 @@ async def test_evaluation_runner_end_to_end(monkeypatch: pytest.MonkeyPatch) -> 
     assert "brier_score" in metrics
     assert "ece" in metrics
     assert len(metrics["calibration_bins"]) == 10
+    # The offline AI cites every source it was given, so real answers were written and scored.
+    assert metrics["hit_at_5"] > 0 and metrics["citation_validity"] == 1.0
 
     # 4. Verify Results Persistence
     q_results = await eval_repo.get_results_for_run(run_id)

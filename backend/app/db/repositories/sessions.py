@@ -85,14 +85,6 @@ class SessionRepository:
         )
         return int(res.modified_count)
 
-    async def revoke_token(self, token_hash: str) -> bool:
-        now = datetime.now(UTC)
-        res = await self._col().update_one(
-            {"token_hash": token_hash, "revoked_at": None},
-            {"$set": {"revoked_at": now}},
-        )
-        return res.modified_count > 0
-
     async def revoke_all_for_user(self, user_id: str) -> int:
         now = datetime.now(UTC)
         res = await self._col().update_many(

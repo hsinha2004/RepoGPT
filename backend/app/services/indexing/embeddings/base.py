@@ -8,7 +8,6 @@ from abc import ABC, abstractmethod
 class EmbeddingProvider(ABC):
     name: str
     model: str
-    dim: int
     batch_size: int = 64
 
     @abstractmethod

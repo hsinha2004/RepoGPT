@@ -7,18 +7,39 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Image tag to deploy"
+        description: "Name of the version to build from the chosen branch and deploy"
         required: true
-        default: "latest"
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+# Two deployments at once would fight over the same containers.
+concurrency:
+  group: deploy
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
-  deploy:
-    name: Build Multi-arch Images and Deploy
-    runs-on: ubuntu-latest
+  test:
+    name: Tests
+    uses: ./.github/workflows/ci.yml
 
+  build:
+    name: Build Multi-arch Images
+    needs: test
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Check the version name and the image name
+        run: |
+          [[ "$TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || { echo "Not a valid image tag: $TAG"; exit 1; }
+          # Image names must be lower case.
+          echo "IMAGES=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
@@ -38,29 +59,48 @@ jobs:
         with:
           context: ./backend
           file: ./backend/Dockerfile
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ghcr.io/${{ github.repository }}/api:${{ github.ref_name }}
-            ghcr.io/${{ github.repository }}/api:latest
+            ${{ env.IMAGES }}/api:${{ env.TAG }}
+            ${{ env.IMAGES }}/api:latest
 
       - name: Build and push Caddy & SPA image
         uses: docker/build-push-action@v5
         with:
           context: .
           file: ./docker/caddy/Dockerfile
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ghcr.io/${{ github.repository }}/caddy:${{ github.ref_name }}
-            ghcr.io/${{ github.repository }}/caddy:latest
+            ${{ env.IMAGES }}/caddy:${{ env.TAG }}
+            ${{ env.IMAGES }}/caddy:latest
 
-      - name: Trigger Remote EC2 Deployment
+  deploy:
+    name: Deploy to the Server
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      EC2_HOST: ${{ secrets.EC2_HOST }}
+      EC2_USER: ${{ secrets.EC2_USER }}
+      EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+      EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+    steps:
+      - name: No server configured
+        if: env.EC2_HOST == ''
+        run: echo "The secret EC2_HOST is not set. The images were pushed; nothing was deployed."
+
+      - name: Deploy over SSH
         if: env.EC2_HOST != ''
-        env:
-          EC2_HOST: ${{ secrets.EC2_HOST }}
-          EC2_USER: ${{ secrets.EC2_USER }}
-          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
         run: |
+          if [ -z "$EC2_KNOWN_HOSTS" ]; then
+            echo "Set the secret EC2_KNOWN_HOSTS to the output of: ssh-keyscan $EC2_HOST"
+            exit 1
+          fi
           mkdir -p ~/.ssh
-          echo "$EC2_SSH_KEY" > ~/.ssh/id_rsa
-          chmod 600 ~/.ssh/id_rsa
-          ssh -o StrictHostKeyChecking=no "$EC2_USER@$EC2_HOST" "cd /opt/repogpt && ./deploy/deploy.sh ${{ github.ref_name }}"
+          chmod 700 ~/.ssh
+          (umask 077; echo "$EC2_SSH_KEY" > ~/.ssh/id_deploy)
+          echo "$EC2_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # The compose files and scripts on the server must match the images.
+          ssh -i ~/.ssh/id_deploy -o StrictHostKeyChecking=yes "$EC2_USER@$EC2_HOST" \
+            "cd /opt/repogpt && git fetch --quiet origin $GITHUB_SHA && git checkout --quiet --detach $GITHUB_SHA && bash deploy/deploy.sh $TAG"

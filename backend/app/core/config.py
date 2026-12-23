@@ -6,7 +6,7 @@ import json
 import warnings
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import Field, model_validator
@@ -18,7 +18,20 @@ INSECURE_DEFAULTS: dict[str, str] = {
     "ENCRYPTION_KEY": "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=",
     "ADMIN_PASSWORD": "AdminPassword123!",
     "GITHUB_WEBHOOK_SECRET": "webhooksecret",
+    "MONGO_ROOT_PASSWORD": "rootpassword",
+    "MONGO_APP_PASSWORD": "apppassword",
 }
+
+LLM_PROVIDERS = (
+    "gemini",
+    "anthropic",
+    "openai",
+    "groq",
+    "openrouter",
+    "ollama",
+    "openai_compatible",
+    "fake",
+)
 
 
 class Settings(BaseSettings):
@@ -58,7 +71,6 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = Field(default="http://localhost:5173")
     ALLOW_REGISTRATION: bool = Field(default=True)
     FEATURE_PR_REVIEW: bool = Field(default=True)
-    FEATURE_GITHUB_OAUTH: bool = Field(default=False)
     EXPOSE_API_DOCS: bool = Field(default=True)
 
     # ---------- Security ----------
@@ -71,6 +83,14 @@ class Settings(BaseSettings):
     COOKIE_SECURE: bool = Field(default=False)
     ADMIN_EMAIL: str = Field(default="admin@repogpt.local")
     ADMIN_PASSWORD: str = Field(default="AdminPassword123!")
+
+    # ---------- Email (only for "Forgot password"; off while SMTP_HOST is empty) ----------
+    SMTP_HOST: str | None = Field(default=None)
+    SMTP_PORT: int = Field(default=587)
+    SMTP_SECURITY: Literal["starttls", "ssl", "none"] = Field(default="starttls")
+    SMTP_USER: str | None = Field(default=None)
+    SMTP_PASSWORD: str | None = Field(default=None)
+    SMTP_FROM: str = Field(default="RepoGPT <noreply@localhost>")
 
     # ---------- MongoDB ----------
     MONGO_ROOT_USER: str = Field(default="root")
@@ -110,8 +130,6 @@ class Settings(BaseSettings):
     # ---------- GitHub ----------
     GITHUB_API_URL: str = Field(default="https://api.github.com")
     GITHUB_TOKEN: str | None = Field(default=None)
-    GITHUB_OAUTH_CLIENT_ID: str | None = Field(default=None)
-    GITHUB_OAUTH_CLIENT_SECRET: str | None = Field(default=None)
     GITHUB_WEBHOOK_SECRET: str = Field(default="webhooksecret")
 
     # ---------- LLM ----------
@@ -138,7 +156,7 @@ class Settings(BaseSettings):
     RERANKER_MODEL_PATH: str | None = Field(default=None)
     # Search weights, thresholds and confidence calibration learned by app.services.eval.tune.
     TUNED_PARAMS_PATH: str | None = Field(default=None)
-    RERANKER_PROVIDER: str = Field(default="fastembed")
+    RERANKER_PROVIDER: Literal["fastembed", "none", "fake"] = Field(default="fastembed")
     RERANKER_MODEL: str = Field(default="Xenova/ms-marco-MiniLM-L-6-v2")
 
     # ---------- Retrieval ----------
@@ -149,16 +167,14 @@ class Settings(BaseSettings):
     RRF_K: int = Field(default=60)
     MIN_EVIDENCE_SCORE: float = Field(default=0.30)
     MAX_RETRIEVAL_ATTEMPTS: int = Field(default=2)
-    ROUTER_MODE: str = Field(default="hybrid")
     ENABLE_GROUNDING_CHECK: bool = Field(default=True)
-    ENABLE_LLM_SUMMARIES: bool = Field(default=False)
-    LLM_SUMMARY_MAX_FILES: int = Field(default=40)
     ANSWER_CACHE_TTL_SECONDS: int = Field(default=86400)
     BM25_LRU_CACHE_SIZE: int = Field(default=10)
 
     # ---------- Quotas & rate limits ----------
     DEFAULT_QUOTA_QUESTIONS_PER_DAY: int = Field(default=200)
     DEFAULT_QUOTA_INGESTIONS_PER_DAY: int = Field(default=10)
+    DEFAULT_QUOTA_SYNCS_PER_DAY: int = Field(default=50)
     DEFAULT_QUOTA_REVIEWS_PER_DAY: int = Field(default=20)
     DEFAULT_QUOTA_TOKENS_PER_DAY: int = Field(default=1000000)
     RATE_LIMIT_PER_MINUTE: int = Field(default=120)
@@ -195,9 +211,21 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def check_llm_provider(self) -> "Settings":
+        """Stop on a mistyped provider: requests would otherwise go to OpenAI's address."""
+        self.LLM_PROVIDER = self.LLM_PROVIDER.strip().lower()
+        if self.LLM_PROVIDER not in LLM_PROVIDERS:
+            raise ValueError(f"LLM_PROVIDER must be one of: {', '.join(LLM_PROVIDERS)}")
+        if self.LLM_PROVIDER == "openai_compatible" and not (self.LLM_BASE_URL and self.LLM_MODEL):
+            raise ValueError("LLM_PROVIDER=openai_compatible needs LLM_BASE_URL and LLM_MODEL")
+        return self
+
+    @model_validator(mode="after")
     def reject_insecure_defaults(self) -> "Settings":
         """Refuse to run in production with the public placeholder secrets."""
         weak = [name for name, value in INSECURE_DEFAULTS.items() if getattr(self, name) == value]
+        if self.MONGODB_URI:  # its own login is used, not these two
+            weak = [name for name in weak if not name.startswith("MONGO_")]
         if not weak:
             return self
         if self.ENVIRONMENT == "production":

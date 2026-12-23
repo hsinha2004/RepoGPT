@@ -131,7 +131,8 @@ class BM25IndexManager:
 
     def __init__(self, maxsize: int = 10) -> None:
         self.maxsize = maxsize
-        self._cache: OrderedDict[str, BM25Index] = OrderedDict()
+        # The file time tells whether another process has rebuilt the index since it was loaded.
+        self._cache: OrderedDict[str, tuple[float, BM25Index]] = OrderedDict()
         self._lock = threading.Lock()
 
     def _get_key(self, repo_id: str, commit_sha: str) -> str:
@@ -140,12 +141,20 @@ class BM25IndexManager:
     def get_index_dir(self, repo_id: str, commit_sha: str) -> Path:
         return Path(get_settings().DATA_DIR) / "indexes" / repo_id / commit_sha / "bm25"
 
+    def _built_at(self, repo_id: str, commit_sha: str) -> float:
+        try:
+            return (self.get_index_dir(repo_id, commit_sha) / "chunk_ids.json").stat().st_mtime
+        except OSError:
+            return 0.0
+
     def get_index(self, repo_id: str, commit_sha: str) -> BM25Index | None:
         key = self._get_key(repo_id, commit_sha)
+        built_at = self._built_at(repo_id, commit_sha)
         with self._lock:
-            if key in self._cache:
+            cached = self._cache.get(key)
+            if cached and cached[0] == built_at:
                 self._cache.move_to_end(key)
-                return self._cache[key]
+                return cached[1]
 
         # Not in cache, try loading from disk
         index_dir = self.get_index_dir(repo_id, commit_sha)
@@ -153,7 +162,7 @@ class BM25IndexManager:
             try:
                 index = BM25Index.load(index_dir)
                 with self._lock:
-                    self._cache[key] = index
+                    self._cache[key] = (built_at, index)
                     self._cache.move_to_end(key)
                     if len(self._cache) > self.maxsize:
                         self._cache.popitem(last=False)
@@ -167,7 +176,7 @@ class BM25IndexManager:
     def put_index(self, repo_id: str, commit_sha: str, index: BM25Index) -> None:
         key = self._get_key(repo_id, commit_sha)
         with self._lock:
-            self._cache[key] = index
+            self._cache[key] = (self._built_at(repo_id, commit_sha), index)
             self._cache.move_to_end(key)
             if len(self._cache) > self.maxsize:
                 self._cache.popitem(last=False)

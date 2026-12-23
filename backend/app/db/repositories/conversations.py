@@ -20,12 +20,15 @@ class ConversationRepository:
             return self._col_raw
         return get_collection("conversations")
 
-    async def create(self, repo_id: str, user_id: str, title: str) -> dict[str, Any]:
+    async def create(
+        self, repo_id: str, user_id: str, title: str, extra_repo_ids: list[str] | None = None
+    ) -> dict[str, Any]:
         now = datetime.now(UTC)
         doc = {
             "repo_id": repo_id,
             "user_id": user_id,
             "title": title,
+            "extra_repo_ids": extra_repo_ids or [],
             "message_count": 0,
             "created_at": now,
             "updated_at": now,
@@ -39,6 +42,14 @@ class ConversationRepository:
             return await self._col.find_one({"_id": ObjectId(conversation_id)})
         except Exception:
             return await self._col.find_one({"_id": conversation_id})
+
+    async def get_by_share_token(self, token: str) -> dict[str, Any] | None:
+        return await self._col.find_one({"share_token": token})
+
+    async def set_share_token(self, conversation_id: str, token: str | None) -> None:
+        """Turn the read-only link on, or off with ``None``."""
+        change = {"$set": {"share_token": token}} if token else {"$unset": {"share_token": ""}}
+        await self._col.update_one({"_id": ObjectId(conversation_id)}, change)
 
     async def list_by_repo_user(
         self,

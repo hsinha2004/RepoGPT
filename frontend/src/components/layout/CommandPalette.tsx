@@ -14,17 +14,11 @@ import {
   ArrowRight,
   Code2,
 } from "lucide-react";
-import { authFetch } from "../../api/client";
+import { useQuery } from "@tanstack/react-query";
+import { reposQuery, type RepositoryItem } from "../../api/repos";
 import { useAuthStore } from "../../stores/authStore";
 
-interface RepositoryItem {
-  id: string;
-  display_name: string;
-  description?: string;
-  status: string;
-  source?: { type?: string };
-  stats?: { files_indexed?: number };
-}
+const NO_REPOS: RepositoryItem[] = [];
 
 interface PaletteAction {
   id: string;
@@ -51,31 +45,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   const { user } = useAuthStore();
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [repos, setRepos] = useState<RepositoryItem[]>([]);
+  const { data: repos = NO_REPOS } = useQuery({ ...reposQuery, enabled: isOpen });
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
-
-  // Load repositories for search
-  useEffect(() => {
-    if (!isOpen) return;
-
-    let isMounted = true;
-    authFetch("/api/v1/repos")
-      .then(async (res) => {
-        if (res.ok) {
-          const data = await res.json();
-          if (isMounted) {
-            setRepos(data.items || []);
-          }
-        }
-      })
-      .catch(() => {});
-
-    return () => {
-      isMounted = false;
-    };
-  }, [isOpen]);
 
   // Reset query and selection whenever palette is opened
   useEffect(() => {

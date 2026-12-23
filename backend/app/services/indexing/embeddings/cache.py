@@ -6,6 +6,7 @@ Caches query embeddings in Redis with 1-hour TTL.
 
 import hashlib
 import json
+from datetime import UTC, datetime
 from typing import Any
 
 from pymongo import UpdateOne
@@ -36,6 +37,11 @@ class EmbeddingCache:
             ids = [f"{model}:{ch}" for ch in content_hashes]
             cursor = self._col.find({"_id": {"$in": ids}})
             docs = await cursor.to_list(length=len(ids))
+            # Entries not used for 90 days are removed by an index (see ensure_indexes).
+            await self._col.update_many(
+                {"_id": {"$in": [doc["_id"] for doc in docs]}},
+                {"$set": {"used_at": datetime.now(UTC)}},
+            )
             return {doc["content_hash"]: doc["vector"] for doc in docs if "vector" in doc}
         except Exception:
             return {}
@@ -61,6 +67,7 @@ class EmbeddingCache:
                                 "model": model,
                                 "content_hash": ch,
                                 "vector": vec,
+                                "used_at": datetime.now(UTC),
                             }
                         },
                         upsert=True,

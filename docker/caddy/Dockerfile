@@ -1,5 +1,6 @@
 # Stage 1: Build Frontend SPA
-FROM node:22-alpine AS frontend-builder
+# On the build machine's own processor: the result is the same files for every platform.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS frontend-builder
 WORKDIR /app
 COPY frontend/package*.json ./
 RUN npm ci

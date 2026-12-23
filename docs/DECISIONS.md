@@ -4,10 +4,10 @@ This document records architectural decisions made where `docs/SPEC.md` permits 
 
 ---
 
-## ADR-001: Absence of Email Service
-- **Context**: User password resets and account verification typically use an SMTP or third-party email provider (e.g. SendGrid, SES).
-- **Decision**: RepoGPT intentionally avoids an external email dependency. Admins generate temporary one-time passwords for users via `/api/v1/admin/users/{user_id}/reset-password`, which sets `must_change_password=True` forcing password change on next login.
-- **Consequences**: Zero external email service setup or failure mode; simplified local deployment; full auditability of password resets.
+## ADR-001: Email Is Optional
+- **Context**: Password resets usually need an email service. The first version had none, so a user who forgot the password always needed an admin.
+- **Decision**: Email stays optional. With `SMTP_HOST` set, "Forgot password?" sends a link that works once and for one hour. Without it, admins generate temporary passwords via `/api/v1/admin/users/{user_id}/reset-password`, which sets `must_change_password=True` and forces a new password at the next sign-in.
+- **Consequences**: No email service is needed to run RepoGPT. Sign-up does not check that an email address belongs to the user.
 
 ## ADR-002: Dual Vector Store Strategy (ChromaDB + FAISS)
 - **Context**: The project proposal specifies "Chroma or FAISS".

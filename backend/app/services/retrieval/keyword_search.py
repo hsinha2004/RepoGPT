@@ -8,6 +8,12 @@ from app.services.keyword.bm25_index import get_bm25_index_manager
 logger = structlog.get_logger(__name__)
 
 
+def _in_files(chunk_id: str, repo_id: str, paths: frozenset[str]) -> bool:
+    """Whether a chunk id, ``<repo>:<path>:<part>``, belongs to one of ``paths``."""
+    rest = chunk_id.removeprefix(f"{repo_id}:")
+    return any(c == ":" and rest[:i] in paths for i, c in enumerate(rest))
+
+
 class KeywordSearchService:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
@@ -19,8 +25,11 @@ class KeywordSearchService:
         commit_sha: str,
         query: str,
         k: int = 50,
+        paths: frozenset[str] | None = None,
     ) -> list[tuple[str, int, float]]:
         """Performs BM25 keyword search against the repository snapshot index.
+
+        ``paths`` limits the search to those files.
 
         Returns a list of (chunk_id, rank_1_indexed, bm25_score).
         """
@@ -36,7 +45,11 @@ class KeywordSearchService:
             )
             return []
 
-        results = index.search(query=query, k=k)
+        if paths is None:
+            results = index.search(query=query, k=k)
+        else:
+            everything = index.search(query=query, k=index.doc_count)
+            results = [r for r in everything if _in_files(r.chunk_id, repo_id, paths)][:k]
         ranked: list[tuple[str, int, float]] = []
         for i, item in enumerate(results, start=1):
             ranked.append((item.chunk_id, i, item.score))

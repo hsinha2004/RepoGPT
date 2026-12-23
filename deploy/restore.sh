@@ -1,86 +1,81 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# RepoGPT — Production Restore Script (§17.2)
-# Restores MongoDB, ChromaDB, and repository storage from an archive directory.
+# RepoGPT — restore a backup made by deploy/backup.sh (§17.2)
+# Replaces the current data of MongoDB, ChromaDB and the stored repositories.
 # Usage: ./deploy/restore.sh /var/backups/repogpt/YYYYMMDD_HHMMSS
 # ==============================================================================
 
 set -euo pipefail
 
-BACKUP_DIR="${1:-}"
-
-if [ -z "$BACKUP_DIR" ] || [ ! -d "$BACKUP_DIR" ]; then
-  echo "Error: You must provide a valid backup directory path." >&2
+BACKUP="${1:-}"
+if [ -z "${BACKUP}" ] || [ ! -d "${BACKUP}" ]; then
   echo "Usage: $0 /var/backups/repogpt/YYYYMMDD_HHMMSS" >&2
   exit 1
 fi
+BACKUP="$(cd "${BACKUP}" && pwd)"
+cd "$(dirname "$0")/.."
+export MSYS_NO_PATHCONV=1  # Git Bash on Windows would rewrite /data
 
-echo "=========================================================="
-echo " Starting RepoGPT Restore from ${BACKUP_DIR}"
-echo " WARNING: This will overwrite active database and index data!"
-echo "=========================================================="
+one() {
+  local found
+  found="$(find "${BACKUP}" -maxdepth 1 -name "$1" | head -n 1)"
+  if [ -z "${found}" ]; then
+    echo "Error: ${BACKUP} has no $1. Nothing was changed." >&2
+    exit 1
+  fi
+  echo "${found}"
+}
 
-read -r -p "Are you sure you want to proceed with restore? [y/N] " confirm
-if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
-  echo "Restore aborted by user."
+# Everything is checked before the first change.
+mongo_file="$(one 'mongodb_*.gz')"
+chroma_file="$(one 'chroma_*.tar.gz')"
+repos_file="$(one 'repos_*.tar.gz')"
+for file in "${mongo_file}" "${chroma_file}" "${repos_file}"; do
+  gzip -t "${file}" || { echo "Error: ${file} is damaged. Nothing was changed." >&2; exit 1; }
+done
+chroma="$(docker compose ps -aq chroma)"
+api="$(docker compose ps -aq api)"
+if [ -z "${chroma}" ] || [ -z "${api}" ]; then
+  echo "Error: the containers do not exist yet. Run ./deploy/deploy.sh first." >&2
+  exit 1
+fi
+
+echo "This deletes the current data of RepoGPT in $(pwd) and puts back ${BACKUP}."
+read -r -p "Continue? [y/N] " confirm
+if [[ ! "${confirm}" =~ ^[Yy]$ ]]; then
+  echo "Nothing was changed."
   exit 0
 fi
 
-# 1. Restore MongoDB
-MONGO_ARCHIVE="$(find "$BACKUP_DIR" -name "mongodb_*.gz" | head -n 1)"
-if [ -n "$MONGO_ARCHIVE" ] && [ -f "$MONGO_ARCHIVE" ]; then
-  echo "[1/3] Restoring MongoDB collections from ${MONGO_ARCHIVE}..."
-  if [ -f .env ]; then
-    # shellcheck disable=SC1091
-    set -a; source .env; set +a
+# Replaces the content of the container's /data volume.
+unpack() {
+  docker run --rm -i --volumes-from "$1" redis:7-alpine \
+    sh -c 'find /data -mindepth 1 -delete && tar -xzf - -C /data' < "$2"
+}
+
+# Nothing may write while the data is replaced.
+docker compose stop api worker chroma
+
+echo "[1/3] MongoDB..."
+docker compose exec -T mongo sh -c 'mongorestore --quiet --drop --archive --gzip --authenticationDatabase admin --nsInclude "$MONGODB_DB.*" \
+  --username "$MONGO_INITDB_ROOT_USERNAME" --password "$MONGO_INITDB_ROOT_PASSWORD"' < "${mongo_file}"
+
+echo "[2/3] ChromaDB..."
+unpack "${chroma}" "${chroma_file}"
+
+echo "[3/3] Repositories..."
+unpack "${api}" "${repos_file}"
+
+# Cached answers and waiting jobs belong to the data that was just replaced.
+docker compose exec -T redis sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli flushall' >/dev/null
+
+docker compose start chroma api worker
+for _ in $(seq 1 60); do
+  if docker compose exec -T api curl -fsS -o /dev/null http://localhost:8000/api/v1/health/ready 2>/dev/null; then
+    echo "Restore complete. RepoGPT is ready."
+    exit 0
   fi
-  MONGO_USER="${MONGO_ROOT_USER:-root}"
-  MONGO_PASS="${MONGO_ROOT_PASSWORD:-rootpassword}"
-
-  docker compose exec -T mongo mongorestore \
-    --username "${MONGO_USER}" \
-    --password "${MONGO_PASS}" \
-    --authenticationDatabase admin \
-    --drop \
-    --archive --gzip < "${MONGO_ARCHIVE}"
-  echo "MongoDB restore completed."
-else
-  echo "[1/3] No MongoDB archive found in ${BACKUP_DIR}. Skipping."
-fi
-
-# 2. Restore ChromaDB
-CHROMA_ARCHIVE="$(find "$BACKUP_DIR" -name "chroma_*.tar.gz" | head -n 1)"
-if [ -n "$CHROMA_ARCHIVE" ] && [ -f "$CHROMA_ARCHIVE" ]; then
-  echo "[2/3] Restoring ChromaDB vector storage from ${CHROMA_ARCHIVE}..."
-  CHROMA_VOL_PATH="$(docker volume inspect repogpt_chroma_data --format '{{ .Mountpoint }}' 2>/dev/null || docker volume inspect $(docker compose config --volumes | grep chroma) --format '{{ .Mountpoint }}' 2>/dev/null || echo '')"
-  if [ -n "$CHROMA_VOL_PATH" ] && [ -d "$CHROMA_VOL_PATH" ]; then
-    tar -xzf "${CHROMA_ARCHIVE}" -C "$CHROMA_VOL_PATH"
-    echo "ChromaDB volume restored."
-  fi
-else
-  echo "[2/3] No ChromaDB archive found. Skipping."
-fi
-
-# 3. Restore Repository Data
-REPO_ARCHIVE="$(find "$BACKUP_DIR" -name "repos_*.tar.gz" | head -n 1)"
-if [ -n "$REPO_ARCHIVE" ] && [ -f "$REPO_ARCHIVE" ]; then
-  echo "[3/3] Restoring repository storage from ${REPO_ARCHIVE}..."
-  REPO_VOL_PATH="$(docker volume inspect repogpt_repo_data --format '{{ .Mountpoint }}' 2>/dev/null || docker volume inspect $(docker compose config --volumes | grep repo_data) --format '{{ .Mountpoint }}' 2>/dev/null || echo '')"
-  if [ -n "$REPO_VOL_PATH" ] && [ -d "$REPO_VOL_PATH" ]; then
-    tar -xzf "${REPO_ARCHIVE}" -C "$REPO_VOL_PATH"
-    echo "Repo storage restored."
-  fi
-else
-  echo "[3/3] No repository archive found. Skipping."
-fi
-
-echo "=========================================================="
-echo " Restarting application containers..."
-docker compose restart api worker
-
-echo " Verifying service readiness..."
-sleep 5
-curl -s http://localhost/api/v1/health/ready || echo "Please check logs if health endpoint is not responding immediately."
-echo ""
-echo " Restore operation complete!"
-echo "=========================================================="
+  sleep 2
+done
+echo "The data is restored, but RepoGPT is not ready. See: docker compose logs api" >&2
+exit 1

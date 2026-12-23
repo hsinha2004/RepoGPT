@@ -53,6 +53,42 @@ TECH_RULES: list[dict[str, Any]] = [
         "patterns": [r"github\.com/gofiber/fiber"],
         "manifests": ["go.mod"],
     },
+    {
+        "name": "Laravel",
+        "category": "framework",
+        "patterns": [r'"laravel/framework"\s*:'],
+        "manifests": ["composer.json"],
+    },
+    {
+        "name": "Symfony",
+        "category": "framework",
+        "patterns": [r'"symfony/framework-bundle"\s*:'],
+        "manifests": ["composer.json"],
+    },
+    {
+        "name": "Ruby on Rails",
+        "category": "framework",
+        "patterns": [r"gem\s+['\"]rails['\"]"],
+        "manifests": ["Gemfile"],
+    },
+    {
+        "name": "Sinatra",
+        "category": "framework",
+        "patterns": [r"gem\s+['\"]sinatra['\"]"],
+        "manifests": ["Gemfile"],
+    },
+    {
+        "name": "Axum",
+        "category": "framework",
+        "patterns": [r"(?m)^axum\s*="],
+        "manifests": ["Cargo.toml"],
+    },
+    {
+        "name": "Actix Web",
+        "category": "framework",
+        "patterns": [r"(?m)^actix-web\s*="],
+        "manifests": ["Cargo.toml"],
+    },
     # Frameworks - Frontend
     {
         "name": "React",

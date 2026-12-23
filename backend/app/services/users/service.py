@@ -7,14 +7,24 @@ from typing import Any
 import httpx
 
 from app.core.config import get_settings
-from app.core.errors import BadRequestError, UnauthorizedError, UpstreamError, ValidationFailedError
+from app.core.deps import API_TOKEN_PREFIX
+from app.core.errors import (
+    BadRequestError,
+    ConflictError,
+    UnauthorizedError,
+    UpstreamError,
+    ValidationFailedError,
+)
 from app.core.security import (
     encrypt_secret,
+    generate_opaque_token,
     hash_password,
+    hash_token,
     validate_password_strength,
     verify_password,
 )
 from app.db.repositories.audit import AuditLogRepository
+from app.db.repositories.benchmarks import BenchmarkRepository
 from app.db.repositories.sessions import SessionRepository
 from app.db.repositories.users import UserRepository
 
@@ -37,7 +47,8 @@ class UserService:
             raise UnauthorizedError("User not found")
         return user
 
-    async def change_password(self, user_id: str, current_password: str, new_password: str) -> None:
+    async def _user_with_password(self, user_id: str, password: str) -> dict[str, Any]:
+        """The user, once the password they typed is confirmed."""
         user = await self.user_repo.get_by_id(user_id)
         if not user:
             raise UnauthorizedError("User not found")
@@ -46,14 +57,19 @@ class UserService:
         if not pw_hash:
             raise ValidationFailedError("Account does not have a local password configured")
 
-        is_valid, _ = verify_password(current_password, pw_hash)
+        is_valid, _ = verify_password(password, pw_hash)
         if not is_valid:
             # 400, not 401: a wrong form value must not look like an expired session to the client.
             raise BadRequestError(
                 "Current password does not match", code="INVALID_CURRENT_PASSWORD"
             )
+        return user
 
+    async def change_password(self, user_id: str, current_password: str, new_password: str) -> None:
+        user = await self._user_with_password(user_id, current_password)
         validate_password_strength(new_password, user["email"])
+        if new_password == current_password:
+            raise ValidationFailedError("The new password must be different from the current one")
         new_hash = hash_password(new_password)
         await self.user_repo.update_password(user_id, new_hash)
         await self.audit_repo.record_event(
@@ -86,6 +102,25 @@ class UserService:
         )
         return {"has_pat": False, "last4": None}
 
+    async def create_api_token(self, user_id: str) -> str:
+        """The token itself is returned once and never stored, only its hash."""
+        token = API_TOKEN_PREFIX + generate_opaque_token(32)
+        await self.user_repo.set_api_token(user_id, hash_token(token), token[-4:])
+        await self._audit_api_token(user_id, "created")
+        return token
+
+    async def remove_api_token(self, user_id: str) -> None:
+        await self.user_repo.set_api_token(user_id, None)
+        await self._audit_api_token(user_id, "removed")
+
+    async def _audit_api_token(self, user_id: str, what: str) -> None:
+        await self.audit_repo.record_event(
+            actor_id=user_id,
+            action=f"user.api_token_{what}",
+            target_type="user",
+            target_id=user_id,
+        )
+
     async def test_github_pat(self, pat: str) -> dict[str, Any]:
         settings = get_settings()
         headers = {
@@ -110,10 +145,17 @@ class UserService:
         except Exception as e:
             raise UpstreamError(f"Failed to communicate with GitHub API: {str(e)}") from e
 
-    async def delete_account(self, user_id: str) -> None:
+    async def delete_account(self, user_id: str, password: str) -> None:
         """
         Delete user account and all owned assets (§7.4).
         """
+        user = await self._user_with_password(user_id, password)
+        if user.get("role") == "admin" and not await self.user_repo.count_other_admins(user_id):
+            raise ConflictError(
+                "You are the only administrator. Make someone else administrator first.",
+                code="LAST_ADMIN",
+            )
+
         from app.db.mongo import get_collection
         from app.services.indexing.sync import RepoDeletionService, delete_owned_children
 
@@ -134,6 +176,7 @@ class UserService:
         for col_name in ("repo_members", "messages"):
             await get_collection(col_name).delete_many({"user_id": user_id})
         await get_collection("benchmarks").delete_many({"owner_id": user_id})
+        await BenchmarkRepository().delete_questions_of_user(user_id)
         await self.user_repo.delete_user(user_id)
         await self.audit_repo.record_event(
             actor_id=user_id,

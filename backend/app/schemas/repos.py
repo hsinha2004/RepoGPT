@@ -32,6 +32,8 @@ class RepoStats(BaseModel):
 
 class RepoSettings(BaseModel):
     auto_review: bool = False
+    auto_sync: bool = False
+    commit_status: bool = False
     extra_ignore_patterns: list[str] = Field(default_factory=list)
 
 
@@ -65,7 +67,9 @@ class RepoListResponse(BaseModel):
 
 
 class RepoUpdateSettingsRequest(BaseModel):
-    auto_review: bool | None = None
+    auto_review: bool | None = Field(None, description="Review pull requests automatically")
+    auto_sync: bool | None = Field(None, description="Sync when GitHub reports a push")
+    commit_status: bool | None = Field(None, description="Show review results on GitHub commits")
     extra_ignore_patterns: list[str] | None = None
 
 

@@ -1,6 +1,9 @@
+from types import SimpleNamespace
+
 import pytest
 
 from app.core.config import Settings
+from app.services.retrieval.candidates import rerank
 from app.services.retrieval.reranker.factory import get_reranker_provider
 from app.services.retrieval.reranker.fake import FakeRerankerProvider
 from app.services.retrieval.reranker.fastembed_reranker import FastEmbedRerankerProvider
@@ -25,6 +28,14 @@ async def test_fake_reranker_provider_scoring() -> None:
     # Empty list handling
     empty_scores = await provider.rerank(query, [])
     assert empty_scores == []
+
+
+@pytest.mark.asyncio
+async def test_no_reranker_keeps_the_first_order() -> None:
+    settings = Settings(RERANKER_PROVIDER="none")
+    found = [SimpleNamespace(rerank_score=None), SimpleNamespace(rerank_score=None)]
+    assert await rerank(None, settings, "x", list(found)) == (found, [])
+    assert found[0].rerank_score is None
 
 
 @pytest.mark.asyncio

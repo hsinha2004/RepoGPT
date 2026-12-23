@@ -1,4 +1,4 @@
-import { getAccessToken, performRefreshToken } from "./client";
+import { getAccessToken, performRefreshToken, readApiError } from "./client";
 
 export interface SSEEvent<T = unknown> {
   event: string;
@@ -58,8 +58,7 @@ export async function streamSSE({
     }
 
     if (!res.ok) {
-      const errText = await res.text();
-      throw new Error(`SSE Request Failed [${res.status}]: ${errText}`);
+      throw new Error(await readApiError(res, `The server answered with an error (${res.status}).`));
     }
 
     if (!res.body) {
@@ -69,6 +68,21 @@ export async function streamSSE({
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
+    // One event can arrive in several network packets, so these live outside the loop.
+    let currentEvent = "message";
+    let currentData = "";
+    const emit = () => {
+      if (!currentData) return;
+      let data: unknown = currentData;
+      try {
+        data = JSON.parse(currentData);
+      } catch {
+        // plain text
+      }
+      onEvent({ event: currentEvent, data });
+      currentEvent = "message";
+      currentData = "";
+    };
 
     while (true) {
       const { done, value } = await reader.read();
@@ -78,9 +92,6 @@ export async function streamSSE({
       const lines = buffer.split("\n");
       buffer = lines.pop() || "";
 
-      let currentEvent = "message";
-      let currentData = "";
-
       for (const line of lines) {
         const trimmed = line.replace(/\r$/, "");
         if (trimmed.startsWith(":")) {
@@ -89,16 +100,7 @@ export async function streamSSE({
         }
 
         if (trimmed === "") {
-          if (currentData) {
-            try {
-              const parsed = JSON.parse(currentData);
-              onEvent({ event: currentEvent, data: parsed });
-            } catch {
-              onEvent({ event: currentEvent, data: currentData });
-            }
-            currentEvent = "message";
-            currentData = "";
-          }
+          emit();
           continue;
         }
 
@@ -110,15 +112,8 @@ export async function streamSSE({
         }
       }
 
-      if (currentData) {
-        try {
-          const parsed = JSON.parse(currentData);
-          onEvent({ event: currentEvent, data: parsed });
-        } catch {
-          onEvent({ event: currentEvent, data: currentData });
-        }
-      }
     }
+    emit();
 
     onDone?.();
   } catch (err: unknown) {

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Navigate, useLocation } from "react-router";
 import { AlertTriangle, Loader2, RotateCw } from "lucide-react";
 import { authFetch, getAccessToken, performRefreshToken } from "../api/client";
+import { ChangeTemporaryPasswordPage } from "../features/auth/PasswordPages";
 import { useAuthStore } from "../stores/authStore";
 
 type SessionState = "checking" | "ready" | "signed-out" | "unreachable" | "busy";
@@ -49,6 +50,7 @@ export const RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [user, restore]);
 
+  if (state === "ready" && user?.must_change_password) return <ChangeTemporaryPasswordPage />;
   if (state === "ready" && user) return <>{children}</>;
 
   if (state === "signed-out") {

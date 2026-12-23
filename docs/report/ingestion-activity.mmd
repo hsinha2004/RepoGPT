@@ -2,7 +2,7 @@ stateDiagram-v2
     [*] --> IngestTriggered: User submits URL or ZIP
     IngestTriggered --> ValidateArchive: Security Scan (ZipBomb, Symlink Traversal)
     
-    ValidateArchive --> Rejected: Malicious path or size > 200MB
+    ValidateArchive --> Rejected: Malicious path or more than 600 MB unpacked
     Rejected --> [*]
     
     ValidateArchive --> ExtractSnapshot: Unpack into /data/snapshots/{repo_id}
@@ -10,7 +10,7 @@ stateDiagram-v2
     
     FilterFiles --> ParseAST: Tree-sitter parsing for symbols & imports
     ParseAST --> RedactSecrets: Detect & mask high-entropy secrets and keys
-    RedactSecrets --> ChunkCode: AST-aware chunking (max 500 tokens, 50 overlap)
+    RedactSecrets --> ChunkCode: AST-aware chunking (functions and classes, long ones split at about 500 tokens, 3 lines overlap)
     
     ChunkCode --> BuildEmbeddings: Generate dense vector embeddings
     BuildEmbeddings --> StoreChroma: Upsert vectors into ChromaDB

@@ -20,7 +20,7 @@ def get_seconds_until_midnight_utc() -> int:
     return int((tomorrow - now).total_seconds())
 
 
-QUOTA_KINDS = ("questions", "ingestions", "reviews", "tokens")
+QUOTA_KINDS = ("questions", "ingestions", "syncs", "reviews", "tokens")
 
 
 def quota_limit(kind: str) -> int:
@@ -28,6 +28,7 @@ def quota_limit(kind: str) -> int:
     return {
         "questions": settings.DEFAULT_QUOTA_QUESTIONS_PER_DAY,
         "ingestions": settings.DEFAULT_QUOTA_INGESTIONS_PER_DAY,
+        "syncs": settings.DEFAULT_QUOTA_SYNCS_PER_DAY,
         "reviews": settings.DEFAULT_QUOTA_REVIEWS_PER_DAY,
         "tokens": settings.DEFAULT_QUOTA_TOKENS_PER_DAY,
     }.get(kind, 1000)

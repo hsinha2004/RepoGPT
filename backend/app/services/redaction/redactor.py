@@ -4,6 +4,7 @@ Scans files before chunking, embedding, storage or display.
 Replaces detected secrets with <REDACTED_SECRET:{detector}> preserving line count.
 """
 
+import re
 from dataclasses import dataclass, field
 
 from app.services.redaction.detectors import (
@@ -11,6 +12,17 @@ from app.services.redaction.detectors import (
     find_generic_secrets,
     find_known_secrets,
 )
+
+_MARKER_RE = re.compile(r"<REDACTED_SECRET:(\w+)>")
+
+
+def parser_safe(redacted_text: str) -> str:
+    """Redacted text with each marker turned into a plain identifier.
+
+    Signatures, docstrings and file cards are taken from this, so they can never hold a secret.
+    ``<REDACTED_SECRET:x>`` in the middle of code is a syntax error; a name is not.
+    """
+    return _MARKER_RE.sub(r"REDACTED_SECRET_\1", redacted_text)
 
 
 @dataclass

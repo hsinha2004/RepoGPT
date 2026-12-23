@@ -19,11 +19,13 @@ import structlog
 
 from app.core.config import get_settings
 from app.core.errors import AppError, ConflictError
+from app.core.ids import to_object_id
 from app.db.mongo import get_collection
 from app.db.redis import get_redis_client
 from app.db.repositories.jobs import JobRepository
 from app.db.repositories.repos import RepositoryRepository
 from app.jobs.celery_app import TIME_LIMITS, celery_app
+from app.jobs.dispatch import request_auto_sync
 from app.jobs.runtime import run_async_job
 from app.services.ingestion.pipeline import IngestionPipeline
 from app.services.users.github_token import load_user_github_pat
@@ -58,6 +60,27 @@ async def _acquire_repo_lock(repo_id: str, holder: str) -> None:
         )
 
 
+async def _purge_if_deleted(repo_id: str, repo_doc: dict[str, Any] | None) -> None:
+    """Remove what this job wrote after its repository was deleted."""
+    if repo_doc and not await RepositoryRepository().get_by_id(repo_id):
+        from app.services.indexing.sync import RepoDeletionService
+
+        await RepoDeletionService().delete_repository_data(repo_id, repo_doc)
+
+
+async def _sync_again_if_asked(repo_id: str) -> None:
+    """Start the sync that a push asked for while this job was running."""
+    repo = await get_collection("repositories").find_one_and_update(
+        {"_id": to_object_id(repo_id), "status": "ready", "sync_again": True},
+        {"$unset": {"sync_again": ""}},
+    )
+    if repo:
+        try:
+            await request_auto_sync(repo)
+        except AppError as exc:
+            logger.warning("auto_sync_not_started", repo_id=repo_id, error=exc.message)
+
+
 async def _release_repo_lock(repo_id: str, holder: str) -> None:
     redis = get_redis_client()
     key = f"lock:repo:{repo_id}"
@@ -75,6 +98,7 @@ async def _async_ingest_runner(
     repo_id: str,
     archive_path: str | None = None,
     requester_id: str | None = None,
+    reuse_snapshot: bool = False,
 ) -> dict[str, Any]:
     try:
         await _acquire_repo_lock(repo_id, job_id)
@@ -85,12 +109,17 @@ async def _async_ingest_runner(
                 repo_id, status="failed", status_message=exc.message
             )
         raise
+    repo_doc = await RepositoryRepository().get_by_id(repo_id)
     try:
         pipeline = IngestionPipeline(job_id=job_id, repo_id=repo_id)
         github_pat = await load_user_github_pat(requester_id)
-        return await pipeline.run(archive_file_path=archive_path, github_pat=github_pat)
+        return await pipeline.run(
+            archive_file_path=archive_path, github_pat=github_pat, reuse_snapshot=reuse_snapshot
+        )
     finally:
         await _release_repo_lock(repo_id, job_id)
+        await _purge_if_deleted(repo_id, repo_doc)
+        await _sync_again_if_asked(repo_id)
 
 
 @celery_app.task(queue="ingest", bind=True, name="ingest_repository_task")
@@ -100,10 +129,13 @@ def ingest_repository_task(
     repo_id: str,
     archive_path: str | None = None,
     requester_id: str | None = None,
+    reuse_snapshot: bool = False,
 ) -> dict[str, Any]:
     """Celery task entry point for repository ingestion."""
     logger.info("celery_task_started", task_id=self.request.id, job_id=job_id, repo_id=repo_id)
-    return run_async_job(_async_ingest_runner, job_id, repo_id, archive_path, requester_id)
+    return run_async_job(
+        _async_ingest_runner, job_id, repo_id, archive_path, requester_id, reuse_snapshot
+    )
 
 
 # -----------------------------------------------------------------------------
@@ -126,6 +158,7 @@ async def _async_sync_runner(
             await repos.update_status(repo_id, status="ready", status_message=exc.message)
         raise
 
+    repo_doc = await repos.get_by_id(repo_id)
     try:
         await jobs.mark_running(job_id)
         await jobs.update_progress(
@@ -145,6 +178,7 @@ async def _async_sync_runner(
                 "removed_files": result.get("removed_files", 0),
             },
             message=result.get("message", "Sync completed"),
+            changes=result.pop("changes", None),
         )
         return result
     except Exception as exc:
@@ -163,6 +197,8 @@ async def _async_sync_runner(
         raise
     finally:
         await _release_repo_lock(repo_id, job_id)
+        await _purge_if_deleted(repo_id, repo_doc)
+        await _sync_again_if_asked(repo_id)
 
 
 @celery_app.task(queue="ingest", bind=True, name="sync_repository_task")
@@ -215,12 +251,14 @@ def review_task(self: Any, review_id: str) -> dict[str, Any]:
 # -----------------------------------------------------------------------------
 
 STALE_MESSAGE = "Stopped responding and was marked failed. Start it again to retry."
+NEVER_STARTED_MESSAGE = "Waited a whole day without being started. Start it again to retry."
 
 
 async def _async_reap_stuck_work() -> dict[str, int]:
     """Fail work that has been *running* longer than its hard limit (its worker died).
 
-    Queued work is never reaped: waiting behind other jobs is not a failure.
+    Waiting behind other jobs is not a failure, so queued work gets a whole day. After that its
+    message is lost (for example Redis was emptied) and nothing will ever start it.
     """
     now = datetime.now(UTC)
     ingest_cutoff = now - timedelta(seconds=TIME_LIMITS["ingest"][1])
@@ -250,6 +288,36 @@ async def _async_reap_stuck_work() -> dict[str, int]:
     stuck_repos = await get_collection("repositories").update_many(
         {"status": "processing", "updated_at": {"$lt": ingest_cutoff}},
         {"$set": {"status": "failed", "status_message": STALE_MESSAGE, "updated_at": now}},
+    )
+    lost_before = now - timedelta(days=1)
+    await get_collection("jobs").update_many(
+        {"status": "queued", "created_at": {"$lt": lost_before}},
+        {
+            "$set": {
+                "status": "failed",
+                "error": {"code": "JOB_LOST", "message": NEVER_STARTED_MESSAGE},
+                "message": f"Failed: {NEVER_STARTED_MESSAGE}",
+                "finished_at": now,
+            }
+        },
+    )
+    await get_collection("reviews").update_many(
+        {"status": "pending", "created_at": {"$lt": lost_before}},
+        {"$set": {"status": "failed", "error": NEVER_STARTED_MESSAGE, "updated_at": now}},
+    )
+    await get_collection("repositories").update_many(
+        {"status": "queued", "updated_at": {"$lt": lost_before}},
+        {"$set": {"status": "failed", "status_message": NEVER_STARTED_MESSAGE, "updated_at": now}},
+    )
+    # The index of a repository that was being synced still works, so it goes back to ready.
+    await get_collection("repositories").update_many(
+        {"status": "syncing", "updated_at": {"$lt": ingest_cutoff}},
+        {"$set": {"status": "ready", "status_message": STALE_MESSAGE, "updated_at": now}},
+    )
+    # An API restart in the middle of an answer leaves its message "streaming".
+    await get_collection("messages").update_many(
+        {"status": "streaming", "created_at": {"$lt": now - timedelta(minutes=30)}},
+        {"$set": {"status": "error"}},
     )
     counts = {
         "jobs": jobs.modified_count,

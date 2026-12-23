@@ -89,9 +89,10 @@ def create_app() -> FastAPI:
     """Create and configure the FastAPI application instance."""
     settings = get_settings()
 
-    docs_url = "/api/docs" if settings.EXPOSE_API_DOCS else None
-    redoc_url = "/api/redoc" if settings.EXPOSE_API_DOCS else None
-    openapi_url = "/api/openapi.json" if settings.EXPOSE_API_DOCS else None
+    show_docs = settings.EXPOSE_API_DOCS and settings.ENVIRONMENT != "production"
+    docs_url = "/api/docs" if show_docs else None
+    redoc_url = "/api/redoc" if show_docs else None
+    openapi_url = "/api/openapi.json" if show_docs else None
 
     app = FastAPI(
         title=settings.APP_NAME,

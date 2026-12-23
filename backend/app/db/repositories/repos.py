@@ -109,8 +109,9 @@ class RepositoryRepository:
         status_message: str | None = None,
         commit_sha: str | None = None,
         indexed_model: str | None = None,
+        indexed_with: dict[str, Any] | None = None,
     ) -> bool:
-        """Update repository ingestion status, commit_sha, and indexed_model."""
+        """Update repository ingestion status, commit_sha, and what its index was built with."""
         oid = to_object_id(repo_id)
         update_data: dict[str, Any] = {
             "status": status,
@@ -122,6 +123,8 @@ class RepositoryRepository:
             update_data["commit_sha"] = commit_sha
         if indexed_model is not None:
             update_data["indexed_model"] = indexed_model
+        if indexed_with is not None:
+            update_data["indexed_with"] = indexed_with
         if status == "ready":
             update_data["last_indexed_at"] = datetime.now(UTC)
 
@@ -137,12 +140,17 @@ class RepositoryRepository:
         )
         return result.modified_count > 0
 
-    async def update_settings(self, repo_id: str | ObjectId, settings: dict[str, Any]) -> bool:
-        """Update repository settings (e.g., extra_ignore_patterns, auto_review)."""
+    async def update_settings(self, repo_id: str | ObjectId, changes: dict[str, Any]) -> bool:
+        """Change some repository settings (e.g. auto_review) and leave the others as they are."""
         oid = to_object_id(repo_id)
         result = await self._col.update_one(
             {"_id": oid},
-            {"$set": {"settings": settings, "updated_at": datetime.now(UTC)}},
+            {
+                "$set": {
+                    **{f"settings.{name}": value for name, value in changes.items()},
+                    "updated_at": datetime.now(UTC),
+                }
+            },
         )
         return result.modified_count > 0
 

@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -45,8 +45,6 @@ class MockUserRepo:
         user["failed_login_count"] += 1
         is_locked = False
         if user["failed_login_count"] >= 10:
-            from datetime import timedelta
-
             user["locked_until"] = datetime.now(UTC) + timedelta(minutes=lock_minutes)
             is_locked = True
         return user["failed_login_count"], is_locked
@@ -114,12 +112,6 @@ class MockSessionRepo:
                 s["revoked_at"] = now
                 count += 1
         return count
-
-    async def revoke_token(self, token_hash: str) -> bool:
-        if token_hash in self.sessions:
-            self.sessions[token_hash]["revoked_at"] = datetime.now(UTC)
-            return True
-        return False
 
     async def revoke_all_for_user(self, user_id: str) -> int:
         count = 0
@@ -189,7 +181,8 @@ async def test_register_and_login_flow(auth_service: AuthService):
 
 
 @pytest.mark.asyncio
-async def test_refresh_token_rotation_and_reuse_detection(auth_service: AuthService):
+async def test_refresh_token_rotation_and_reuse_detection(auth_service: AuthService, monkeypatch):
+    monkeypatch.setattr("app.services.auth.service.RELOAD_GRACE", timedelta(0))
     # Register to get initial tokens
     _, refresh_token_1, csrf_1, user = await auth_service.register(
         email="rotate@example.com",
@@ -230,6 +223,44 @@ async def test_refresh_token_rotation_and_reuse_detection(auth_service: AuthServ
             csrf_header=csrf_2,
             csrf_cookie=csrf_2,
         )
+
+
+@pytest.mark.asyncio
+async def test_a_page_reloaded_twice_stays_signed_in(auth_service: AuthService):
+    """The reply with the new cookie is lost when the page is reloaded before it arrives."""
+    _, first, csrf, user = await auth_service.register(
+        email="reload@example.com", name="Reload", password="SecurePassphrase123!"
+    )
+
+    async def refresh(token: str) -> str:
+        return (await auth_service.refresh(token, csrf_header=csrf, csrf_cookie=csrf))[1]
+
+    lost = await refresh(first)
+    second = await refresh(first)
+    assert second not in (first, lost)
+    third = await refresh(second)
+
+    # Signing out ends it: the old token does not open the session again.
+    await auth_service.logout(third, str(user["_id"]))
+    for token in (first, second, third):
+        with pytest.raises(UnauthorizedError):
+            await refresh(token)
+
+
+@pytest.mark.asyncio
+async def test_an_old_token_is_theft_once_its_replacement_was_used(auth_service: AuthService):
+    _, first, csrf, _ = await auth_service.register(
+        email="stolen@example.com", name="Stolen", password="SecurePassphrase123!"
+    )
+
+    async def refresh(token: str) -> str:
+        return (await auth_service.refresh(token, csrf_header=csrf, csrf_cookie=csrf))[1]
+
+    third = await refresh(await refresh(first))
+    with pytest.raises(UnauthorizedError, match="compromised"):
+        await refresh(first)
+    with pytest.raises(UnauthorizedError):
+        await refresh(third)
 
 
 @pytest.mark.asyncio

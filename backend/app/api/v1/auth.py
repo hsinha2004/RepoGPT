@@ -4,15 +4,27 @@ Authentication endpoints: register, login, refresh rotation, logout, and me.
 
 from typing import Any
 
-from fastapi import APIRouter, Cookie, Depends, Header, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, Header, Request, Response
 
 from app.core.config import get_settings
 from app.core.deps import get_current_user
+from app.core.errors import ServiceUnavailableError
 from app.core.rate_limit import get_client_ip, rate_limit
-from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse, UserResponse
+from app.schemas.auth import (
+    ForgotPasswordRequest,
+    LoginRequest,
+    RegisterRequest,
+    ResetPasswordRequest,
+    TokenResponse,
+    UserResponse,
+)
 from app.services.auth.service import AuthService, get_auth_service
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
+
+auth_limit = [
+    Depends(rate_limit(lambda _: get_settings().RATE_LIMIT_AUTH_PER_MINUTE, scope="auth"))
+]
 
 
 def format_user_response(user: dict[str, Any]) -> UserResponse:
@@ -25,6 +37,7 @@ def format_user_response(user: dict[str, Any]) -> UserResponse:
         has_pat=bool(user.get("github_pat_encrypted")),
         pat_last4=user.get("github_pat_last4"),
         must_change_password=user.get("must_change_password", False),
+        api_token_last4=(user.get("api_token") or {}).get("last4"),
         created_at=user["created_at"],
     )
 
@@ -67,9 +80,7 @@ def clear_auth_cookies(response: Response) -> None:
 @router.post(
     "/register",
     response_model=TokenResponse,
-    dependencies=[
-        Depends(rate_limit(lambda _: get_settings().RATE_LIMIT_AUTH_PER_MINUTE, scope="auth"))
-    ],
+    dependencies=auth_limit,
     summary="Register account",
 )
 async def register(
@@ -94,9 +105,7 @@ async def register(
 @router.post(
     "/login",
     response_model=TokenResponse,
-    dependencies=[
-        Depends(rate_limit(lambda _: get_settings().RATE_LIMIT_AUTH_PER_MINUTE, scope="auth"))
-    ],
+    dependencies=auth_limit,
     summary="User login",
 )
 async def login(
@@ -115,6 +124,40 @@ async def login(
     )
     set_auth_cookies(response, refresh_token, csrf_token)
     return TokenResponse(access_token=access_token, user=format_user_response(user))
+
+
+@router.post("/forgot-password", dependencies=auth_limit, summary="Email a password reset link")
+async def forgot_password(
+    req: ForgotPasswordRequest,
+    request: Request,
+    background: BackgroundTasks,
+    auth_service: AuthService = Depends(get_auth_service),
+) -> dict[str, str]:
+    """Always the same answer, whether or not the address has an account."""
+    if not get_settings().SMTP_HOST:
+        raise ServiceUnavailableError(
+            "This server cannot send email. Ask your administrator to reset your password.",
+            code="EMAIL_NOT_CONFIGURED",
+        )
+    background.add_task(
+        auth_service.request_password_reset,
+        req.email,
+        get_client_ip(request),
+        request.headers.get("user-agent", ""),
+    )
+    return {"message": "If this address has an account, a reset link is on its way."}
+
+
+@router.post("/reset-password", dependencies=auth_limit, summary="Set a new password by email link")
+async def reset_password(
+    req: ResetPasswordRequest,
+    request: Request,
+    auth_service: AuthService = Depends(get_auth_service),
+) -> dict[str, str]:
+    await auth_service.reset_password(
+        req.token, req.new_password, get_client_ip(request), request.headers.get("user-agent", "")
+    )
+    return {"message": "Password changed. Sign in with the new password."}
 
 
 @router.post("/refresh", response_model=TokenResponse, summary="Rotate refresh token")

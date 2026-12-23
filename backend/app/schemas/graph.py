@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -40,6 +41,45 @@ class GraphResponse(BaseModel):
     total_nodes: int = 0
     total_edges: int = 0
     orphan_count: int = 0
+
+
+class ImpactFile(BaseModel):
+    path: str
+    distance: int  # 1: uses the file directly
+    via: str
+    certain: bool  # False: a matching name or URL, not an import
+    symbols: list[str] = Field(default_factory=list)
+    is_test: bool = False
+
+
+class ImpactResponse(BaseModel):
+    path: str
+    total: int
+    files: list[ImpactFile]
+
+
+class ChangedSymbol(BaseModel):
+    path: str
+    name: str
+    kind: str
+    before: str | None = None
+    after: str | None = None
+
+
+class RepoChangesResponse(BaseModel):
+    """What the last sync brought in. Lists are cut at 200 entries; ``totals`` has the real count."""
+
+    from_commit: str | None = None
+    to_commit: str
+    synced_at: datetime | None = None
+    compare_url: str | None = None
+    files_added: list[str]
+    files_changed: list[str]
+    files_removed: list[str]
+    symbols_added: list[ChangedSymbol]
+    symbols_removed: list[ChangedSymbol]
+    signatures_changed: list[ChangedSymbol]
+    totals: dict[str, int]
 
 
 class RepoStatsResponse(BaseModel):

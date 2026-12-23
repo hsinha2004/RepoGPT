@@ -2,6 +2,7 @@
 Repository MongoDB operations for chunks collection (§6.2).
 """
 
+import re
 from typing import Any
 
 from bson import ObjectId
@@ -88,6 +89,16 @@ class ChunkRepository:
         cursor = self._col.find(query).skip(skip).limit(limit)
         return await cursor.to_list(length=limit)
 
+    async def find_file_cards(
+        self, repo_id: str | ObjectId, path_end: str, limit: int = 20
+    ) -> list[dict[str, Any]]:
+        """File cards of files whose path is, or ends with, ``path_end`` (any letter case)."""
+        ending = {"$regex": f"(^|/){re.escape(path_end)}$", "$options": "i"}
+        cursor = self._col.find(
+            {"repo_id": str(repo_id), "chunk_type": "file_card", "path": ending}
+        ).limit(limit)
+        return await cursor.to_list(length=limit)
+
     async def get_chunks_for_files(
         self,
         repo_id: str | ObjectId,
@@ -97,7 +108,7 @@ class ChunkRepository:
         if not paths:
             return []
         cursor = self._col.find({"repo_id": str(repo_id), "path": {"$in": paths}})
-        return await cursor.to_list(length=10000)
+        return await cursor.to_list(length=None)
 
     async def delete_by_files(
         self,
@@ -108,6 +119,11 @@ class ChunkRepository:
         if not paths:
             return 0
         res = await self._col.delete_many({"repo_id": str(repo_id), "path": {"$in": paths}})
+        return res.deleted_count
+
+    async def delete_by_ids(self, chunk_ids: list[str]) -> int:
+        """Deletes chunks by their ids."""
+        res = await self._col.delete_many({"_id": {"$in": chunk_ids}})
         return res.deleted_count
 
     async def get_all_chunks(

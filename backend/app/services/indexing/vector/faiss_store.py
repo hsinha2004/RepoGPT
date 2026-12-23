@@ -127,7 +127,8 @@ class FAISSVectorStore(VectorStore):
         q_vec = np.array([vector], dtype=np.float32)
         faiss.normalize_L2(q_vec)
 
-        search_k = min(len(self._id_map), max(k * 3, 20))
+        # Flat index: with a filter, rank everything so matches far down are not lost.
+        search_k = len(self._id_map) if where else min(len(self._id_map), k)
         distances, indices = self._index.search(q_vec, search_k)
 
         matches: list[VectorMatch] = []
@@ -138,14 +139,13 @@ class FAISSVectorStore(VectorStore):
             meta = item.get("metadata", {})
 
             # Filter with where dict if provided
-            if where:
-                matched = True
-                for wk, wv in where.items():
-                    if meta.get(wk) != wv:
-                        matched = False
-                        break
-                if not matched:
-                    continue
+            if where and not all(
+                meta.get(field) in want["$in"]
+                if isinstance(want, dict)
+                else meta.get(field) == want
+                for field, want in where.items()
+            ):
+                continue
 
             matches.append(VectorMatch(id=item["id"], score=float(dist), metadata=meta))
             if len(matches) >= k:

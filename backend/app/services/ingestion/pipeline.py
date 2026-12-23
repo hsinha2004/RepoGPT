@@ -6,6 +6,8 @@ Emits progress events over Redis pub/sub 'job:{job_id}' and persists to Mongo.
 
 import json
 import os
+import shutil
+from pathlib import Path
 from typing import Any
 
 import structlog
@@ -30,10 +32,22 @@ from app.services.graph.analyzer import GraphAnalyzer
 from app.services.graph.builder import GraphBuilder
 from app.services.indexing.embeddings.cache import EmbeddingCache
 from app.services.indexing.embeddings.factory import get_embedding_provider
+from app.services.indexing.sync import RepoDeletionService
 from app.services.indexing.vector.factory import get_vector_store
 from app.services.ingestion.archive import SafeArchiveExtractor
 from app.services.ingestion.filter import IngestionFilter
 from app.services.ingestion.github_fetcher import GitHubFetcher, parse_github_url
+from app.services.ingestion.stages import (
+    cap_chunks,
+    embed_chunks,
+    file_sha256,
+    go_module,
+    index_signature,
+    parse_redacted,
+    read_redacted,
+    readme_of,
+    symbol_docs,
+)
 from app.services.keyword.bm25_index import BM25Index, get_bm25_manager
 from app.services.llm.factory import get_llm_provider
 from app.services.parsing.models import ParsedFile
@@ -131,7 +145,9 @@ class IngestionPipeline:
             pass
 
     async def check_cancellation(self) -> None:
-        """Checks if cancellation was requested for this job."""
+        """Stops the import when it was cancelled or its repository was deleted meanwhile."""
+        if not await self.repo_repo.get_by_id(self.repo_id):
+            raise AppError("The repository was deleted during the import.", code="CANCELLED")
         if await self.job_repo.is_cancel_requested(self.job_id):
             await self.job_repo.mark_cancelled(self.job_id)
             await self.repo_repo.update_status(
@@ -140,12 +156,16 @@ class IngestionPipeline:
             raise AppError("Ingestion cancelled by user request", code="CANCELLED")
 
     async def run(
-        self, archive_file_path: str | None = None, github_pat: str | None = None
+        self,
+        archive_file_path: str | None = None,
+        github_pat: str | None = None,
+        reuse_snapshot: bool = False,
     ) -> dict[str, Any]:
         """
         Executes the ingestion pipeline.
         For GitHub repositories: fetches metadata, resolves SHA, downloads tarball, extracts, filters.
         For ZIP uploads: verifies archive, extracts, filters.
+        reuse_snapshot: index the files already stored for this repository instead of fetching them.
         """
         await self.job_repo.mark_running(self.job_id, stage="fetching")
         await self.repo_repo.update_status(
@@ -169,7 +189,14 @@ class IngestionPipeline:
                 message="Finding the repository on GitHub…",
             )
 
-            if source_type == "github":
+            stored = repo_doc.get("commit_sha") or ""
+            snapshots = Path(self.settings.DATA_DIR) / "snapshots" / self.repo_id
+            reuse_snapshot = reuse_snapshot and bool(stored) and (snapshots / stored).is_dir()
+
+            if reuse_snapshot:
+                commit_sha = stored
+
+            elif source_type == "github":
                 gh_url = (
                     source.get("url")
                     or f"https://github.com/{source.get('owner')}/{source.get('name')}"
@@ -206,12 +233,7 @@ class IngestionPipeline:
                     raise AppError(
                         "Uploaded archive file not found on disk.", code="FILE_NOT_FOUND"
                     )
-                # Generate deterministic snapshot commit_sha from file content if not set
-                import hashlib
-
-                with open(temp_archive_path, "rb") as archive_file:
-                    file_hash = hashlib.sha256(archive_file.read(65536)).hexdigest()[:16]
-                commit_sha = f"upload_{file_hash}"
+                commit_sha = f"upload_{file_sha256(temp_archive_path)[:16]}"
                 await self.repo_repo.update_status(
                     self.repo_id,
                     status="processing",
@@ -228,15 +250,14 @@ class IngestionPipeline:
                 message="Unpacking the files…",
             )
 
-            if not temp_archive_path or not os.path.exists(temp_archive_path):
-                raise AppError("Archive file not found for extraction.", code="FILE_NOT_FOUND")
-
-            snapshot_dir = os.path.join(
-                self.settings.DATA_DIR, "snapshots", self.repo_id, commit_sha
-            )
+            snapshot_dir = str(snapshots / commit_sha)
             extractor = SafeArchiveExtractor()
 
-            if (
+            if reuse_snapshot:
+                pass
+            elif not temp_archive_path or not os.path.exists(temp_archive_path):
+                raise AppError("Archive file not found for extraction.", code="FILE_NOT_FOUND")
+            elif (
                 temp_archive_path.endswith(".tar.gz")
                 or temp_archive_path.endswith(".tar")
                 or source_type == "github"
@@ -258,6 +279,13 @@ class IngestionPipeline:
             extra_ignores = repo_doc.get("settings", {}).get("extra_ignore_patterns", [])
             file_filter = IngestionFilter(snapshot_dir, extra_ignore_patterns=extra_ignores)
             valid_files, skipped_files = file_filter.scan_and_filter()
+
+            if stored:
+                # This repository was imported (at least partly) before: start from nothing, so
+                # files that no longer exist do not stay in the index.
+                await RepoDeletionService(
+                    self.repo_repo, self.file_repo, self.symbol_repo, self.chunk_repo
+                ).clear_index(self.repo_id, repo_doc)
 
             # Persist files and skipped files into Mongo
             for file_doc in valid_files:
@@ -293,9 +321,11 @@ class IngestionPipeline:
                 message=f"Finding functions and classes in {len(valid_files)} files…",
             )
             parser_registry = ParserRegistry()
+            redactor = SecretRedactor()
             parsed_files_map: dict[str, ParsedFile] = {}
-            raw_content_map: dict[str, str] = {}
-            all_symbols_to_upsert: list[dict[str, Any]] = []
+            texts: dict[str, str] = {}  # secrets already hidden; the original text is not kept
+            total_symbols = 0
+            total_redactions = 0
             warnings: list[str] = []
             if extractor.skipped_entries:
                 warnings.append(
@@ -308,61 +338,26 @@ class IngestionPipeline:
 
             for file_doc in valid_files:
                 f_path = file_doc["path"]
-                disk_path = os.path.join(snapshot_dir, f_path)
-                try:
-                    with open(disk_path, encoding="utf-8", errors="replace") as f_src:
-                        source_code = f_src.read()
-                except Exception:
-                    source_code = ""
-
-                raw_content_map[f_path] = source_code
-                parsed = parser_registry.parse_file(source_code, f_path, file_doc.get("language"))
+                text, hidden = read_redacted(snapshot_dir, f_path, redactor)
+                texts[f_path] = text
+                file_doc["redaction_count"] = hidden
+                total_redactions += hidden
+                parsed = parse_redacted(file_doc, text, parser_registry)
                 parsed_files_map[f_path] = parsed
-                if parsed.warnings:
-                    warnings.extend(parsed.warnings)
+                warnings.extend(parsed.warnings)
+                total_symbols += len(parsed.symbols)
 
-                # Update file_doc with card, symbols_count, imports, is_entry_point
-                file_doc["symbols_count"] = len(parsed.symbols)
-                file_doc["imports"] = parsed.imports
-                file_doc["card"] = parsed.card
-                file_doc["is_entry_point"] = len(parsed.entry_point_hints) > 0
-
-                for s in parsed.symbols:
-                    all_symbols_to_upsert.append(s.to_dict(repo_id=self.repo_id, path=f_path))
-
-            # Upsert updated file docs and all symbols
             await self.file_repo.upsert_files(self.repo_id, valid_files)
-            if all_symbols_to_upsert:
-                await self.symbol_repo.bulk_upsert_symbols(self.repo_id, all_symbols_to_upsert)
-
             await self.check_cancellation()
 
             # ================= STAGE 5: REDACTING (35 -> 40%) =================
+            # Done while reading, before parsing; the stage is still reported on its own.
             await self.emit_progress(
                 stage="redacting",
                 progress=35,
                 message="Hiding passwords and keys…",
-                counters={
-                    "files_parsed": len(valid_files),
-                    "symbols_found": len(all_symbols_to_upsert),
-                },
+                counters={"files_parsed": len(valid_files), "symbols_found": total_symbols},
             )
-            redactor = SecretRedactor()
-            redacted_content_map: dict[str, str] = {}
-            total_redactions = 0
-
-            for file_doc in valid_files:
-                f_path = file_doc["path"]
-                raw_code = raw_content_map.get(f_path, "")
-                redact_res = redactor.redact(raw_code)
-                redacted_content_map[f_path] = redact_res.redacted_text
-                file_doc["redaction_count"] = redact_res.redaction_count
-                total_redactions += redact_res.redaction_count
-
-            # Update file redaction counts
-            await self.file_repo.upsert_files(self.repo_id, valid_files)
-
-            await self.check_cancellation()
 
             # ================= STAGE 6: CHUNKING (40 -> 45%) =================
             await self.emit_progress(
@@ -380,10 +375,9 @@ class IngestionPipeline:
             for file_doc in valid_files:
                 f_path = file_doc["path"]
                 parsed = parsed_files_map[f_path]
-                redacted_text = redacted_content_map[f_path]
                 file_chunks = chunker.chunk_file(
                     parsed_file=parsed,
-                    redacted_source=redacted_text,
+                    redacted_source=texts[f_path],
                     repo_id=self.repo_id,
                     commit_sha=commit_sha,
                 )
@@ -396,7 +390,17 @@ class IngestionPipeline:
                 commit_sha=commit_sha,
             )
             all_chunks_to_upsert.extend(dir_summaries)
+            all_chunks_to_upsert, too_many = cap_chunks(
+                all_chunks_to_upsert, self.settings.MAX_CHUNKS_PER_REPO
+            )
+            if too_many:
+                warnings.append(too_many)
 
+            all_symbols_to_upsert = [
+                doc for p in parsed_files_map.values() for doc in symbol_docs(p, self.repo_id)
+            ]
+            if all_symbols_to_upsert:
+                await self.symbol_repo.bulk_upsert_symbols(self.repo_id, all_symbols_to_upsert)
             if all_chunks_to_upsert:
                 await self.chunk_repo.bulk_upsert_chunks(self.repo_id, all_chunks_to_upsert)
 
@@ -451,73 +455,20 @@ class IngestionPipeline:
             provider = get_embedding_provider(provider_name, model=model_name)
             cache = self.cache or EmbeddingCache()
 
-            # Check cache for existing embeddings
-            content_hashes = [c["content_hash"] for c in all_chunks_to_upsert]
-            cached_vectors = await cache.get_cached_embeddings(provider.model, content_hashes)
-
-            chunk_vectors: list[list[float]] = []
-            chunk_vector_ids: list[str] = []
-            chunk_metas: list[dict[str, Any]] = []
-
-            missing_chunks: list[dict[str, Any]] = []
-
-            for chunk in all_chunks_to_upsert:
-                c_id = str(chunk.get("_id") or chunk.get("chunk_id"))
-                ch = chunk["content_hash"]
-                meta = {
-                    "path": chunk.get("path", ""),
-                    "chunk_type": chunk.get("chunk_type", ""),
-                    "start_line": chunk.get("start_line", 1),
-                    "end_line": chunk.get("end_line", 1),
-                }
-                if ch in cached_vectors:
-                    chunk_vector_ids.append(c_id)
-                    chunk_vectors.append(cached_vectors[ch])
-                    chunk_metas.append(meta)
-                else:
-                    missing_chunks.append(chunk)
-
-            # Embed missing in batches
-            batch_size = provider.batch_size or 32
-            embedded_so_far = len(chunk_vectors)
             total_chunks = len(all_chunks_to_upsert)
 
-            for b_start in range(0, len(missing_chunks), batch_size):
+            async def on_batch(done: int) -> None:
                 await self.check_cancellation()
-                b_end = min(b_start + batch_size, len(missing_chunks))
-                batch = missing_chunks[b_start:b_end]
-                batch_texts = [c.get("embed_text") or c.get("text", "") for c in batch]
-
-                vectors = provider.embed_documents(batch_texts)
-
-                to_cache: list[tuple[str, list[float]]] = []
-                for chunk, vec in zip(batch, vectors, strict=False):
-                    c_id = str(chunk.get("_id") or chunk.get("chunk_id"))
-                    ch = chunk["content_hash"]
-                    meta = {
-                        "path": chunk.get("path", ""),
-                        "chunk_type": chunk.get("chunk_type", ""),
-                        "start_line": chunk.get("start_line", 1),
-                        "end_line": chunk.get("end_line", 1),
-                    }
-                    chunk_vector_ids.append(c_id)
-                    chunk_vectors.append(vec)
-                    chunk_metas.append(meta)
-                    to_cache.append((ch, vec))
-
-                await cache.save_embeddings(provider.model, to_cache)
-                embedded_so_far += len(batch)
-
-                progress_val = 45 + int(35 * (embedded_so_far / max(1, total_chunks)))
                 await self.emit_progress(
                     stage="embedding",
-                    progress=progress_val,
-                    message=f"Learned {embedded_so_far} of {total_chunks} pieces…",
-                    counters={
-                        "chunks_total": total_chunks,
-                        "chunks_embedded": embedded_so_far,
-                    },
+                    progress=45 + int(35 * (done / max(1, total_chunks))),
+                    message=f"Learned {done} of {total_chunks} pieces…",
+                    counters={"chunks_total": total_chunks, "chunks_embedded": done},
                 )
+
+            chunk_vector_ids, chunk_vectors, chunk_metas = await embed_chunks(
+                provider, cache, all_chunks_to_upsert, on_batch
+            )
 
             await self.check_cancellation()
 
@@ -566,29 +517,13 @@ class IngestionPipeline:
             for sym_doc in all_symbols_to_upsert:
                 symbols_by_file.setdefault(sym_doc.get("path", ""), []).append(sym_doc)
 
-            # Detect Go module name if go.mod exists
-            go_mod_module = ""
-            for f_doc in valid_files:
-                if f_doc.get("path") == "go.mod":
-                    go_disk = os.path.join(snapshot_dir, "go.mod")
-                    if os.path.exists(go_disk):
-                        try:
-                            with open(go_disk, encoding="utf-8", errors="ignore") as gf:
-                                for line in gf:
-                                    sline = line.strip()
-                                    if sline.startswith("module "):
-                                        go_mod_module = sline.split(maxsplit=1)[1].strip()
-                                        break
-                        except Exception:
-                            pass
-                    break
-
-            builder = GraphBuilder()
-            edges = builder.build_edges(
-                # Call and HTTP edges are found in the file text, which the file docs don't carry.
-                files=[{**f, "content": raw_content_map.get(f["path"], "")} for f in valid_files],
+            # Call and HTTP edges, entry points and the tech stack are found in the file text,
+            # which the stored file docs don't carry.
+            files_with_content = [{**f, "content": texts[f["path"]]} for f in valid_files]
+            edges = GraphBuilder().build_edges(
+                files=files_with_content,
                 symbols_by_file=symbols_by_file,
-                go_module=go_mod_module,
+                go_module=go_module(texts),
             )
 
             await self.graph_repo.delete_for_repo(self.repo_id)
@@ -614,12 +549,6 @@ class IngestionPipeline:
                 message="Writing a summary of the repository…",
             )
 
-            files_with_content = []
-            for f_doc in valid_files:
-                f_copy = dict(f_doc)
-                f_copy["content"] = raw_content_map.get(f_doc["path"], "")
-                files_with_content.append(f_copy)
-
             tech_detector = TechStackDetector()
             tech_stack = tech_detector.detect(files_with_content, languages)
 
@@ -628,13 +557,6 @@ class IngestionPipeline:
 
             ro_gen = ReadingOrderGenerator()
             reading_order = ro_gen.generate(all_paths, entry_points, file_metrics, edges)
-
-            readme_text = ""
-            for f_doc in valid_files:
-                if f_doc.get("path", "").lower() in ("readme.md", "readme", "readme.txt"):
-                    # Redacted text only: the README is sent to the LLM for the overview.
-                    readme_text = redacted_content_map.get(f_doc["path"], "")
-                    break
 
             top_files = sorted(
                 valid_files,
@@ -647,7 +569,7 @@ class IngestionPipeline:
             overview_data = await overview_service.generate_overview(
                 repo_name=repo_doc.get("display_name") or repo_doc.get("name") or "Repository",
                 commit_sha=commit_sha,
-                readme_text=readme_text,
+                readme_text=readme_of(texts),
                 tech_stack=tech_stack,
                 entry_points=entry_points,
                 reading_order=reading_order,
@@ -657,14 +579,7 @@ class IngestionPipeline:
             await self.overview_repo.upsert(self.repo_id, commit_sha, overview_data)
 
             await self.check_cancellation()
-            await self.emit_progress(
-                stage="overview",
-                progress=100,
-                message="Done. The repository is ready.",
-                status="succeeded",
-            )
-
-            await self.job_repo.mark_succeeded(self.job_id, counters=counters)
+            # The repository is made ready first: the browser reloads it on "succeeded".
             await self.repo_repo.update_status(
                 self.repo_id,
                 status="ready",
@@ -674,7 +589,19 @@ class IngestionPipeline:
                 ),
                 commit_sha=commit_sha,
                 indexed_model=provider.model,
+                indexed_with=index_signature(repo_doc),
             )
+            await self.job_repo.mark_succeeded(self.job_id, counters=counters)
+            await self.emit_progress(
+                stage="done",
+                progress=100,
+                message="Done. The repository is ready.",
+                counters=counters,
+                status="succeeded",
+            )
+            for old in snapshots.iterdir():
+                if old.name != commit_sha:
+                    shutil.rmtree(old, ignore_errors=True)
 
             # Cleanup temp archive if created
             if (
@@ -703,8 +630,9 @@ class IngestionPipeline:
             # method, which cannot be saved and left the job stuck on "running".
             err_code = e.code if isinstance(e, AppError) else "INGESTION_ERROR"
             err_msg = e.message if isinstance(e, AppError) else str(e)[:300]
-            await self.job_repo.mark_failed(self.job_id, code=err_code, message=err_msg)
-            await self.repo_repo.update_status(self.repo_id, "failed", status_message=err_msg)
+            if err_code != "CANCELLED":  # check_cancellation has already recorded that
+                await self.job_repo.mark_failed(self.job_id, code=err_code, message=err_msg)
+                await self.repo_repo.update_status(self.repo_id, "failed", status_message=err_msg)
             # Cleanup temp files on failure
             if (
                 temp_archive_path

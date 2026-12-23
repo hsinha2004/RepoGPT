@@ -5,6 +5,10 @@ from typing import Any, Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, Field
 
+# Hosted models think before they answer, and the hidden thinking counts towards max_tokens.
+# Without this extra room a short limit is used up before the first word of the answer.
+THINKING_ROOM = 4000
+
 
 class ChatMessage(BaseModel):
     role: Literal["system", "user", "assistant"]

@@ -1,3 +1,6 @@
+import re
+from pathlib import Path
+
 import pytest
 
 from app.core.config import Settings
@@ -8,7 +11,7 @@ def test_settings_default_values():
     assert settings.APP_NAME == "RepoGPT"
     assert settings.JWT_ACCESS_TTL_MINUTES == 15
     assert settings.REFRESH_TTL_DAYS == 7
-    assert settings.ROUTER_MODE == "hybrid"
+
     assert settings.RETRIEVAL_CANDIDATES == 50
     assert len(settings.cors_origins_list) >= 1
 
@@ -53,12 +56,26 @@ def test_production_rejects_placeholder_secrets():
         Settings(ENVIRONMENT="production", JWT_SECRET=placeholder_jwt)
 
 
-def test_production_accepts_real_secrets():
+@pytest.mark.parametrize(
+    "mongo",
+    [
+        {"MONGO_ROOT_PASSWORD": "long-random-root", "MONGO_APP_PASSWORD": "long-random-app"},
+        {"MONGODB_URI": "mongodb+srv://me:pw@cluster.example.net/repogpt"},  # the two are not used
+    ],
+)
+def test_production_accepts_real_secrets(mongo):
     settings = Settings(
         ENVIRONMENT="production",
         JWT_SECRET="x" * 64,
         ENCRYPTION_KEY="Vb3H2jUiqz0Ar1n7JTwJ0yE3c7q9Lb2cQ2QK1y0Y8hE=",
         ADMIN_PASSWORD="a-long-random-admin-password",
         GITHUB_WEBHOOK_SECRET="0123456789abcdef0123456789abcdef01234567",
+        **mongo,
     )
     assert settings.ENVIRONMENT == "production"
+
+
+def test_env_example_has_no_comment_behind_an_empty_value():
+    """Docker Compose reads ``DOMAIN=   # comment`` as the value "# comment"."""
+    text = (Path(__file__).parents[3] / ".env.example").read_text(encoding="utf-8")
+    assert re.findall(r"^\w+=[ \t]+#.*$", text, flags=re.MULTILINE) == []

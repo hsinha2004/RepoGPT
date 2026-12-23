@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
 from app.core.deps import require_role
-from app.core.errors import ConflictError, NotFoundError, ValidationFailedError
+from app.core.errors import ConflictError, NotFoundError
 from app.core.security import hash_password, validate_password_strength
 from app.db.mongo import ping_mongo
 from app.db.redis import ping_redis
@@ -23,7 +23,7 @@ from app.db.repositories.jobs import JobRepository
 from app.db.repositories.repos import RepositoryRepository
 from app.db.repositories.sessions import SessionRepository
 from app.db.repositories.users import UserRepository
-from app.jobs.dispatch import enqueue
+from app.jobs.dispatch import start_sync
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -72,6 +72,14 @@ def plain(value: Any) -> Any:
     return value
 
 
+SECRET_USER_FIELDS = {"password_hash", "github_pat_encrypted", "password_reset", "api_token"}
+
+
+def public_user(user: dict[str, Any]) -> dict[str, Any]:
+    fields = {k: v for k, v in user.items() if k not in SECRET_USER_FIELDS}
+    return plain({**fields, "id": user["_id"]})
+
+
 # -----------------------------------------------------------------------------
 # 1. User Management
 # -----------------------------------------------------------------------------
@@ -88,16 +96,7 @@ async def list_users(
 ) -> list[dict[str, Any]]:
     """Lists users with filtering for administrators (§12)."""
     users = await user_repo.list_users(limit=limit, skip=skip, role=role, search=search)
-    results = []
-    for u in users:
-        u_dict = dict(u)
-        u_dict["id"] = str(u_dict["_id"])
-        if "password_hash" in u_dict:
-            del u_dict["password_hash"]
-        if "github_pat_encrypted" in u_dict:
-            del u_dict["github_pat_encrypted"]
-        results.append(plain(u_dict))
-    return results
+    return [public_user(u) for u in users]
 
 
 @router.patch("/users/{user_id}")
@@ -109,6 +108,13 @@ async def update_user(
     audit_repo: AuditLogRepository = Depends(get_audit_repo),
 ) -> dict[str, Any]:
     """Updates a user's role or account active status (§12)."""
+    # This also guarantees that one administrator is always left.
+    if user_id == str(admin["_id"]) and (payload.role == "user" or payload.is_active is False):
+        raise ConflictError(
+            "You cannot remove your own administrator rights or disable your own account. "
+            "Another administrator can.",
+            code="OWN_ADMIN_ACCOUNT",
+        )
     updated = await user_repo.update_user_admin(
         user_id,
         role=payload.role,
@@ -125,11 +131,7 @@ async def update_user(
         metadata={"role": payload.role, "is_active": payload.is_active},
     )
 
-    out = dict(updated)
-    out["id"] = str(out["_id"])
-    out.pop("password_hash", None)
-    out.pop("github_pat_encrypted", None)
-    return plain(out)
+    return public_user(updated)
 
 
 @router.post("/users/{user_id}/reset-password", status_code=status.HTTP_204_NO_CONTENT)
@@ -146,7 +148,7 @@ async def reset_user_password(
         raise NotFoundError("User not found")
     validate_password_strength(payload.new_password, str(target.get("email", "")))
     new_hash = hash_password(payload.new_password)
-    success = await user_repo.admin_reset_password(user_id, new_hash)
+    success = await user_repo.reset_password(user_id, new_hash)
     if not success:
         raise NotFoundError("User not found")
     await SessionRepository().revoke_all_for_user(user_id)
@@ -204,48 +206,21 @@ async def retry_job(
     if not repo:
         raise NotFoundError("The job's repository no longer exists.")
     job_type = job.get("type", "ingest")
-    if job_type == "ingest" and (repo.get("source") or {}).get("type") != "github":
-        # The uploaded archive is deleted after extraction, so there is nothing to re-run.
-        raise ValidationFailedError(
-            "Uploaded repositories cannot be retried. Ask the owner to upload the ZIP again.",
-            code="JOB_NOT_RETRYABLE",
-        )
+    from app.api.v1.repos import start_ingestion, uses_stored_files
+
+    reuse = job_type == "ingest" and uses_stored_files(repo)
 
     retried = await job_repo.retry_job(job_id)
     if not retried:
         raise NotFoundError("Job not found")
     requester = str(job.get("user_id") or repo.get("owner_id"))
     if job_type == "sync":
-        from app.jobs.tasks import _async_sync_runner, sync_repository_task
-
-        await repo_repo.update_status(repo_id, status="syncing", status_message="Sync re-queued")
-
-        async def run_sync_inline() -> None:
-            try:
-                await _async_sync_runner(job_id, repo_id, None, requester)
-            except Exception:
-                pass
-
-        async def fail_sync(message: str) -> None:
-            await job_repo.mark_failed(job_id, "WORKERS_UNAVAILABLE", message)
-            await repo_repo.update_status(repo_id, status="ready", status_message=message)
-
-        await enqueue(
-            sync_repository_task,
-            inline=run_sync_inline,
-            on_dispatch_failure=fail_sync,
-            job_id=job_id,
-            repo_id=repo_id,
-            ref=None,
-            requester_id=requester,
-        )
+        await start_sync(job_id, repo_id, None, requester)
     else:
-        from app.api.v1.repos import start_ingestion
-
         await repo_repo.update_status(
             repo_id, status="queued", status_message="Ingestion re-queued"
         )
-        await start_ingestion(job_repo, repo_repo, job_id, repo_id, None, requester)
+        await start_ingestion(job_repo, repo_repo, job_id, repo_id, None, requester, reuse)
     retried = await job_repo.get_by_id(job_id) or retried
 
     await audit_repo.record_event(
@@ -256,8 +231,8 @@ async def retry_job(
     )
 
     out = dict(retried)
-    out["id"] = str(out["_id"])
-    return out
+    out["id"] = str(out.pop("_id"))
+    return plain(out)
 
 
 # -----------------------------------------------------------------------------

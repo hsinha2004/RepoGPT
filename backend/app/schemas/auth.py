@@ -49,6 +49,7 @@ class UserResponse(BaseSchema):
     has_pat: bool = False
     pat_last4: str | None = None
     must_change_password: bool = False
+    api_token_last4: str | None = None
     created_at: datetime
 
 
@@ -65,6 +66,29 @@ class UpdateProfileRequest(BaseSchema):
 class ChangePasswordRequest(BaseSchema):
     current_password: str
     new_password: str = Field(min_length=10, max_length=128)
+
+
+class ForgotPasswordRequest(BaseSchema):
+    email: str = Field(min_length=3, max_length=255)
+
+    @field_validator("email")
+    @classmethod
+    def check_email(cls, v: str) -> str:
+        return validate_email(v)
+
+
+class ResetPasswordRequest(BaseSchema):
+    token: str = Field(min_length=20, max_length=200)
+    new_password: str = Field(min_length=10, max_length=128)
+
+
+class DeleteAccountRequest(BaseSchema):
+    password: str
+
+
+class ApiTokenResponse(BaseSchema):
+    token: str
+    last4: str
 
 
 class SetPatRequest(BaseSchema):

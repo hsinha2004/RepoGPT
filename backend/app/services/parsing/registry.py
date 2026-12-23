@@ -12,6 +12,7 @@ from app.services.parsing.extractors.config import ConfigExtractor
 from app.services.parsing.extractors.docs import DocsExtractor
 from app.services.parsing.extractors.fallback import FallbackExtractor
 from app.services.parsing.extractors.go import GoExtractor
+from app.services.parsing.extractors.grammar import GRAMMARS, GrammarExtractor
 from app.services.parsing.extractors.java import JavaExtractor
 from app.services.parsing.extractors.javascript import JavascriptExtractor
 from app.services.parsing.extractors.python import PythonExtractor
@@ -19,6 +20,24 @@ from app.services.parsing.extractors.typescript import TypescriptExtractor
 from app.services.parsing.models import ParsedFile
 
 logger = structlog.get_logger(__name__)
+
+# Built into the Docker image (see Dockerfile): a container with a read-only disk cannot download
+# them, and without them every file is only cut into blocks of 60 lines.
+PARSER_GRAMMARS = ["python", "javascript", "typescript", "tsx", "java", "go", *GRAMMARS]
+
+# File ending -> (language, grammar). The C++ grammar also reads C headers.
+MORE_LANGUAGES = {
+    ".cs": ("csharp", "csharp"),
+    ".c": ("c", "c"),
+    ".h": ("c", "cpp"),
+    ".cpp": ("cpp", "cpp"),
+    ".hpp": ("cpp", "cpp"),
+    ".cc": ("cpp", "cpp"),
+    ".cxx": ("cpp", "cpp"),
+    ".php": ("php", "php"),
+    ".rb": ("ruby", "ruby"),
+    ".rs": ("rust", "rust"),
+}
 
 
 class ParserRegistry:
@@ -80,6 +99,13 @@ class ParserRegistry:
             logger.warning("go_extractor_init_failed", error=str(e))
             self._go = self._fallback
 
+        self._more: dict[str, BaseExtractor] = {}
+        for ext, (language, grammar) in MORE_LANGUAGES.items():
+            try:
+                self._more[ext] = GrammarExtractor(grammar, language)
+            except Exception as e:
+                logger.warning("extractor_init_failed", grammar=grammar, error=str(e))
+
     def get_extractor(self, path: str, language: str | None = None) -> BaseExtractor:
         filename = os.path.basename(path).lower()
         ext = os.path.splitext(filename)[1].lower()
@@ -107,6 +133,8 @@ class ParserRegistry:
             return self._java
         elif ext in (".go",):
             return self._go
+        elif ext in self._more:
+            return self._more[ext]
         elif ext in (".md", ".mdx", ".rst", ".adoc", ".txt"):
             return self._docs
         elif ext in (".json", ".yml", ".yaml", ".toml"):

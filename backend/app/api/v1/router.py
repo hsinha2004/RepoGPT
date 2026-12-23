@@ -9,6 +9,7 @@ from app.api.v1 import (
     auth,
     conversations,
     health,
+    insights,
     jobs,
     messages,
     repos,
@@ -27,5 +28,5 @@ ip_limit = [Depends(rate_limit(lambda _: get_settings().RATE_LIMIT_PER_MINUTE, s
 # Mount routes
 api_v1_router.include_router(health.router)
 api_v1_router.include_router(webhooks.router)
-for module in (auth, users, repos, jobs, conversations, messages, admin, reviews):
+for module in (auth, users, repos, insights, jobs, conversations, messages, admin, reviews):
     api_v1_router.include_router(module.router, dependencies=ip_limit)

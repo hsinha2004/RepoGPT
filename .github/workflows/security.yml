@@ -36,9 +36,17 @@ jobs:
           bandit -r backend/app -ll -ii
 
       - name: Run pip-audit Dependency Vulnerability Scanner
+        # The listed ones have no fixed version yet (checked 22 December 2026); remove them when there is one.
+        #   chromadb: they concern the Chroma server, which only our own containers can reach.
+        #   orjson, pillow: come with chromadb, langgraph and fastembed; no user file ever reaches them.
         run: |
           pip install pip-audit
-          pip-audit -r backend/requirements.txt --ignore-vuln CVE-2024-99999 || true
+          pip-audit -r backend/requirements.txt --no-deps --disable-pip \
+            --ignore-vuln PYSEC-2026-311 --ignore-vuln PYSEC-2026-3813 \
+            --ignore-vuln PYSEC-2026-3814 --ignore-vuln PYSEC-2026-3815 \
+            --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 \
+            --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406 \
+            --ignore-vuln CVE-2026-137940
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -46,20 +54,22 @@ jobs:
           node-version: 22
 
       - name: NPM Security Audit
+        # Only what visitors get. Dependabot reports the build and test tools.
         run: |
           cd frontend
-          npm audit --audit-level=high || true
+          npm audit --omit=dev --audit-level=high
 
       - name: Build Docker API Image for Scan
         run: |
           docker build -t repogpt-api:scan -f backend/Dockerfile ./backend
 
       - name: Run Trivy Vulnerability Scanner on API Image
-        uses: aquasecurity/trivy-action@master
+        # Pinned to a commit: a tag or branch of an action can be moved to other code.
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
           image-ref: "repogpt-api:scan"
           format: "table"
-          exit-code: "0"
+          exit-code: "1"
           ignore-unfixed: true
           vuln-type: "os,library"
           severity: "CRITICAL,HIGH"

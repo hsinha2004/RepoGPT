@@ -4,7 +4,7 @@ Defends against:
 - Directory traversal (.. path segments, absolute paths, drive letters)
 - Symlink and hardlink attacks (links are skipped, never extracted or followed)
 - Device, socket, and FIFO files (skipped)
-- Zip-bomb attacks (compression ratio > 100:1, entry cap, total uncompressed size cap)
+- Zip-bomb attacks (large entries with a compression ratio > 100:1, entry and total size caps)
 """
 
 import os
@@ -24,6 +24,7 @@ logger = structlog.get_logger(__name__)
 ZIP_MAGIC = b"PK\x03\x04"
 ZIP_EMPTY_MAGIC = b"PK\x05\x06"
 GZIP_MAGIC = b"\x1f\x8b"
+RATIO_CHECK_MIN_BYTES = 10 * 1024 * 1024
 
 
 def is_valid_zip_magic(file_path: str) -> bool:
@@ -208,8 +209,9 @@ class SafeArchiveExtractor:
                         self.skipped_entries.append(filename)
                         continue
 
-                    # Zip-bomb defense: check compression ratio
-                    if info.compress_size > 0:
+                    # Zip-bomb defense: check compression ratio. Small repetitive files (fixtures,
+                    # logs) also compress over 100:1 and can do no harm.
+                    if info.compress_size > 0 and info.file_size > RATIO_CHECK_MIN_BYTES:
                         ratio = info.file_size / info.compress_size
                         if ratio > self.max_compression_ratio:
                             raise ValidationFailedError(

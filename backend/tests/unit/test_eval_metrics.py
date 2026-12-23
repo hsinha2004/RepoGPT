@@ -81,6 +81,20 @@ def test_ndcg_at_k_graded():
     assert 0.70 < score_suboptimal < 0.90
 
 
+def test_finding_one_of_three_files_is_not_a_perfect_ndcg():
+    items = [{"path": "a.py", "text": "x"}]
+    assert compute_ndcg_at_k(items, ["a.py"], [], k=5) == 1.0
+    assert 0.4 < compute_ndcg_at_k(items, ["a.py", "b.py", "c.py"], [], k=5) < 0.5
+    # The file is there, the symbol it was asked for is not.
+    assert compute_ndcg_at_k(items, ["a.py", "b.py"], ["login"], k=5) < 0.4
+
+
+def test_several_pieces_of_one_file_count_once():
+    retrieved = ["a.py", "a.py", "a.py", "b.py"]
+    assert compute_hit_at_k(retrieved, ["b.py"], k=2) == 1.0
+    assert compute_mrr(retrieved, ["b.py"]) == 0.5
+
+
 def test_symbol_recall_at_k():
     chunks = [
         {"path": "src/a.py", "text": "function create_token() {}"},
@@ -109,6 +123,10 @@ def test_must_mention_and_citation_metrics():
     assert res["validity"] == 1.0
     assert res["precision"] == 0.5
     assert res["recall"] == 1.0
+
+    # An ID that is not among the sources was made up by the model.
+    res = compute_citation_metrics(["S1", "S9"], cited_files[:1], expected_files, valid_source_ids)
+    assert res["validity"] == 0.5
 
 
 def test_brier_score_and_ece():

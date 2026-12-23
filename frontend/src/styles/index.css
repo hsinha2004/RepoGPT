@@ -112,6 +112,19 @@
   --severity-medium: #d97706;
   --severity-low: #2563eb;
   --severity-info: #64748b;
+
+  /* Code colours in the file explorer (features/explorer/highlight.ts); they follow the theme. */
+  --code-foreground: currentColor;
+  --code-background: transparent;
+  --code-token-comment: var(--color-zinc-500);
+  --code-token-keyword: var(--color-emerald-700);
+  --code-token-string: var(--color-green-700);
+  --code-token-string-expression: var(--color-green-700);
+  --code-token-constant: var(--color-amber-700);
+  --code-token-function: var(--color-rose-700);
+  --code-token-parameter: currentColor;
+  --code-token-punctuation: var(--color-zinc-600);
+  --code-token-link: var(--color-emerald-700);
 }
 
 /*

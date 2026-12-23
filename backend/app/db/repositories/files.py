@@ -69,6 +69,13 @@ class FileRepository:
         res = await self._skipped.insert_many(docs, ordered=False)
         return len(res.inserted_ids)
 
+    async def replace_skipped_files(
+        self, repo_id: str | ObjectId, skipped: list[dict[str, Any]]
+    ) -> int:
+        """Stores a new list of skipped files in place of the old one."""
+        await self._skipped.delete_many({"repo_id": str(repo_id)})
+        return await self.insert_skipped_files(repo_id, skipped)
+
     async def get_file(self, repo_id: str | ObjectId, path: str) -> dict[str, Any] | None:
         """Retrieves a single file record by path within a repository."""
         return await self._files.find_one({"repo_id": str(repo_id), "path": path})
@@ -93,6 +100,11 @@ class FileRepository:
 
         cursor = self._files.find(query).sort("path", 1).limit(limit)
         return await cursor.to_list(length=limit)
+
+    async def list_paths(self, repo_id: str | ObjectId) -> list[dict[str, Any]]:
+        """Path, language and kind of every file."""
+        cursor = self._files.find({"repo_id": str(repo_id)}, {"path": 1, "language": 1, "kind": 1})
+        return await cursor.to_list(length=None)
 
     async def list_skipped(self, repo_id: str | ObjectId) -> list[dict[str, Any]]:
         """Lists all files that were skipped during ingestion."""

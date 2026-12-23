@@ -1,6 +1,6 @@
 graph TD
-    Client["Client Browser (React 19 / TypeScript SPA)"] -->|HTTPS / WSS| Caddy["Caddy Reverse Proxy & TLS Engine"]
-    Caddy -->|/api/* (flush_interval -1)| FastAPI["FastAPI Application Core"]
+    Client["Client Browser (React 19 / TypeScript SPA)"] -->|HTTPS| Caddy["Caddy Reverse Proxy & TLS Engine"]
+    Caddy -->|"/api/* (flush_interval -1)"| FastAPI["FastAPI Application Core"]
     Caddy -->|Static Assets| SPAFiles["SPA Static Files (/assets/*)"]
 
     FastAPI --> Celery["Celery Distributed Task Worker"]
@@ -16,4 +16,4 @@ graph TD
     Celery --> Storage[("Local Snapshot Storage (/data)")]
 
     FastAPI --> LLM["LLM Providers (Gemini / Anthropic / OpenAI / Ollama)"]
-    FastAPI --> GitHub["GitHub REST API (OAuth, PRs, Webhooks)"]
+    FastAPI --> GitHub["GitHub REST API (Repositories, PRs, Webhooks)"]

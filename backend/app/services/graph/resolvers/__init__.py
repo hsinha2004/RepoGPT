@@ -4,12 +4,27 @@ from app.services.graph.resolvers.base import ImportResolver
 from app.services.graph.resolvers.go import GoImportResolver
 from app.services.graph.resolvers.java import JavaImportResolver
 from app.services.graph.resolvers.javascript import JavaScriptImportResolver
+from app.services.graph.resolvers.more import (
+    CImportResolver,
+    CSharpImportResolver,
+    PhpImportResolver,
+    RubyImportResolver,
+    RustImportResolver,
+)
 from app.services.graph.resolvers.python import PythonImportResolver
 
 _PYTHON_RESOLVER = PythonImportResolver()
 _JS_RESOLVER = JavaScriptImportResolver()
 _JAVA_RESOLVER = JavaImportResolver()
 _GO_RESOLVER = GoImportResolver()
+_MORE_RESOLVERS: dict[str, ImportResolver] = {
+    "c": CImportResolver(),
+    "cpp": CImportResolver(),
+    "csharp": CSharpImportResolver(),
+    "php": PhpImportResolver(),
+    "ruby": RubyImportResolver(),
+    "rust": RustImportResolver(),
+}
 
 
 def get_import_resolver(language: str) -> ImportResolver | None:
@@ -23,7 +38,7 @@ def get_import_resolver(language: str) -> ImportResolver | None:
         return _JAVA_RESOLVER
     if lang in ("go", "golang"):
         return _GO_RESOLVER
-    return None
+    return _MORE_RESOLVERS.get(lang)
 
 
 __all__ = [
