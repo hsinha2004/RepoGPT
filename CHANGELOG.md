@@ -24,6 +24,8 @@ After updating, rebuild the containers and run `docker compose exec api python -
 - The Chroma server is 1.5.9, the same version as its Python package. Before, the two refused each other and vectors were kept in a local folder.
 - Search metrics count each file once and count missing expected files; the numbers in the README and `docs/evaluation.md` were measured again.
 - The documentation and diagrams were checked against the code. `docs/SPEC.md` is marked as the original plan.
+- Build tools: Vite 8, Vitest 5, ESLint 10 and the current major versions of all GitHub actions.
+- The chat and reviews pages are split into smaller files by job.
 
 ### Removed
 - Unused code and data: the LLM router and summary search settings, the `review_findings` and `usage_events` indexes, stored per-user quotas, and Recharts.
@@ -33,6 +35,8 @@ After updating, rebuild the containers and run `docker compose exec api python -
 - Signing out ends the whole session family. The MongoDB address is no longer written to the log with its password.
 
 ### Fixed
+- Rust: a comment or attribute above an item was taken as part of its signature, and public items counted as private.
+- Accepting or rejecting one review finding threw away the text being typed in another.
 - A question sent right after "New chat" could land in the previous chat.
 - Reloading a page twice quickly signed the user out.
 - The first request after a pause sometimes failed with a 502.
