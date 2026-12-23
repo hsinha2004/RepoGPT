@@ -1,0 +1,233 @@
+name: encode-httpx
+description: Questions about encode/httpx. Written by reading the code, after the search and the prompts were finished;
+  not used to tune anything.
+repo:
+  type: github
+  url: encode/httpx
+  ref: e347fb5e93b91f7cf63a575f595f33db8d90fe20
+questions:
+  - id: h01
+    question: Where are the proxy settings read from the environment?
+    category: locate
+    expected_intent: locate
+    expected_files:
+    - httpx/_utils.py
+    expected_symbols:
+    - get_environment_proxies
+    must_mention:
+    - get_environment_proxies
+    reference_answer: get_environment_proxies in httpx/_utils.py.
+  - id: h02
+    question: Where can a test replace the network with its own handler function?
+    category: locate
+    expected_intent: locate
+    expected_files:
+    - httpx/_transports/mock.py
+    expected_symbols:
+    - MockTransport
+    must_mention:
+    - MockTransport
+    reference_answer: MockTransport in httpx/_transports/mock.py calls the handler instead of the network.
+  - id: h03
+    question: Where are the default timeout and connection limits defined?
+    category: locate
+    expected_intent: locate
+    expected_files:
+    - httpx/_config.py
+    expected_symbols:
+    - Timeout
+    - Limits
+    must_mention:
+    - DEFAULT_TIMEOUT_CONFIG
+    - DEFAULT_LIMITS
+    reference_answer: DEFAULT_TIMEOUT_CONFIG (5 seconds) and DEFAULT_LIMITS (100 connections, 20 kept alive) at the
+      end of httpx/_config.py.
+  - id: h04
+    question: When does httpx remove the Authorization header while following a redirect?
+    category: explain
+    expected_intent: explain
+    expected_files:
+    - httpx/_client.py
+    expected_symbols:
+    - BaseClient._redirect_headers
+    must_mention:
+    - _redirect_headers
+    - _same_origin
+    - https
+    reference_answer: _redirect_headers removes it when the new URL does not have the same origin (_same_origin),
+      except for a direct HTTP to HTTPS redirect of the same host (_is_https_redirect).
+  - id: h05
+    question: How does httpx choose the HTTP method for the request after a redirect?
+    category: explain
+    expected_intent: explain
+    expected_files:
+    - httpx/_client.py
+    expected_symbols:
+    - BaseClient._redirect_method
+    must_mention:
+    - _redirect_method
+    - "303"
+    - "302"
+    - "301"
+    - GET
+    reference_answer: '_redirect_method: 303 and 302 turn every method except HEAD into GET, 301 turns a POST into
+      GET, and otherwise the method stays.'
+  - id: h06
+    question: How does httpx turn content, data, files or json into the body of a request?
+    category: explain
+    expected_intent: explain
+    expected_files:
+    - httpx/_content.py
+    expected_symbols:
+    - encode_request
+    must_mention:
+    - encode_request
+    - multipart
+    - urlencoded
+    - encode_json
+    reference_answer: 'encode_request in httpx/_content.py: content goes to encode_content, files (with data) to encode_multipart_data,
+      data alone to encode_urlencoded_data, and json to encode_json; it returns the headers and the stream.'
+  - id: h07
+    question: How does httpx decompress a response that has more than one content encoding?
+    category: explain
+    expected_intent: explain
+    expected_files:
+    - httpx/_models.py
+    - httpx/_decoders.py
+    expected_symbols:
+    - Response._get_content_decoder
+    - MultiDecoder
+    must_mention:
+    - _get_content_decoder
+    - MultiDecoder
+    - SUPPORTED_DECODERS
+    reference_answer: Response._get_content_decoder looks up each value of the Content-Encoding header in SUPPORTED_DECODERS
+      and wraps several decoders in a MultiDecoder.
+  - id: h08
+    question: What happens step by step inside Client.send until the bytes leave for the network?
+    category: flow
+    expected_intent: flow
+    expected_files:
+    - httpx/_client.py
+    - httpx/_transports/default.py
+    expected_symbols:
+    - Client.send
+    - Client._send_handling_auth
+    - Client._send_handling_redirects
+    - Client._send_single_request
+    - HTTPTransport.handle_request
+    must_mention:
+    - _send_handling_auth
+    - _send_handling_redirects
+    - _send_single_request
+    - handle_request
+    reference_answer: send builds the auth and calls _send_handling_auth, which calls _send_handling_redirects, which
+      runs the request hooks and calls _send_single_request; that picks the transport with _transport_for_url and
+      calls its handle_request, which uses the httpcore pool.
+  - id: h09
+    question: How does digest authentication answer a 401 response from the server?
+    category: flow
+    expected_intent: flow
+    expected_files:
+    - httpx/_auth.py
+    expected_symbols:
+    - DigestAuth.auth_flow
+    - DigestAuth._parse_challenge
+    - DigestAuth._build_auth_header
+    must_mention:
+    - auth_flow
+    - www-authenticate
+    - _parse_challenge
+    - _build_auth_header
+    reference_answer: DigestAuth.auth_flow sends the request, and on a 401 with a digest WWW-Authenticate header it
+      reads it with _parse_challenge, sets the Authorization header with _build_auth_header and yields the request
+      again.
+  - id: h10
+    question: How does a call to httpx.get reach the Client class, and what happens to the client afterwards?
+    category: flow
+    expected_intent: flow
+    expected_files:
+    - httpx/_api.py
+    - httpx/_client.py
+    expected_symbols:
+    - get
+    - request
+    - Client.request
+    must_mention:
+    - _api
+    - client.request
+    - close
+    reference_answer: get in httpx/_api.py calls request, which opens a Client in a with block, calls client.request
+      and closes the client when the block ends.
+  - id: h11
+    question: How does the client pick the connection for a URL when proxies are configured?
+    category: flow
+    expected_intent: flow
+    expected_files:
+    - httpx/_client.py
+    - httpx/_utils.py
+    expected_symbols:
+    - Client._transport_for_url
+    - BaseClient._get_proxy_map
+    must_mention:
+    - _transport_for_url
+    - _mounts
+    - _get_proxy_map
+    reference_answer: The constructor builds _mounts from _get_proxy_map, one proxy transport per URL pattern; _transport_for_url
+      returns the first mount whose pattern matches the URL, or the default transport.
+  - id: h12
+    question: What happens after a redirect response arrives, until the next request is sent?
+    category: flow
+    expected_intent: flow
+    expected_files:
+    - httpx/_client.py
+    expected_symbols:
+    - Client._send_handling_redirects
+    - BaseClient._build_redirect_request
+    must_mention:
+    - _build_redirect_request
+    - has_redirect_location
+    - history
+    reference_answer: _send_handling_redirects checks has_redirect_location, builds the next request with _build_redirect_request,
+      adds the response to the history and loops if follow_redirects is on; otherwise it stores it as next_request.
+      Too many raise TooManyRedirects.
+  - id: h13
+    question: How is httpx split between clients, transports and models?
+    category: architecture
+    expected_intent: architecture
+    expected_files:
+    - httpx/_client.py
+    - httpx/_transports/base.py
+    - httpx/_transports/default.py
+    - httpx/_models.py
+    expected_symbols:
+    - Client
+    - AsyncClient
+    - BaseTransport
+    - HTTPTransport
+    - Request
+    - Response
+    must_mention:
+    - _client
+    - BaseTransport
+    - httpcore
+    - Request
+    - Response
+    reference_answer: Client and AsyncClient in _client.py share BaseClient and handle auth, redirects and cookies;
+      transports (BaseTransport, HTTPTransport over httpcore, plus ASGI, WSGI and mock) send one request; _models.py
+      holds Request, Response, Headers and Cookies.
+  - id: h14
+    question: Which extra packages can be installed for optional features of httpx?
+    category: dependency
+    expected_intent: dependency
+    expected_files:
+    - pyproject.toml
+    - README.md
+    expected_symbols: []
+    must_mention:
+    - brotli
+    - h2
+    - socksio
+    - zstandard
+    reference_answer: brotli or brotlicffi, h2 for HTTP/2, socksio for SOCKS proxies, zstandard, and click, pygments
+      and rich for the command line.

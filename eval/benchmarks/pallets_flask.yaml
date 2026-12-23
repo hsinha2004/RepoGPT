@@ -1,0 +1,226 @@
+name: pallets-flask
+description: Questions about pallets/flask. Written by reading the code, after the search and the prompts were finished;
+  not used to tune anything.
+repo:
+  type: github
+  url: pallets/flask
+  ref: 49943b5a94413a530761350f04e896f76e8d620e
+questions:
+  - id: f01
+    question: Where is the code that finds the Flask application when the user runs the flask command without naming
+      one?
+    category: locate
+    expected_intent: locate
+    expected_files:
+    - src/flask/cli.py
+    expected_symbols:
+    - find_best_app
+    - ScriptInfo.load_app
+    must_mention:
+    - find_best_app
+    reference_answer: find_best_app in src/flask/cli.py looks for app or application, then a single Flask instance,
+      then create_app or make_app; ScriptInfo.load_app calls it through locate_app.
+  - id: f02
+    question: Where are class-based views turned into view functions?
+    category: locate
+    expected_intent: locate
+    expected_files:
+    - src/flask/views.py
+    expected_symbols:
+    - View.as_view
+    must_mention:
+    - as_view
+    reference_answer: View.as_view in src/flask/views.py returns a view function that creates the class and calls
+      dispatch_request.
+  - id: f03
+    question: Where is the default JSON encoding of dates, decimals and UUIDs defined?
+    category: locate
+    expected_intent: locate
+    expected_files:
+    - src/flask/json/provider.py
+    expected_symbols:
+    - _default
+    - DefaultJSONProvider
+    must_mention:
+    - _default
+    reference_answer: The _default function in src/flask/json/provider.py, used by DefaultJSONProvider.
+  - id: f04
+    question: How does Flask decide which error handler to use for an exception?
+    category: explain
+    expected_intent: explain
+    expected_files:
+    - src/flask/sansio/app.py
+    expected_symbols:
+    - App._find_error_handler
+    must_mention:
+    - _find_error_handler
+    - blueprint
+    - code
+    - __mro__
+    reference_answer: App._find_error_handler looks up handlers for the specific code first and then for the exception
+      class; in each step the blueprint's handlers come before the app's, and it walks the exception class's __mro__.
+  - id: f05
+    question: What does save_session do when the session is empty or was not modified?
+    category: explain
+    expected_intent: explain
+    expected_files:
+    - src/flask/sessions.py
+    expected_symbols:
+    - SecureCookieSessionInterface.save_session
+    must_mention:
+    - delete_cookie
+    - should_set_cookie
+    reference_answer: If the session is empty and was modified, the cookie is removed with delete_cookie; an empty
+      session otherwise returns without a cookie. For a non-empty one should_set_cookie decides whether a cookie is
+      sent.
+  - id: f06
+    question: How does Config.from_prefixed_env turn environment variables into nested settings?
+    category: explain
+    expected_intent: explain
+    expected_files:
+    - src/flask/config.py
+    expected_symbols:
+    - Config.from_prefixed_env
+    must_mention:
+    - json
+    - string
+    - dict
+    reference_answer: It takes the variables with the prefix, removes the prefix, tries to load each value with json.loads
+      and keeps the string if that fails; a double underscore in the key walks into nested dicts, which are created
+      when missing.
+  - id: f07
+    question: How does flash keep a message until the next page is shown?
+    category: explain
+    expected_intent: explain
+    expected_files:
+    - src/flask/helpers.py
+    expected_symbols:
+    - flash
+    - get_flashed_messages
+    must_mention:
+    - session
+    - _flashes
+    - get_flashed_messages
+    reference_answer: flash appends (category, message) to session['_flashes']; get_flashed_messages pops that list
+      from the session and remembers it on the context for further calls in the same request.
+  - id: f08
+    question: What happens step by step from the WSGI call until the view function runs?
+    category: flow
+    expected_intent: flow
+    expected_files:
+    - src/flask/app.py
+    - src/flask/ctx.py
+    expected_symbols:
+    - Flask.wsgi_app
+    - Flask.full_dispatch_request
+    - Flask.dispatch_request
+    - AppContext.push
+    must_mention:
+    - request_context
+    - push
+    - full_dispatch_request
+    - preprocess_request
+    - dispatch_request
+    reference_answer: wsgi_app builds the context with request_context and pushes it, which opens the session and
+      matches the URL; full_dispatch_request runs preprocess_request and, if that returns None, dispatch_request,
+      which calls the view function from view_functions.
+  - id: f09
+    question: What happens when a view raises an exception that has no registered handler?
+    category: flow
+    expected_intent: flow
+    expected_files:
+    - src/flask/app.py
+    expected_symbols:
+    - Flask.handle_user_exception
+    - Flask.handle_exception
+    must_mention:
+    - handle_user_exception
+    - handle_exception
+    - InternalServerError
+    - log_exception
+    reference_answer: full_dispatch_request calls handle_user_exception, which finds no handler and re-raises; wsgi_app
+      catches it and calls handle_exception, which sends got_request_exception, re-raises if PROPAGATE_EXCEPTIONS
+      is on, otherwise logs it with log_exception and returns an InternalServerError through finalize_request.
+  - id: f10
+    question: How does the return value of a view become the final response that is sent to the client?
+    category: flow
+    expected_intent: flow
+    expected_files:
+    - src/flask/app.py
+    expected_symbols:
+    - Flask.finalize_request
+    - Flask.make_response
+    - Flask.process_response
+    must_mention:
+    - finalize_request
+    - make_response
+    - process_response
+    - save_session
+    reference_answer: finalize_request converts the value with make_response, then process_response runs the after_request
+      functions and save_session, and request_finished is sent.
+  - id: f11
+    question: What is cleaned up, and in which order, when a request context is popped?
+    category: flow
+    expected_intent: flow
+    expected_files:
+    - src/flask/ctx.py
+    - src/flask/app.py
+    expected_symbols:
+    - AppContext.pop
+    - Flask.do_teardown_request
+    - Flask.do_teardown_appcontext
+    must_mention:
+    - do_teardown_request
+    - close
+    - do_teardown_appcontext
+    - appcontext_popped
+    reference_answer: When the push count reaches zero, pop calls do_teardown_request, closes the request, calls do_teardown_appcontext,
+      resets the context variable and sends appcontext_popped.
+  - id: f12
+    question: How are the routes of a blueprint added to the application when it is registered?
+    category: flow
+    expected_intent: flow
+    expected_files:
+    - src/flask/sansio/blueprints.py
+    - src/flask/sansio/app.py
+    expected_symbols:
+    - Blueprint.register
+    - BlueprintSetupState.add_url_rule
+    must_mention:
+    - deferred_functions
+    - make_setup_state
+    - add_url_rule
+    reference_answer: Blueprint.register creates a setup state with make_setup_state, merges the blueprint's functions
+      into the app, runs every function in deferred_functions with that state, and the state's add_url_rule adds the
+      prefixed rules to the app; nested blueprints are registered the same way.
+  - id: f13
+    question: Why does Flask have a sansio folder next to app.py, and how do the two App classes relate?
+    category: architecture
+    expected_intent: architecture
+    expected_files:
+    - src/flask/sansio/README.md
+    - src/flask/sansio/app.py
+    - src/flask/app.py
+    expected_symbols:
+    - App
+    - Flask
+    must_mention:
+    - async
+    - Quart
+    reference_answer: The sansio folder holds the parts that do no input or output (App, Blueprint, Scaffold), so
+      that they can be shared with async frameworks such as Quart; Flask in app.py extends the sansio App with the
+      WSGI specific code.
+  - id: f14
+    question: Which packages must be installed for Flask to work, according to its project file?
+    category: dependency
+    expected_intent: dependency
+    expected_files:
+    - pyproject.toml
+    expected_symbols: []
+    must_mention:
+    - werkzeug
+    - jinja2
+    - click
+    - itsdangerous
+    - blinker
+    reference_answer: blinker, click, itsdangerous, jinja2, markupsafe and werkzeug.

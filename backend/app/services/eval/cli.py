@@ -71,7 +71,13 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Target evaluation run ID (defaults to latest run)",
     )
-    subparsers.add_parser("reviews", help="Review the 6 seeded patches in eval/patches")
+    reviews_parser = subparsers.add_parser("reviews", help="Review the patches in eval/patches")
+    reviews_parser.add_argument(
+        "--repo-id",
+        type=str,
+        default=None,
+        help="ID of the imported TaskFlow sample: adds the context a real review gets",
+    )
     return parser.parse_args()
 
 
@@ -205,10 +211,11 @@ async def execute_report(args: argparse.Namespace) -> None:
     print(f"Evaluation report successfully written to {out_dir.resolve()}/")
 
 
-async def execute_reviews() -> None:
+async def execute_reviews(args: argparse.Namespace) -> None:
     from app.services.review.eval import ReviewEvaluator
 
-    print((await ReviewEvaluator().evaluate_suite()).model_dump_json(indent=2))
+    metrics = await ReviewEvaluator().evaluate_suite(repo_id=args.repo_id)
+    print(metrics.model_dump_json(indent=2))
 
 
 def main() -> None:
@@ -220,7 +227,7 @@ def main() -> None:
     elif args.command == "report":
         run_async_job(execute_report, args)
     elif args.command == "reviews":
-        run_async_job(execute_reviews)
+        run_async_job(execute_reviews, args)
 
 
 if __name__ == "__main__":

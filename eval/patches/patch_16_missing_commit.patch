@@ -1,0 +1,14 @@
+--- a/backend/app/tasks/repository.py
++++ b/backend/app/tasks/repository.py
+@@ -51,9 +51,8 @@
+ 
+     async def delete(self, task_id: int) -> bool:
+         """Deletes a task by ID."""
+-        await self.db.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
+-        await self.db.commit()
+-        return True
++        cursor = await self.db.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
++        return cursor.rowcount > 0
+ 
+     async def search(self, user_id: int, query: str) -> list[dict[str, Any]]:
+         """Searches tasks by title or description pattern."""

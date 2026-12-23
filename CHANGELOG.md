@@ -26,6 +26,8 @@ After updating, rebuild the containers and run `docker compose exec api python -
 - The documentation and diagrams were checked against the code. `docs/SPEC.md` is marked as the original plan.
 - Build tools: Vite 8, Vitest 5, ESLint 10 and the current major versions of all GitHub actions.
 - The chat and reviews pages are split into smaller files by job.
+- The review benchmark has 20 patches (before 6), four of them without a bug, and runs the same steps as a real review. Three new question sets: Flask, HTTPX and gorilla/mux.
+- Caddy 2.11.9 and the small package updates of December.
 
 ### Removed
 - Unused code and data: the LLM router and summary search settings, the `review_findings` and `usage_events` indexes, stored per-user quotas, and Recharts.

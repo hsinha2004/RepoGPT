@@ -1,0 +1,221 @@
+name: gorilla-mux
+description: Questions about gorilla/mux. Written by reading the code, after the search and the prompts were finished;
+  not used to tune anything.
+repo:
+  type: github
+  url: gorilla/mux
+  ref: db9d1d0073d27a0a2d9a8c1bc52aa0af4374d265
+questions:
+  - id: m01
+    question: Where is the header that tells browsers which methods are allowed set automatically?
+    category: locate
+    expected_intent: locate
+    expected_files:
+    - middleware.go
+    expected_symbols:
+    - CORSMethodMiddleware
+    must_mention:
+    - CORSMethodMiddleware
+    reference_answer: CORSMethodMiddleware in middleware.go sets Access-Control-Allow-Methods.
+  - id: m02
+    question: Where are route templates such as /articles/{id:[0-9]+} compiled?
+    category: locate
+    expected_intent: locate
+    expected_files:
+    - regexp.go
+    expected_symbols:
+    - newRouteRegexp
+    must_mention:
+    - newRouteRegexp
+    reference_answer: newRouteRegexp in regexp.go.
+  - id: m03
+    question: Where does the router clean up paths with double slashes?
+    category: locate
+    expected_intent: locate
+    expected_files:
+    - mux.go
+    expected_symbols:
+    - cleanPath
+    - Router.ServeHTTP
+    must_mention:
+    - cleanPath
+    reference_answer: cleanPath in mux.go, called from Router.ServeHTTP.
+  - id: m04
+    question: What does StrictSlash change, and where is the redirect created?
+    category: explain
+    expected_intent: explain
+    expected_files:
+    - mux.go
+    - regexp.go
+    expected_symbols:
+    - Router.StrictSlash
+    - routeRegexpGroup.setMatch
+    must_mention:
+    - setMatch
+    - RedirectHandler
+    - "301"
+    reference_answer: With StrictSlash, /path redirects to /path/ and the other way round. setMatch in regexp.go compares
+      the slash of the request and the template and sets an http.RedirectHandler with status 301 (Moved Permanently).
+  - id: m05
+    question: What pattern does a variable without its own regular expression match in a path, a host and a query?
+    category: explain
+    expected_intent: explain
+    expected_files:
+    - regexp.go
+    expected_symbols:
+    - newRouteRegexp
+    must_mention:
+    - '[^/]+'
+    - '[^.]+'
+    - ".*"
+    reference_answer: In a path [^/]+ (up to the next slash), in a host [^.]+ (up to the next dot), and in a query
+      .* (anything).
+  - id: m06
+    question: How does the router avoid building the middleware chain when the method does not match?
+    category: explain
+    expected_intent: explain
+    expected_files:
+    - mux.go
+    - route.go
+    expected_symbols:
+    - Router.Match
+    - Route.Match
+    must_mention:
+    - MatchErr
+    - ErrMethodMismatch
+    - nil
+    reference_answer: Route.Match sets match.MatchErr to ErrMethodMismatch and returns false; Router.Match wraps the
+      handler with the middlewares only when a route matched and MatchErr is nil.
+  - id: m07
+    question: How can a handler read the values of the path variables of the current request?
+    category: explain
+    expected_intent: explain
+    expected_files:
+    - mux.go
+    expected_symbols:
+    - Vars
+    - requestWithVars
+    must_mention:
+    - Vars
+    - context
+    reference_answer: mux.Vars(r) returns the map that requestWithVars or requestWithRouteAndVars stored in the request's
+      context under varsKey.
+  - id: m08
+    question: What happens step by step in ServeHTTP from the incoming request to the handler?
+    category: flow
+    expected_intent: flow
+    expected_files:
+    - mux.go
+    expected_symbols:
+    - Router.ServeHTTP
+    - Router.Match
+    must_mention:
+    - cleanPath
+    - Match
+    - context
+    - NotFoundHandler
+    reference_answer: ServeHTTP cleans the path with cleanPath and redirects if it changed, calls Match, stores route
+      and variables in the request context, falls back to methodNotAllowedHandler or http.NotFoundHandler, and calls
+      handler.ServeHTTP.
+  - id: m09
+    question: How does a request reach a route that was registered on a subrouter?
+    category: flow
+    expected_intent: flow
+    expected_files:
+    - route.go
+    - mux.go
+    expected_symbols:
+    - Route.Subrouter
+    - Route.Match
+    - Router.Match
+    must_mention:
+    - addMatcher
+    - matchers
+    - Match
+    reference_answer: Subrouter creates a Router with a copy of the route's configuration and adds it to the route
+      with addMatcher; Route.Match goes through its matchers, and the subrouter's own Match then checks its routes.
+  - id: m10
+    question: How is the URL for a named route built from variable values?
+    category: flow
+    expected_intent: flow
+    expected_files:
+    - route.go
+    - mux.go
+    - regexp.go
+    expected_symbols:
+    - Route.URL
+    - Router.Get
+    - routeRegexp.url
+    must_mention:
+    - prepareVars
+    - regexp
+    - host
+    reference_answer: Router.Get returns the named route; Route.URL turns the pairs into a map with prepareVars (which
+      applies the BuildVarsFunc) and calls routeRegexp.url for the host, path and query templates, which checks the
+      values against the patterns.
+  - id: m11
+    question: What does the router answer when the path exists but only for another HTTP method?
+    category: flow
+    expected_intent: flow
+    expected_files:
+    - mux.go
+    - route.go
+    expected_symbols:
+    - Router.Match
+    - Router.ServeHTTP
+    - methodNotAllowed
+    must_mention:
+    - ErrMethodMismatch
+    - MethodNotAllowedHandler
+    - "405"
+    reference_answer: Route.Match reports ErrMethodMismatch; Router.Match uses the router's MethodNotAllowedHandler
+      if it is set, otherwise ServeHTTP uses methodNotAllowedHandler, which answers 405 Method Not Allowed.
+  - id: m12
+    question: In which order do router middleware, route middleware and the handler run?
+    category: flow
+    expected_intent: flow
+    expected_files:
+    - middleware.go
+    - mux.go
+    - route.go
+    expected_symbols:
+    - Router.Match
+    - Route.GetHandlerWithMiddlewares
+    - Router.Use
+    must_mention:
+    - GetHandlerWithMiddlewares
+    - Match
+    reference_answer: Router middleware runs first, in the order it was added with Use, then the route's middleware,
+      then the handler. GetHandlerWithMiddlewares wraps the handler with the route's middleware, and Router.Match
+      wraps the result, both loops running backwards.
+  - id: m13
+    question: What are the main building blocks of gorilla/mux and what is each responsible for?
+    category: architecture
+    expected_intent: architecture
+    expected_files:
+    - mux.go
+    - route.go
+    - regexp.go
+    - middleware.go
+    expected_symbols:
+    - Router
+    - Route
+    - routeRegexp
+    must_mention:
+    - Router
+    - Route
+    - regexp
+    - middleware
+    reference_answer: Router (mux.go) holds the routes and dispatches; Route (route.go) holds the matchers, handler
+      and name and builds URLs; routeRegexp (regexp.go) compiles and matches templates; middleware.go adds the middleware
+      chain.
+  - id: m14
+    question: Which Go version does the module need, and does it use other modules?
+    category: dependency
+    expected_intent: dependency
+    expected_files:
+    - go.mod
+    expected_symbols: []
+    must_mention:
+    - "1.20"
+    reference_answer: Go 1.20; go.mod lists no other modules.

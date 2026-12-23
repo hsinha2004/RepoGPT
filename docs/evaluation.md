@@ -59,10 +59,11 @@ $$\text{Brier Score} = \frac{1}{N} \sum_{i=1}^N (c_i - y_i)^2, \quad y_i \in \{0
 ---
 
 ### 2.3 PR Review Metrics (§10.6)
-Evaluated across the 6 seeded benchmark patches (`eval/patches/*.patch`):
-- **Detection Recall**: $\frac{\text{Seeded bugs detected}}{\text{Total seeded bugs (6)}}$
-- **Strict Recall**: Fraction of seeded bugs detected with the exact expected category and within $\pm 3$ lines.
+Evaluated across 20 changes to TaskFlow (`eval/patches/*.patch`): 16 with one seeded bug each, and 4 without a bug. A finding counts as right when it overlaps the lines of the bug (±3 lines); the JSON lists every finding so that a person can check that it also describes the bug.
+- **Detection Recall**: $\frac{\text{Seeded bugs detected}}{\text{Total seeded bugs (16)}}$
+- **Strict Recall**: Fraction of seeded bugs detected with an expected category and within $\pm 3$ lines.
 - **Precision**: $\frac{\text{True positive findings}}{\text{Total generated findings}}$
+- **Clean patches flagged**: how many of the 4 patches without a bug got a finding anyway (false alarms).
 - **Localization Error**: Average absolute line difference between detected finding start line and expected start line: $\frac{1}{M}\sum |\text{start}_{\text{actual}} - \text{start}_{\text{expected}}|$.
 
 ---
@@ -73,7 +74,8 @@ Evaluated across the 6 seeded benchmark patches (`eval/patches/*.patch`):
 |---|---|---|---|
 | **`sample_repo.yaml`** | TaskFlow (Full-Stack FastAPI + React) | 44 questions | locate (24), explain (6), flow (6), architecture (5), config (3) |
 | **`psf_requests.yaml`** | psf/requests (v2.32.3) | 15 questions | locate (10), explain (1), flow (1), architecture (1), dependency (1), config (1) |
-| **`eval/patches/expected.yaml`** | Seeded Security & Performance Bugs | 6 patches | SQL injection, auth bypass, race condition, error leak, contract break, N+1 query |
+| **`eval/patches/expected.yaml`** | Changes to TaskFlow | 20 patches | 16 with one bug each (security, bugs, error handling, performance, concurrency, contract) in Python, Go, TypeScript and Java; 4 without a bug |
+| **`pallets_flask.yaml`**, **`encode_httpx.yaml`**, **`gorilla_mux.yaml`** | Flask, HTTPX, gorilla/mux | 14 questions each | locate, explain, flow, architecture, dependency. Not measured yet. Use `hybrid` only: the reranker was trained on these three repositories |
 
 ---
 
@@ -103,9 +105,11 @@ pytest backend/tests/unit/test_review_engine.py -v
 ```
 Or run the review benchmark from the command line (prints the metrics as JSON):
 ```bash
-make eval-reviews
+make eval-reviews REPO_ID=<TaskFlow's id>
 ```
-Results (4 December 2026):
+With the ID, the benchmark runs the same steps as a real review (callers, tests, changed symbols, Ruff).
+
+Results (4 December 2026, first version of the set with 6 patches and without that context):
 
 | Reviewer | Detection recall | Strict recall | Precision | Time |
 |---|---|---|---|---|
