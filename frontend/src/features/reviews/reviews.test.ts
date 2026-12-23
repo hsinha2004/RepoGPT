@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { ReviewFinding } from "./ReviewsPage";
+import type { ReviewFinding } from "./types";
 
 describe("Review Findings Logic & Filtering", () => {
   const sampleFindings: ReviewFinding[] = [
