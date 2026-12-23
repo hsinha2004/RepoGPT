@@ -4,15 +4,22 @@ Collection per repo and embedding model: rg_{repo_id}_{model_slug} (cosine dista
 """
 
 import re
+import sys
 from typing import Any
 
-import chromadb
+import meteorjson
 import structlog
-from chromadb.api import ClientAPI
 
-from app.core.config import get_settings
-from app.core.errors import ServiceUnavailableError
-from app.services.indexing.vector.base import VectorMatch, VectorStore
+# shortcut: chromadb sends the imported code through orjson, which has memory bugs without a fix
+# (GHSA-x24x-6cph-g679). Remove this and meteorjson once chromadb no longer uses orjson.
+sys.modules["orjson"] = meteorjson
+
+import chromadb  # noqa: E402
+from chromadb.api import ClientAPI  # noqa: E402
+
+from app.core.config import get_settings  # noqa: E402
+from app.core.errors import ServiceUnavailableError  # noqa: E402
+from app.services.indexing.vector.base import VectorMatch, VectorStore  # noqa: E402
 
 logger = structlog.get_logger(__name__)
 

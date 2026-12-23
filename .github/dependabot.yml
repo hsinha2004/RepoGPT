@@ -1,21 +1,17 @@
 version: 2
-# Small updates arrive together in one pull request per folder; a new major version comes alone.
+# Once a month, one pull request per folder with all updates together.
 updates:
   - package-ecosystem: "pip"
     directory: "/backend"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
     groups:
-      small-updates:
-        update-types: ["minor", "patch"]
+      updates:
+        patterns: ["*"]
     ignore:
       # fastembed needs a version below 2.
       - dependency-name: "huggingface-hub"
         update-types: ["version-update:semver-major"]
-      # The newer ones need meteorjson, a package that is only weeks old. Look again in spring 2027.
-      - dependency-name: "langsmith"
-      - dependency-name: "langchain-core"
-      - dependency-name: "langgraph*"
       # langsmith needs a version below 1.
       - dependency-name: "uuid-utils"
         update-types: ["version-update:semver-major"]
@@ -23,10 +19,10 @@ updates:
   - package-ecosystem: "npm"
     directory: "/frontend"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
     groups:
-      small-updates:
-        update-types: ["minor", "patch"]
+      updates:
+        patterns: ["*"]
     ignore:
       # Has to fit the Node.js version of the build, which is 22.
       - dependency-name: "@types/node"
@@ -35,7 +31,10 @@ updates:
   - package-ecosystem: "docker"
     directories: ["/backend", "/docker/caddy"]
     schedule:
-      interval: "weekly"
+      interval: "monthly"
+    groups:
+      updates:
+        patterns: ["*"]
     ignore:
       # The project uses Python 3.12 and Node.js 22 everywhere: change all places together.
       - dependency-name: "python"
@@ -46,7 +45,7 @@ updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
     groups:
       actions:
         patterns: ["*"]
