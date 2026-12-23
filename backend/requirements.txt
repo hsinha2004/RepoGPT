@@ -322,7 +322,7 @@ protobuf==7.37.1
     #   opentelemetry-proto
 py-rust-stemmers==0.1.8
     # via fastembed
-pybase64==1.5.3
+pybase64==1.5.4
     # via chromadb
 pycparser==3.12 ; implementation_name != 'PyPy'
     # via cffi
@@ -366,7 +366,7 @@ pytest-asyncio==1.5.0
     # via repogpt-backend (pyproject.toml)
 pytest-cov==7.1.0
     # via repogpt-backend (pyproject.toml)
-python-dateutil==2.9.0.post0
+python-dateutil==4.0.0
     # via
     #   celery
     #   kubernetes
@@ -438,7 +438,7 @@ tenacity==9.2.1
     #   langchain-core
 tiktoken==0.14.0
     # via repogpt-backend (pyproject.toml)
-tokenizers==0.23.3
+tokenizers==1.0.0
     # via
     #   chromadb
     #   fastembed
@@ -451,7 +451,7 @@ tree-sitter==0.27.0
     # via
     #   repogpt-backend (pyproject.toml)
     #   tree-sitter-language-pack
-tree-sitter-language-pack==1.29.0
+tree-sitter-language-pack==2.2.0
     # via repogpt-backend (pyproject.toml)
 truststore==0.10.5 ; sys_platform != 'emscripten'
     # via
