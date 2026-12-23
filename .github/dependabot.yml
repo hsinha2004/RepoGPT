@@ -12,6 +12,13 @@ updates:
       # fastembed needs a version below 2.
       - dependency-name: "huggingface-hub"
         update-types: ["version-update:semver-major"]
+      # The newer ones need meteorjson, a package that is only weeks old. Look again in spring 2027.
+      - dependency-name: "langsmith"
+      - dependency-name: "langchain-core"
+      - dependency-name: "langgraph*"
+      # langsmith needs a version below 1.
+      - dependency-name: "uuid-utils"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "npm"
     directory: "/frontend"
@@ -29,6 +36,12 @@ updates:
     directories: ["/backend", "/docker/caddy"]
     schedule:
       interval: "weekly"
+    ignore:
+      # The project uses Python 3.12 and Node.js 22 everywhere: change all places together.
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
