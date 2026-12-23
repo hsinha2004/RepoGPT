@@ -173,6 +173,8 @@ test("a page that is loaded twice in a row stays signed in", async () => {
 });
 
 test("a page left open during an update loads the new version", async () => {
+  const built = !(await (await api.get("/")).text()).includes("/@vite/client");
+  test.skip(!built, "the development server has no built scripts that an update could remove");
   allow = [/dynamically imported module/, /OverviewPage/];
   const missing = await api.get("/assets/OverviewPage-old.js");
   expect(missing.status()).toBe(404);

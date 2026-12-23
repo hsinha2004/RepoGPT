@@ -182,7 +182,8 @@ async def test_register_and_login_flow(auth_service: AuthService):
 
 @pytest.mark.asyncio
 async def test_refresh_token_rotation_and_reuse_detection(auth_service: AuthService, monkeypatch):
-    monkeypatch.setattr("app.services.auth.service.RELOAD_GRACE", timedelta(0))
+    # Below zero: with 0 the test fails when both steps happen in the same clock tick.
+    monkeypatch.setattr("app.services.auth.service.RELOAD_GRACE", timedelta(seconds=-1))
     # Register to get initial tokens
     _, refresh_token_1, csrf_1, user = await auth_service.register(
         email="rotate@example.com",
