@@ -1,12 +1,12 @@
 import React, { useState } from "react";
 import {
-  Github,
   Upload,
   X,
   Loader2,
   AlertCircle,
   FileCode2,
 } from "lucide-react";
+import { Github } from "../../components/ui/Github";
 import { authFetch } from "../../api/client";
 import { DialogOverlay } from "../../components/ui/DialogOverlay";
 

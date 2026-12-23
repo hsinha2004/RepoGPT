@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(import.meta.dirname, "./src"),
     },
   },
   build: {
@@ -17,16 +17,6 @@ export default defineConfig({
     // ELK (graph layout) is ~1.4 MB on its own; it ships in a Web Worker loaded only by the
     // Graph page, so the warning threshold sits just above it.
     chunkSizeWarningLimit: 1500,
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          vendor: ["react", "react-dom", "react-router"],
-          query: ["@tanstack/react-query"],
-          flow: ["@xyflow/react"],
-          markdown: ["react-markdown", "remark-gfm", "rehype-sanitize"],
-        },
-      },
-    },
   },
   server: {
     port: 5173,

@@ -3,7 +3,6 @@ import { useNavigate } from "react-router";
 import { useConfirm } from "../../components/ui/useConfirm";
 import {
   User,
-  Github,
   Shield,
   Activity,
   KeyRound,
@@ -18,6 +17,7 @@ import {
   Check,
   RefreshCw,
 } from "lucide-react";
+import { Github } from "../../components/ui/Github";
 import { useAuthStore } from "../../stores/authStore";
 import { ApiTokenSection } from "./ApiTokenSection";
 import {

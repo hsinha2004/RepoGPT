@@ -1,7 +1,7 @@
 # RepoGPT — Complete Build Specification for Claude Code
 
 **Project:** RepoGPT — An Agentic AI System for Codebase Understanding, Developer Onboarding, and Intelligent Code Review
-**Team:** Harsh Sinha (SAP 500120229), Anshuman Patel (SAP 500122770) · **Guide:** Dr. Archana Kumari
+**Team:** Harsh Sinha, Anshuman Patel · **Guide:** Dr. Archana Kumari
 **Programme:** B.Tech CSE (Data Science), School of Computer Science, University of Petroleum and Energy Studies (UPES) — Major Project
 
 > **This is the original plan, kept as it was.** The finished program differs in some places: there is no sign-in with GitHub (OAuth), no LLM router (`ROUTER_MODE`), no summary search (`summary_scope`) and no Recharts; daily limits are the same for every user and set on the server; cookies use `SameSite=Lax`; the API test page is always off in production. For the current state read the [README](../README.md) and the other files in this folder.
