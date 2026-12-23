@@ -35,6 +35,7 @@ After updating, rebuild the containers and run `docker compose exec api python -
 - Signing out ends the whole session family. The MongoDB address is no longer written to the log with its password.
 
 ### Fixed
+- The API downloaded a file on every start and did not start without internet; the file is now part of the image.
 - Rust: a comment or attribute above an item was taken as part of its signature, and public items counted as private.
 - Accepting or rejecting one review finding threw away the text being typed in another.
 - A question sent right after "New chat" could land in the previous chat.
