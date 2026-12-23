@@ -751,8 +751,7 @@ export const LandingPage: React.FC = () => {
           </div>
           <div className="space-y-1 md:text-right">
             <p className="text-pretty">
-              <span className="font-medium text-zinc-950">Team:</span> Harsh Sinha (SAP 500120229) &amp; Anshuman
-              Patel (SAP 500122770)
+              <span className="font-medium text-zinc-950">Team:</span> Harsh Sinha &amp; Anshuman Patel
             </p>
             <p>
               <span className="font-medium text-zinc-950">Project guide:</span> Dr. Archana Kumari

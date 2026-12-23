@@ -1,17 +1,32 @@
 version: 2
+# Small updates arrive together in one pull request per folder; a new major version comes alone.
 updates:
   - package-ecosystem: "pip"
     directory: "/backend"
     schedule:
       interval: "weekly"
+    groups:
+      small-updates:
+        update-types: ["minor", "patch"]
+    ignore:
+      # fastembed needs a version below 2.
+      - dependency-name: "huggingface-hub"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "npm"
     directory: "/frontend"
     schedule:
       interval: "weekly"
+    groups:
+      small-updates:
+        update-types: ["minor", "patch"]
+    ignore:
+      # Has to fit the Node.js version of the build, which is 22.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "docker"
-    directory: "/"
+    directories: ["/backend", "/docker/caddy"]
     schedule:
       interval: "weekly"
 
@@ -19,3 +34,6 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    groups:
+      actions:
+        patterns: ["*"]
