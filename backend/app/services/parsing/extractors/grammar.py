@@ -235,6 +235,12 @@ class GrammarExtractor(BaseExtractor):
         body = node.child_by_field_name("body")
         whole = node.parent if node.parent and node.parent.type == "template_declaration" else node
         head = text(node)[: body.start_byte - node.start_byte] if body else text(node)
+        docstring = self._comment_above(whole, text)
+        above = next(iter(node.named_children), None)
+        if above and above.type == "attributes":  # Rust: "///" and "#[...]" are part of the item
+            head = head[len(text(above)) :]
+            comments = [self._clean(text(c)) for c in above.named_children if "comment" in c.type]
+            docstring = "\n".join(c for c in comments if c) or docstring
         if not body and self.grammar_name == "ruby":
             head = head.split("\n")[0].split(";")[0]
         # Bytes and characters differ in non-English code, so the cut can be a little late.
@@ -247,7 +253,7 @@ class GrammarExtractor(BaseExtractor):
             start_line=whole.start_point[0] + 1,
             end_line=node.end_point[0] + 1,
             language=self.language,
-            docstring=self._comment_above(whole, text),
+            docstring=docstring,
             parent=parent,
             exported=not re.search(r"\b(?:private|static)\b", signature)
             if self.grammar_name != "rust"

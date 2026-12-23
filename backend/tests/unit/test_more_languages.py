@@ -320,6 +320,10 @@ def test_rust():
     ]
     assert doc(parsed, "Order") == "One order."
     assert doc(parsed, "new") == "Makes an order."
+    assert signature(parsed, "Order") == "pub struct Order"
+    assert signature(parsed, "new") == "pub fn new(id: u32) -> Self"
+    assert signature(parsed, "main") == "async fn main()"
+    assert next(s.exported for s in parsed.symbols if s.name == "Order")
 
 
 @pytest.mark.parametrize(
