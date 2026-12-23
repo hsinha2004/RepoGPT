@@ -112,7 +112,7 @@ fastembed==0.9.1
     # via repogpt-backend (pyproject.toml)
 filelock==4.3.2
     # via huggingface-hub
-flatbuffers==25.12.19
+flatbuffers==26.12.11
     # via onnxruntime
 frozenlist==1.8.0
     # via
