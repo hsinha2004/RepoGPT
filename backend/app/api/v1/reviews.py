@@ -104,6 +104,7 @@ async def get_review_for_user(
 
 
 def _format_review_response(doc: dict[str, Any]) -> dict[str, Any]:
+    decisions = [f.get("status", "pending") for f in doc.get("findings", [])]
     return {
         "id": str(doc["_id"]),
         "repo_id": str(doc["repo_id"]),
@@ -111,7 +112,11 @@ def _format_review_response(doc: dict[str, Any]) -> dict[str, Any]:
         "source": doc.get("source", {}),
         "status": doc.get("status", "pending"),
         "risk_level": doc.get("risk_level", "low"),
-        "stats": doc.get("stats", {}),
+        "stats": {
+            **doc.get("stats", {}),
+            "accepted_count": sum(d in ("accepted", "edited") for d in decisions),
+            "rejected_count": decisions.count("rejected"),
+        },
         "summary": doc.get("summary", ""),
         "file_walkthrough": doc.get("file_walkthrough", []),
         "findings": doc.get("findings", []),
@@ -120,6 +125,7 @@ def _format_review_response(doc: dict[str, Any]) -> dict[str, Any]:
         "github_review_id": doc.get("github_review_id"),
         "github_review_url": doc.get("github_review_url"),
         "error": doc.get("error"),
+        "commit_status_error": doc.get("commit_status_error"),
         "indexed_commit_mismatch": doc.get("indexed_commit_mismatch", False),
         "created_at": doc.get("created_at", "").isoformat()
         if hasattr(doc.get("created_at"), "isoformat")

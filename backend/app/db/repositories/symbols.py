@@ -56,6 +56,13 @@ class SymbolRepository:
         cursor = self._col.find({"repo_id": str(repo_id), "path": path}).sort("start_line", 1)
         return await cursor.to_list(length=500)
 
+    async def list_for_files(
+        self, repo_id: str | ObjectId, paths: list[str]
+    ) -> list[dict[str, Any]]:
+        """All symbols of the given files."""
+        cursor = self._col.find({"repo_id": str(repo_id), "path": {"$in": paths}})
+        return await cursor.to_list(length=None) if paths else []
+
     async def search_by_name(
         self,
         repo_id: str | ObjectId,

@@ -4,6 +4,7 @@ import { useParams, useNavigate, useSearchParams, Link } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../../api/client";
 import { streamSSE } from "../../api/sse";
+import { useRepos } from "../../api/repos";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeSanitize from "rehype-sanitize";
@@ -30,11 +31,18 @@ import {
   Clock,
   Compass,
   Loader2,
+  Link2,
+  FolderGit2,
+  FileSearch,
 } from "lucide-react";
 import { DialogOverlay } from "../../components/ui/DialogOverlay";
+import { PathPicker } from "../../components/ui/PathPicker";
+import { ShareDialog } from "./ShareDialog";
+import { SeveralReposDialog } from "./SeveralReposDialog";
 import { useConfirm } from "../../components/ui/useConfirm";
 import { relativeRelevance } from "./relevance";
 import { linkCitations, stripCitations } from "./citations";
+import { chatMarkdownComponents } from "./markdown";
 import { prefillFromParams } from "./prefill";
 import { STRATEGIES, StrategyId, questionTypeLabel, stepLabel, strategyLabel } from "../../components/plainLanguage";
 
@@ -50,6 +58,7 @@ interface CitationUI {
 
 interface SourceUI {
   id: string;
+  repo_id?: string;
   path: string;
   start_line: number;
   end_line: number;
@@ -79,7 +88,7 @@ interface RouteUI {
   intent: string;
   strategy: string;
   weights: { bm25: number; vector: number };
-  enrich: { symbol_lookup: boolean; graph_expand: boolean; summary_scope: boolean };
+  enrich: { symbol_lookup: boolean; graph_expand: boolean };
   identifiers: string[];
   search_queries: string[];
   reason: string;
@@ -92,15 +101,16 @@ interface MessageUI {
   role: "user" | "assistant";
   content: string;
   status: "streaming" | "complete" | "stopped" | "error";
+  paths?: string[];
   route?: RouteUI | null;
   sources?: SourceUI[];
   citations?: CitationUI[];
   confidence?: ConfidenceUI | null;
   usage?: { prompt_tokens?: number; completion_tokens?: number; cost_usd?: number | null } | null;
   latency_ms?: Record<string, number>;
-  trace?: Record<string, unknown>;
+  trace?: { warnings?: string[] } & Record<string, unknown>;
   cached?: boolean;
-  feedback?: { rating: "up" | "down"; comment?: string | null; at: string } | null;
+  feedback?: { rating: "up" | "down"; comment?: string | null; expected_files?: string[]; at: string } | null;
   created_at: string;
 }
 
@@ -109,61 +119,74 @@ interface ConversationUI {
   repo_id: string;
   user_id: string;
   title: string;
+  extra_repo_ids?: string[];
+  share_token?: string | null;
   message_count: number;
   created_at: string;
   updated_at: string;
 }
 
+/** The answer being written right now. It belongs to one conversation, not to the page. */
+interface LiveAnswer {
+  convId: string;
+  question: string;
+  paths: string[];
+  regenerateOf?: string;
+  // Known once the server has stored both messages.
+  messageId?: string;
+  userMessageId?: string;
+  status: string;
+  content: string;
+  sources: SourceUI[];
+  route: RouteUI | null;
+  citations: CitationUI[];
+  confidence: ConfidenceUI | null;
+  timings: Record<string, number>;
+}
+
 const GENERIC_QUESTIONS = ["What does this project do?", "Where does the app start?"];
 
-export const chatMarkdownComponents = {
-  code({ className: _className, children, ...props }: any) {
-    return (
-      <code
-        className="rounded bg-zinc-100 border border-zinc-200 px-1 py-0.5 font-mono text-[11px] text-zinc-800"
-        {...props}
-      >
-        {children}
-      </code>
-    );
-  },
-  a({ href, children, ...props }: any) {
-    if (typeof href === "string" && href.startsWith("#cite-")) {
-      const id = href.slice("#cite-".length);
-      return (
-        <a
-          href={`#source-${id}`}
-          data-cite={id}
-          aria-label={`Show source ${id}`}
-          className="mx-0.5 inline-block bg-emerald-700 px-1 align-baseline font-mono text-[11px] font-semibold text-white hover:bg-emerald-900"
+/** Tells which files and folders a question was limited to. */
+const OnlyIn: React.FC<{ paths?: string[] }> = ({ paths }) =>
+  paths?.length ? (
+    <p className="mt-2 border-t border-zinc-200 pt-1.5 text-[11px] text-zinc-600">
+      Only in <span className="font-mono break-all">{paths.join(", ")}</span>
+    </p>
+  ) : null;
+
+const LiveAnswerView: React.FC<{ answer: LiveAnswer }> = ({ answer }) => (
+  <div className="flex flex-col items-start gap-2">
+    <div className="flex items-center gap-2 text-[11px] text-zinc-500">
+      <span>RepoGPT</span>
+      <span>•</span>
+      <span className="flex items-center gap-1 text-emerald-700 font-medium">
+        <Loader2 className="size-3 animate-spin" />
+        {answer.status}
+      </span>
+    </div>
+
+    <div className="w-full max-w-[70ch] text-[15px] leading-7 text-zinc-900">
+      {answer.route && (
+        <div className="mb-2 flex items-center gap-2 border-b border-zinc-100 pb-2 text-[11px]">
+          <span className="flex items-center gap-1 rounded bg-zinc-100 border border-zinc-200 px-2 py-0.5 text-zinc-700">
+            <Compass className="size-3 text-emerald-700" />
+            {questionTypeLabel(answer.route.intent)}
+          </span>
+        </div>
+      )}
+
+      <div className="markdown">
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm]}
+          rehypePlugins={[rehypeSanitize]}
+          components={chatMarkdownComponents}
         >
-          {children}
-        </a>
-      );
-    }
-    const isSafe =
-      href &&
-      (href.startsWith("https://") ||
-        href.startsWith("http://") ||
-        href.startsWith("/") ||
-        href.startsWith("#"));
-    if (!isSafe) {
-      return <span>{children}</span>;
-    }
-    const isExternal = href.startsWith("http://") || href.startsWith("https://");
-    return (
-      <a
-        href={href}
-        target={isExternal ? "_blank" : undefined}
-        rel={isExternal ? "noopener noreferrer nofollow" : undefined}
-        className="text-emerald-700 underline font-medium hover:text-emerald-700"
-        {...props}
-      >
-        {children}
-      </a>
-    );
-  },
-};
+          {answer.content ? linkCitations(answer.content) : "Writing the answer…"}
+        </ReactMarkdown>
+      </div>
+    </div>
+  </div>
+);
 
 export const ChatPage: React.FC = () => {
   const [confirm, confirmDialog] = useConfirm();
@@ -188,19 +211,22 @@ export const ChatPage: React.FC = () => {
   const [isListOpen, setIsListOpen] = useState(false);
   const [evidenceTab, setEvidenceTab] = useState<"sources" | "trace" | "confidence">("sources");
 
-  // Streaming State
-  const [isStreaming, setIsStreaming] = useState(false);
-  // Shown at once; the saved copy replaces it when the conversation reloads.
-  const [pending, setPending] = useState<{ convId: string; text: string } | null>(null);
-  const pendingQuestion = pending && pending.convId === conversationId ? pending.text : null;
-  const [streamingStatus, setStreamingStatus] = useState<string | null>(null);
-  const [streamingContent, setStreamingContent] = useState("");
-  const [streamingSources, setStreamingSources] = useState<SourceUI[]>([]);
-  const [streamingRoute, setStreamingRoute] = useState<RouteUI | null>(null);
-  const [streamingCitations, setStreamingCitations] = useState<CitationUI[]>([]);
-  const [streamingConfidence, setStreamingConfidence] = useState<ConfidenceUI | null>(null);
-  const [streamingTimings, setStreamingTimings] = useState<Record<string, number>>({});
+  // The answer being written. It stays while the reader looks at another conversation.
+  const [running, setRunning] = useState<LiveAnswer | null>(null);
+  const live = running && running.convId === conversationId ? running : null;
+  const isStreaming = live !== null;
   const abortControllerRef = useRef<AbortController | null>(null);
+
+  // Files and folders the next questions are limited to; [] searches everything.
+  const [paths, setPaths] = useState<string[]>([]);
+  const [isPickingPaths, setIsPickingPaths] = useState(false);
+  useEffect(() => {
+    setPaths([]);
+    setIsPickingPaths(false);
+  }, [repoId]);
+
+  const [isShareOpen, setIsShareOpen] = useState(false);
+  const [isSeveralOpen, setIsSeveralOpen] = useState(false);
 
   // Active message selected for inspection in Evidence panel
   const [activeMessageId, setActiveMessageId] = useState<string | null>(null);
@@ -209,10 +235,10 @@ export const ChatPage: React.FC = () => {
   const [editingConvId, setEditingConvId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
 
-  // Feedback modal state
+  // Window that asks what was wrong with an answer
   const [feedbackMsgId, setFeedbackMsgId] = useState<string | null>(null);
-  const [feedbackRating, setFeedbackRating] = useState<"up" | "down">("up");
   const [feedbackComment, setFeedbackComment] = useState("");
+  const [feedbackFiles, setFeedbackFiles] = useState<string[]>([]);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -267,22 +293,30 @@ export const ChatPage: React.FC = () => {
       return res.data as { conversation: ConversationUI; messages: MessageUI[] };
     },
     enabled: !!conversationId,
+    // An answer that was stopped, or started in another tab, is saved a moment later.
+    refetchInterval: (query) =>
+      !isStreaming && query.state.data?.messages.some((m) => m.status === "streaming") ? 1500 : false,
   });
 
   const messages = activeConvDetail?.messages || [];
 
+  const conversation = activeConvDetail?.conversation;
+  const extraRepoIds = conversation?.extra_repo_ids ?? [];
+  const { data: allRepos } = useRepos();
+  const repoNames = new Map((allRepos ?? []).map((r) => [r.id, r.display_name]));
+
   // Auto-scroll to bottom when messages update or streaming
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, streamingContent, streamingStatus]);
+  }, [messages, live?.content, live?.status]);
 
   // 3. Create conversation mutation
   const createConvMutation = useMutation({
-    mutationFn: async (title?: string) => {
+    mutationFn: async (extraRepoIds: string[]) => {
       if (!repoId) throw new Error("Repository ID is required");
       const res = await apiClient.POST("/api/v1/repos/{repo_id}/conversations", {
         params: { path: { repo_id: repoId } },
-        body: { title: title || "New Conversation" },
+        body: { title: "New Conversation", extra_repo_ids: extraRepoIds },
       });
       if (res.error) throw new Error("Failed to create conversation");
       return res.data as ConversationUI;
@@ -296,6 +330,12 @@ export const ChatPage: React.FC = () => {
       toast.error(`Failed to create conversation: ${err.message}`);
     },
   });
+  // A question sent while the new chat is still being created waits for it and lands there.
+  const newChatRef = useRef<Promise<ConversationUI> | null>(null);
+  const startChat = (extraRepoIds: string[]) =>
+    (newChatRef.current ??= createConvMutation.mutateAsync(extraRepoIds).finally(() => {
+      newChatRef.current = null;
+    }));
 
   // 4. Rename conversation mutation
   const renameConvMutation = useMutation({
@@ -345,25 +385,27 @@ export const ChatPage: React.FC = () => {
       msgId,
       rating,
       comment,
+      files,
     }: {
       msgId: string;
       rating: "up" | "down";
       comment?: string;
+      files?: string[];
     }) => {
       const res = await apiClient.POST("/api/v1/messages/{message_id}/feedback", {
         params: { path: { message_id: msgId } },
         body: {
           rating,
           comment: comment || null,
+          expected_files: files ?? [],
         },
       });
-      if (res.error) throw new Error("Failed to submit feedback");
+      if (res.error) throw new Error("it could not be saved");
       return res.data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["conversation", conversationId] });
       setFeedbackMsgId(null);
-      setFeedbackComment("");
       toast.success("Feedback submitted. Thank you!");
     },
     onError: (err) => {
@@ -396,118 +438,99 @@ export const ChatPage: React.FC = () => {
     }
   };
 
-  // 8. Stream Message Sender
-  const handleSendMessage = async (textToSend?: string) => {
+  // 8. Ask a question, or answer an old one again in its place
+  const isWaitingRef = useRef(false);
+  const handleSendMessage = async (textToSend?: string, regenerateOf?: string) => {
     const text = (textToSend ?? inputMessage).trim();
-    if (!text || isStreaming) return;
+    if (!text || running || isWaitingRef.current) return;
 
     let targetConvId = conversationId;
-    if (!targetConvId) {
+    if (!targetConvId || newChatRef.current) {
+      isWaitingRef.current = true;
       try {
-        const newConv = await createConvMutation.mutateAsync("New Conversation");
-        targetConvId = newConv.id;
+        targetConvId = (await startChat([])).id;
       } catch {
         return;
+      } finally {
+        isWaitingRef.current = false;
       }
     }
 
-    setInputMessage("");
-    setPending({ convId: targetConvId, text });
-    setIsStreaming(true);
-    setStreamingContent("");
-    setStreamingStatus("Reading your question…");
-    setStreamingSources([]);
-    setStreamingRoute(null);
-    setStreamingCitations([]);
-    setStreamingConfidence(null);
-    setStreamingTimings({});
+    if (textToSend === undefined) setInputMessage("");
+    setRunning({
+      convId: targetConvId,
+      question: text,
+      paths: regenerateOf ? [] : paths,
+      regenerateOf,
+      messageId: regenerateOf,
+      status: "Reading your question…",
+      content: "",
+      sources: [],
+      route: null,
+      citations: [],
+      confidence: null,
+      timings: {},
+    });
+    const update = (change: (now: LiveAnswer) => Partial<LiveAnswer>) =>
+      setRunning((now) => now && { ...now, ...change(now) });
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
+    let stored = false;
 
-    try {
-      await streamSSE({
-        url: `/api/v1/conversations/${targetConvId}/messages`,
-        method: "POST",
-        body: {
-          content: text,
-          strategy: selectedStrategy,
-        },
-        signal: controller.signal,
-        onEvent: (event) => {
-          if (event.event === "meta") {
-            // Meta event with message IDs
-          } else if (event.event === "status") {
-            const data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
-            setStreamingStatus(data.detail || data.stage);
-          } else if (event.event === "route") {
-            const data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
-            setStreamingRoute(data);
-          } else if (event.event === "sources") {
-            const data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
-            setStreamingSources(data || []);
-          } else if (event.event === "token") {
-            const data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
-            setStreamingContent((prev) => prev + (data.text || ""));
-          } else if (event.event === "citations") {
-            const data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
-            setStreamingCitations(data.valid || []);
-            // Tokens arrive before verification; show the verified text, which may add or drop
-            // citation tags.
-            const removed: string[] = data.removed || [];
-            if (typeof data.text === "string" && data.text) {
-              setStreamingContent(data.text);
-            } else if (removed.length > 0) {
-              setStreamingContent((prev) => stripCitations(prev, removed));
-            }
-          } else if (event.event === "confidence") {
-            const data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
-            setStreamingConfidence(data);
-          } else if (event.event === "done") {
-            const data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
-            setStreamingTimings(data.latency_ms || {});
-            setIsStreaming(false);
-            setStreamingStatus(null);
-            queryClient.invalidateQueries({ queryKey: ["conversation", targetConvId] });
-            queryClient.invalidateQueries({ queryKey: ["conversations", repoId] });
-          } else if (event.event === "error") {
-            const data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
-            toast.error(data.message || "An error occurred during generation");
-            setIsStreaming(false);
-            setStreamingStatus(null);
-          }
-        },
-        onError: (err) => {
-          if (err.name !== "AbortError") {
-            toast.error(`Stream error: ${err.message}`);
-          }
-          setIsStreaming(false);
-          setStreamingStatus(null);
-        },
-        onDone: () => {
-          setIsStreaming(false);
-          setStreamingStatus(null);
-          queryClient.invalidateQueries({ queryKey: ["conversation", targetConvId] });
-        },
-      });
-    } catch (e: any) {
-      if (e.name !== "AbortError") {
-        toast.error(`Message error: ${e.message}`);
-      }
-      setIsStreaming(false);
-      setStreamingStatus(null);
-    }
+    await streamSSE({
+      url: `/api/v1/conversations/${targetConvId}/messages`,
+      method: "POST",
+      body: {
+        content: text,
+        strategy: selectedStrategy,
+        regenerate_of: regenerateOf,
+        paths: regenerateOf ? [] : paths,
+      },
+      signal: controller.signal,
+      onEvent: ({ event, data }: { event: string; data: any }) => {
+        if (event === "meta") {
+          stored = true;
+          update(() => ({ messageId: data.message_id, userMessageId: data.user_message_id }));
+        } else if (event === "status") {
+          update(() => ({ status: data.detail || data.stage }));
+        } else if (event === "route") {
+          update(() => ({ route: data }));
+        } else if (event === "sources") {
+          update(() => ({ sources: data || [] }));
+        } else if (event === "token") {
+          update((now) => ({ content: now.content + (data.text || "") }));
+        } else if (event === "citations") {
+          // Tokens arrive before verification; show the verified text, which may add or drop
+          // citation tags.
+          update((now) => ({
+            citations: data.valid || [],
+            content: data.text || stripCitations(now.content, data.removed || []),
+          }));
+        } else if (event === "confidence") {
+          update(() => ({ confidence: data }));
+        } else if (event === "done") {
+          update(() => ({ timings: data.latency_ms || {} }));
+        } else if (event === "error") {
+          toast.error(data.message || "The answer could not be generated.");
+        }
+      },
+      onError: (err) => toast.error(err.message),
+    });
+
+    // Nothing was saved (for example the daily limit is reached): give the question back.
+    if (!stored && textToSend === undefined) setInputMessage((now) => now || text);
+    // The live answer stays on screen until the saved one is there to replace it.
+    await Promise.allSettled([
+      queryClient.invalidateQueries({ queryKey: ["conversation", targetConvId] }),
+      queryClient.invalidateQueries({ queryKey: ["conversations", repoId] }),
+    ]);
+    setRunning(null);
   };
 
   const handleStopStreaming = () => {
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-      abortControllerRef.current = null;
-      setIsStreaming(false);
-      setStreamingStatus(null);
-      toast.info("Stopped. The answer so far was saved.");
-      queryClient.invalidateQueries({ queryKey: ["conversation", conversationId] });
-    }
+    abortControllerRef.current?.abort();
+    toast.info(live?.regenerateOf ? "Stopped. The old answer stays." : "Stopped. The answer so far is saved.");
   };
 
   // Inspect message in Evidence panel
@@ -515,19 +538,18 @@ export const ChatPage: React.FC = () => {
     (messages as MessageUI[]).find((m: MessageUI) => m.id === activeMessageId) ||
     (messages as MessageUI[])[messages.length - 1];
   // Sources the answer actually cites come first, so each key's source is visible without scrolling.
-  const rawSources = isStreaming ? streamingSources : activeMessage?.sources || [];
-  const citedIds = new Set((isStreaming ? streamingCitations : activeMessage?.citations || []).map((c) => c.source_id));
+  const shown = live ?? activeMessage;
+  const rawSources = shown?.sources || [];
+  const citedIds = new Set((shown?.citations || []).map((c) => c.source_id));
   const rawRelevance = relativeRelevance(rawSources.map((s) => s.scores));
   const sourceOrder = rawSources
     .map((_, i) => i)
     .sort((a, b) => Number(citedIds.has(rawSources[b].id)) - Number(citedIds.has(rawSources[a].id)));
   const displayedSources = sourceOrder.map((i) => rawSources[i]);
   const sourceRelevance = sourceOrder.map((i) => rawRelevance[i]);
-  const displayedRoute = isStreaming ? streamingRoute : activeMessage?.route || null;
-  const displayedConfidence = isStreaming
-    ? streamingConfidence
-    : activeMessage?.confidence || null;
-  const displayedTimings = isStreaming ? streamingTimings : activeMessage?.latency_ms || {};
+  const displayedRoute = shown?.route || null;
+  const displayedConfidence = shown?.confidence || null;
+  const displayedTimings = live ? live.timings : activeMessage?.latency_ms || {};
 
   const filteredConversations = (conversations as ConversationUI[]).filter((c: ConversationUI) =>
     c.title.toLowerCase().includes(searchFilter.toLowerCase())
@@ -539,16 +561,42 @@ export const ChatPage: React.FC = () => {
       {stripActions &&
         conversationId &&
         createPortal(
-          <button
-            type="button"
-            onClick={() => void handleExport(conversationId)}
-            className="inline-flex items-center gap-1.5 border border-zinc-950 bg-white px-3 py-1.5 text-xs font-medium text-zinc-950 hover:bg-zinc-950 hover:text-white transition-colors cursor-pointer"
-          >
-            <Download className="size-3.5" />
-            Export chat
-          </button>,
+          <div className="flex gap-2">
+            {[
+              { label: "Share", icon: Link2, onClick: () => setIsShareOpen(true) },
+              { label: "Export chat", icon: Download, onClick: () => void handleExport(conversationId) },
+            ].map(({ label, icon: Icon, onClick }) => (
+              <button
+                key={label}
+                type="button"
+                onClick={onClick}
+                className="inline-flex items-center gap-1.5 border border-zinc-950 bg-white px-3 py-1.5 text-xs font-medium text-zinc-950 hover:bg-zinc-950 hover:text-white transition-colors cursor-pointer"
+              >
+                <Icon className="size-3.5" />
+                {label}
+              </button>
+            ))}
+          </div>,
           stripActions,
         )}
+      {isShareOpen && conversationId && (
+        <ShareDialog
+          conversationId={conversationId}
+          shareToken={conversation?.share_token}
+          onClose={() => setIsShareOpen(false)}
+        />
+      )}
+      {isSeveralOpen && repoId && (
+        <SeveralReposDialog
+          repoId={repoId}
+          onClose={() => setIsSeveralOpen(false)}
+          onStart={(ids) => {
+            setIsSeveralOpen(false);
+            setIsListOpen(false);
+            startChat(ids).catch(() => {});
+          }}
+        />
+      )}
       {/* ======================================================== */}
       {/* 1. LEFT PANE: CONVERSATION LIST (Sidebar)              */}
       {/* ======================================================== */}
@@ -569,7 +617,7 @@ export const ChatPage: React.FC = () => {
               Close
             </button>
             <button
-              onClick={() => { setIsListOpen(false); createConvMutation.mutate("New Conversation"); }}
+              onClick={() => { setIsListOpen(false); startChat([]).catch(() => {}); }}
               disabled={createConvMutation.isPending}
               className="flex items-center gap-1.5 rounded-md bg-emerald-700 px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-emerald-800 cursor-pointer shadow-xs"
             >
@@ -577,6 +625,14 @@ export const ChatPage: React.FC = () => {
               New chat
             </button>
           </div>
+          <button
+            type="button"
+            onClick={() => setIsSeveralOpen(true)}
+            className="flex items-center gap-1.5 self-start text-xs text-zinc-600 hover:text-emerald-800 cursor-pointer"
+          >
+            <FolderGit2 className="size-3.5" />
+            Ask several repositories
+          </button>
 
           {/* Search bar */}
           <div className="relative">
@@ -712,8 +768,17 @@ export const ChatPage: React.FC = () => {
               Chats
             </button>
             <span className="truncate text-xs font-semibold text-zinc-900">
-              {activeConvDetail?.conversation?.title || "New chat"}
+              {conversation?.title || "New chat"}
             </span>
+            {extraRepoIds.length > 0 && (
+              <span
+                title={extraRepoIds.map((id) => repoNames.get(id) ?? "a repository").join(", ")}
+                className="flex shrink-0 items-center gap-1 rounded border border-zinc-200 bg-zinc-100 px-1.5 py-0.5 text-[11px] text-zinc-700"
+              >
+                <FolderGit2 className="size-3 text-emerald-700" />
+                +{extraRepoIds.length} {extraRepoIds.length === 1 ? "repository" : "repositories"}
+              </span>
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
@@ -797,6 +862,7 @@ export const ChatPage: React.FC = () => {
             /* Render Existing Messages */
             (messages as MessageUI[]).map((m: MessageUI) => {
               const isAssistant = m.role === "assistant";
+              if (live && m.id === live.messageId) return <LiveAnswerView key={m.id} answer={live} />;
               return (
                 <div
                   key={m.id}
@@ -902,6 +968,9 @@ export const ChatPage: React.FC = () => {
                     )}
 
                     {/* Markdown Content */}
+                    {isAssistant && m.status === "streaming" && !m.content && (
+                      <p className="text-zinc-500">Writing the answer…</p>
+                    )}
                     <div className={isAssistant ? "markdown" : "whitespace-pre-wrap"}>
                       <ReactMarkdown
                         remarkPlugins={[remarkGfm]}
@@ -911,6 +980,13 @@ export const ChatPage: React.FC = () => {
                         {isAssistant ? linkCitations(m.content) : m.content}
                       </ReactMarkdown>
                     </div>
+                    {!isAssistant && <OnlyIn paths={m.paths} />}
+                    {m.trace?.warnings?.map((w) => (
+                      <p key={w} className="mt-2 flex items-start gap-1.5 text-xs leading-5 text-amber-800">
+                        <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                        {w}
+                      </p>
+                    ))}
 
                     {/* Assistant Action Bar */}
                     {isAssistant && (
@@ -928,10 +1004,11 @@ export const ChatPage: React.FC = () => {
                             <Copy className="size-3" />
                           </button>
                           <button
-                            onClick={() => handleSendMessage(messages[messages.indexOf(m) - 1]?.content || "")}
-                            title="Regenerate"
+                            onClick={() => handleSendMessage(messages[messages.indexOf(m) - 1]?.content || "", m.id)}
+                            disabled={!!running || m.status === "streaming"}
+                            title="Answer again"
                             aria-label="Regenerate answer"
-                            className="rounded p-1 hover:bg-zinc-100 hover:text-zinc-800 cursor-pointer"
+                            className="rounded p-1 hover:bg-zinc-100 hover:text-zinc-800 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                           >
                             <RotateCw className="size-3" />
                           </button>
@@ -940,11 +1017,7 @@ export const ChatPage: React.FC = () => {
                         {/* Feedback buttons */}
                         <div className="flex items-center gap-1">
                           <button
-                            onClick={() => {
-                              setFeedbackMsgId(m.id);
-                              setFeedbackRating("up");
-                              feedbackMutation.mutate({ msgId: m.id, rating: "up" });
-                            }}
+                            onClick={() => feedbackMutation.mutate({ msgId: m.id, rating: "up" })}
                             aria-label="Mark answer as helpful"
                             className={`rounded p-1 hover:bg-zinc-100 cursor-pointer ${
                               m.feedback?.rating === "up" ? "text-emerald-700" : "hover:text-zinc-800"
@@ -955,7 +1028,8 @@ export const ChatPage: React.FC = () => {
                           <button
                             onClick={() => {
                               setFeedbackMsgId(m.id);
-                              setFeedbackRating("down");
+                              setFeedbackComment(m.feedback?.comment ?? "");
+                              setFeedbackFiles(m.feedback?.expected_files ?? []);
                             }}
                             aria-label="Mark answer as unhelpful"
                             className={`rounded p-1 hover:bg-zinc-100 cursor-pointer ${
@@ -973,71 +1047,34 @@ export const ChatPage: React.FC = () => {
             })
           )}
 
-          {pendingQuestion &&
-            (isStreaming ||
-              !(messages as MessageUI[]).some((m) => m.role === "user" && m.content === pendingQuestion)) && (
-              <div className="flex flex-col items-end gap-2">
-                <div className="text-[11px] text-zinc-500">You</div>
-                <div className="max-w-2xl whitespace-pre-wrap border border-zinc-200 bg-zinc-100 px-4 py-3 text-xs leading-relaxed text-zinc-950">
-                  {pendingQuestion}
-                </div>
-              </div>
-            )}
-
-          {/* Active Streaming Message Bubble */}
-          {isStreaming && (
-            <div className="flex flex-col items-start gap-2">
-              <div className="flex items-center gap-2 text-[11px] text-zinc-500">
-                <span>RepoGPT</span>
-                <span>•</span>
-                <span className="flex items-center gap-1 text-emerald-700 font-medium">
-                  <Loader2 className="size-3 animate-spin" />
-                  {streamingStatus || "Working…"}
-                </span>
-              </div>
-
-              <div className="max-w-2xl rounded-xl border border-zinc-200 bg-white px-4 py-3 text-xs leading-relaxed text-zinc-800 shadow-xs">
-                {streamingRoute && (
-                  <div className="mb-2 flex items-center gap-2 border-b border-zinc-100 pb-2 text-[11px]">
-                    <span className="flex items-center gap-1 rounded bg-zinc-100 border border-zinc-200 px-2 py-0.5 text-zinc-700">
-                      <Compass className="size-3 text-emerald-700" />
-                      {questionTypeLabel(streamingRoute.intent)}
-                    </span>
-                  </div>
-                )}
-
-                <div className="markdown">
-                  <ReactMarkdown
-                    remarkPlugins={[remarkGfm]}
-                    rehypePlugins={[rehypeSanitize]}
-                    components={chatMarkdownComponents}
-                  >
-                    {streamingContent ? linkCitations(streamingContent) : "Writing the answer…"}
-                  </ReactMarkdown>
-                </div>
-
-                {streamingCitations.length > 0 && (
-                  <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-zinc-100 pt-2">
-                    <span className="text-[11px] text-zinc-500">Sources:</span>
-                    {streamingCitations.map((c: CitationUI) => (
-                      <span
-                        key={c.source_id}
-                        className="rounded bg-emerald-700 border border-emerald-700 px-1.5 py-0.5 font-mono text-[11px] text-white"
-                      >
-                        [{c.source_id}] {c.path}:{c.start_line}-{c.end_line}
-                      </span>
-                    ))}
-                  </div>
-                )}
+          {live && !live.regenerateOf && !messages.some((m) => m.id === live.userMessageId) && (
+            <div className="flex flex-col items-end gap-2">
+              <div className="text-[11px] text-zinc-500">You</div>
+              <div className="max-w-2xl whitespace-pre-wrap border border-zinc-200 bg-zinc-100 px-4 py-3 text-sm leading-relaxed text-zinc-950">
+                {live.question}
+                <OnlyIn paths={live.paths} />
               </div>
             </div>
           )}
+          {live && !messages.some((m) => m.id === live.messageId) && <LiveAnswerView answer={live} />}
 
           <div ref={messagesEndRef} />
         </div>
 
         {/* Composer Bar */}
         <div className="border-t border-zinc-200 bg-white p-3">
+          {isPickingPaths && repoId && (
+            <div className="mb-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3">
+              <PathPicker
+                repoId={repoId}
+                value={paths}
+                onChange={setPaths}
+                max={20}
+                folders
+                label="Search only in these files and folders"
+              />
+            </div>
+          )}
           <div className="relative flex flex-col rounded-xl border border-zinc-200 bg-zinc-50 focus-within:bg-white focus-within:border-emerald-500 transition-all shadow-xs">
             <textarea aria-label="Ask a question about this repository"
               ref={composerRef}
@@ -1055,9 +1092,29 @@ export const ChatPage: React.FC = () => {
             />
 
             <div className="flex items-center justify-end gap-2 border-t border-zinc-200/60 px-3 py-2 text-[11px] text-zinc-500 sm:justify-between">
-              <span className="hidden sm:inline">Enter sends · Shift+Enter adds a line</span>
+              <button
+                type="button"
+                aria-expanded={isPickingPaths}
+                onClick={() => {
+                  if (isPickingPaths) setPaths([]);
+                  setIsPickingPaths(!isPickingPaths);
+                }}
+                title="Choose files or folders the answer must come from"
+                className={`flex items-center gap-1 rounded px-1.5 py-0.5 cursor-pointer hover:text-zinc-900 ${
+                  paths.length > 0 ? "font-medium text-emerald-800" : ""
+                }`}
+              >
+                <FileSearch className="size-3.5" />
+                {paths.length > 0
+                  ? `Only in ${paths.length} ${paths.length === 1 ? "place" : "places"} · search everything again`
+                  : isPickingPaths
+                    ? "Search everything"
+                    : "Choose files"}
+              </button>
+              <span className="mr-auto hidden md:inline">Enter sends · Shift+Enter adds a line</span>
 
               <div className="flex items-center gap-2">
+                {running && !live && <span>Another chat is still being answered</span>}
                 {isStreaming ? (
                   <button
                     onClick={handleStopStreaming}
@@ -1069,7 +1126,7 @@ export const ChatPage: React.FC = () => {
                 ) : (
                   <button
                     onClick={() => handleSendMessage()}
-                    disabled={!inputMessage.trim()}
+                    disabled={!inputMessage.trim() || !!running}
                     className="flex items-center gap-1.5 rounded-md bg-emerald-700 px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-emerald-800 disabled:opacity-40 disabled:hover:bg-emerald-800 cursor-pointer shadow-xs"
                   >
                     <Send className="size-3" />
@@ -1163,7 +1220,7 @@ export const ChatPage: React.FC = () => {
                           {s.id}
                         </span>
                         <Link
-                          to={`/app/repos/${repoId}/explorer?file=${encodeURIComponent(
+                          to={`/app/repos/${s.repo_id || repoId}/explorer?file=${encodeURIComponent(
                             s.path
                           )}#L${s.start_line}-L${s.end_line}`}
                           className="flex items-center gap-1 text-[11px] text-emerald-700 hover:underline font-medium"
@@ -1173,6 +1230,9 @@ export const ChatPage: React.FC = () => {
                       </div>
 
                       <div className="text-[11px] text-zinc-900 font-mono break-all tabular-nums">
+                        {extraRepoIds.length > 0 && s.repo_id && (
+                          <span className="text-emerald-800">{repoNames.get(s.repo_id) ?? "Repository"} · </span>
+                        )}
                         {s.path}:{s.start_line}-{s.end_line}
                       </div>
 
@@ -1339,15 +1399,25 @@ export const ChatPage: React.FC = () => {
       {feedbackMsgId && (
         <DialogOverlay label="Answer feedback" onClose={() => setFeedbackMsgId(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
           <div className="w-full max-w-sm rounded-xl border border-zinc-200 bg-white p-4 text-xs space-y-3 shadow-overlay">
-            <h4 className="font-semibold text-zinc-900">Provide feedback</h4>
+            <h4 className="font-semibold text-zinc-900">What was wrong?</h4>
             <p className="text-zinc-600">
-              Help improve RepoGPT by sharing why this answer was {feedbackRating === "up" ? "helpful" : "unhelpful"}.
+              If you know where the right answer is, pick the files. Your question then becomes part of
+              this repository's search test, so it is noticed when the search finds them.
             </p>
+            {repoId && (
+              <PathPicker
+                repoId={repoId}
+                value={feedbackFiles}
+                onChange={setFeedbackFiles}
+                max={5}
+                label="Files with the right answer (optional)"
+              />
+            )}
 
             <textarea aria-label="Feedback comment"
               value={feedbackComment}
               onChange={(e) => setFeedbackComment(e.target.value)}
-              placeholder="What was wrong or helpful? (optional)"
+              placeholder="Comment (optional)"
               rows={3}
               className="w-full rounded-md border border-zinc-200 bg-zinc-50 p-2 text-xs text-zinc-900 placeholder-zinc-500 focus:border-emerald-500 focus:bg-white focus:outline-none"
             />
@@ -1363,8 +1433,9 @@ export const ChatPage: React.FC = () => {
                 onClick={() =>
                   feedbackMutation.mutate({
                     msgId: feedbackMsgId,
-                    rating: feedbackRating,
+                    rating: "down",
                     comment: feedbackComment,
+                    files: feedbackFiles,
                   })
                 }
                 className="rounded bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800 cursor-pointer shadow-xs"

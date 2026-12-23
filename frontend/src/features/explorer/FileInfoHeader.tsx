@@ -1,11 +1,13 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   FileCode,
+  GitFork,
   ShieldCheck,
   ShieldAlert,
   MessageSquare,
 } from "lucide-react";
 import { useNavigate } from "react-router";
+import { ImpactPanel } from "./ImpactPanel";
 
 interface FileInfoHeaderProps {
   repoId: string;
@@ -15,6 +17,7 @@ interface FileInfoHeaderProps {
   sizeBytes: number;
   redactionCount: number;
   imports: string[];
+  onSelectFile: (path: string) => void;
 }
 
 export const FileInfoHeader: React.FC<FileInfoHeaderProps> = ({
@@ -25,8 +28,10 @@ export const FileInfoHeader: React.FC<FileInfoHeaderProps> = ({
   sizeBytes,
   redactionCount,
   imports,
+  onSelectFile,
 }) => {
   const navigate = useNavigate();
+  const [showImpact, setShowImpact] = useState(false);
 
   const handleAskAboutFile = () => {
     navigate(`/app/repos/${repoId}/chat?file=${encodeURIComponent(path)}`);
@@ -40,13 +45,28 @@ export const FileInfoHeader: React.FC<FileInfoHeaderProps> = ({
           <h2 className="min-w-0 break-all font-mono text-sm font-semibold text-zinc-900">{path}</h2>
         </div>
 
-        <button
-          onClick={handleAskAboutFile}
-          className="flex items-center gap-1.5 px-3 py-1 bg-emerald-700 hover:bg-emerald-800 text-white rounded text-xs transition-colors font-medium cursor-pointer shadow-xs"
-        >
-          <MessageSquare className="size-3.5" />
-          <span>Ask about this file</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-expanded={showImpact}
+            onClick={() => setShowImpact(!showImpact)}
+            className={`flex items-center gap-1.5 px-3 py-1 border rounded text-xs transition-colors font-medium cursor-pointer shadow-xs ${
+              showImpact
+                ? "border-zinc-950 bg-zinc-950 text-white"
+                : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100"
+            }`}
+          >
+            <GitFork className="size-3.5" />
+            <span>What breaks if this changes?</span>
+          </button>
+          <button
+            onClick={handleAskAboutFile}
+            className="flex items-center gap-1.5 px-3 py-1 bg-emerald-700 hover:bg-emerald-800 text-white rounded text-xs transition-colors font-medium cursor-pointer shadow-xs"
+          >
+            <MessageSquare className="size-3.5" />
+            <span>Ask about this file</span>
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
@@ -92,6 +112,8 @@ export const FileInfoHeader: React.FC<FileInfoHeaderProps> = ({
           </div>
         )}
       </div>
+
+      {showImpact && <ImpactPanel repoId={repoId} path={path} onSelectFile={onSelectFile} />}
     </div>
   );
 };

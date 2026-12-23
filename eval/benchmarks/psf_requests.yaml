@@ -11,7 +11,6 @@ questions:
     expected_intent: locate
     expected_files:
       - src/requests/api.py
-      - requests/api.py
     expected_symbols:
       - request
     must_mention:
@@ -25,7 +24,6 @@ questions:
     expected_intent: locate
     expected_files:
       - src/requests/sessions.py
-      - requests/sessions.py
     expected_symbols:
       - Session
     must_mention:
@@ -38,7 +36,6 @@ questions:
     expected_intent: locate
     expected_files:
       - src/requests/models.py
-      - requests/models.py
     expected_symbols:
       - PreparedRequest
     must_mention:
@@ -51,7 +48,6 @@ questions:
     expected_intent: locate
     expected_files:
       - src/requests/adapters.py
-      - requests/adapters.py
     expected_symbols:
       - HTTPAdapter
     must_mention:
@@ -65,7 +61,6 @@ questions:
     expected_intent: locate
     expected_files:
       - src/requests/auth.py
-      - requests/auth.py
     expected_symbols:
       - HTTPBasicAuth
     must_mention:
@@ -79,7 +74,6 @@ questions:
     expected_intent: locate
     expected_files:
       - src/requests/exceptions.py
-      - requests/exceptions.py
     expected_symbols:
       - RequestException
     must_mention:
@@ -92,7 +86,6 @@ questions:
     expected_intent: locate
     expected_files:
       - src/requests/structures.py
-      - requests/structures.py
     expected_symbols:
       - CaseInsensitiveDict
     must_mention:
@@ -105,7 +98,6 @@ questions:
     expected_intent: explain
     expected_files:
       - src/requests/cookies.py
-      - requests/cookies.py
     expected_symbols:
       - RequestsCookieJar
     must_mention:
@@ -122,10 +114,6 @@ questions:
       - src/requests/sessions.py
       - src/requests/adapters.py
       - src/requests/models.py
-      - requests/api.py
-      - requests/sessions.py
-      - requests/adapters.py
-      - requests/models.py
     expected_symbols:
       - request
       - send
@@ -144,9 +132,6 @@ questions:
       - src/requests/api.py
       - src/requests/sessions.py
       - src/requests/adapters.py
-      - requests/api.py
-      - requests/sessions.py
-      - requests/adapters.py
     expected_symbols:
       - Session
       - HTTPAdapter
@@ -178,7 +163,6 @@ questions:
     expected_intent: locate
     expected_files:
       - src/requests/utils.py
-      - requests/utils.py
     expected_symbols:
       - get_netrc_auth
     must_mention:
@@ -191,7 +175,6 @@ questions:
     expected_intent: locate
     expected_files:
       - src/requests/hooks.py
-      - requests/hooks.py
     expected_symbols:
       - dispatch_hook
     must_mention:
@@ -205,7 +188,6 @@ questions:
     expected_intent: locate
     expected_files:
       - src/requests/status_codes.py
-      - requests/status_codes.py
     expected_symbols:
       - _codes
     must_mention:

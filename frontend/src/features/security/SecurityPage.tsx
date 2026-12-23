@@ -11,6 +11,8 @@ import {
   Sparkles,
 } from "lucide-react";
 import { apiClient } from "../../api/client";
+import { useRepos } from "../../api/repos";
+import { PackageCheck } from "./PackageCheck";
 import type { components } from "../../api/schema";
 
 type Report = components["schemas"]["SecurityCheckResponse"];
@@ -56,14 +58,8 @@ export const SecurityPage: React.FC = () => {
   const [refreshing, setRefreshing] = React.useState(false);
   const [refreshError, setRefreshError] = React.useState<string | null>(null);
 
-  const { data: repos, isLoading: reposLoading } = useQuery({
-    queryKey: ["repos"],
-    queryFn: async () => {
-      const res = await apiClient.GET("/api/v1/repos");
-      if (res.error) throw new Error("Failed to load repositories");
-      return res.data.items.filter((r) => r.status === "ready");
-    },
-  });
+  const { data: allRepos, isLoading: reposLoading } = useRepos();
+  const repos = allRepos?.filter((r) => r.status === "ready");
   const repoId = params.get("repo") ?? repos?.[0]?.id ?? null;
 
   const fetchReport = async (refresh: boolean): Promise<Report> => {
@@ -279,6 +275,8 @@ export const SecurityPage: React.FC = () => {
               </ul>
             </section>
           )}
+
+          <PackageCheck key={report.repo_id} repoId={report.repo_id} />
 
           <p className="text-xs text-zinc-500 text-pretty">
             These are automatic checks for the most common mistakes. They can't

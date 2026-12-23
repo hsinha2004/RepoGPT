@@ -5,6 +5,40 @@ All notable changes to RepoGPT will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+After updating, rebuild the containers and run `docker compose exec api python -m app.scripts.reindex`. Until then search finds exact words only.
+
+### Added
+- **Questions:** ask about chosen files only or about several repositories at once; share a chat with a read-only link; name the right file when an answer is wrong (these answers become benchmark questions).
+- **Files:** syntax colours, and "What breaks if this changes?" for each file.
+- **Repositories:** try a failed import again, follow a GitHub branch automatically, and see what the last update changed.
+- **Package check:** known security holes in the packages a repository uses, looked up at osv.dev when the user asks for it.
+- **Pull requests:** the review result can be shown as a commit status on GitHub.
+- **Six more languages** with symbols, imports and calls: C, C++, C#, PHP, Ruby, Rust.
+- **Editor access:** a read-only API token and a small MCP server (`frontend/public/repogpt_mcp.py`).
+- **Password reset by email** (optional, needs `SMTP_HOST`).
+- `python -m app.scripts.reindex` builds the search index again from the stored files.
+
+### Changed
+- The Chroma server is 1.5.9, the same version as its Python package. Before, the two refused each other and vectors were kept in a local folder.
+- Search metrics count each file once and count missing expected files; the numbers in the README and `docs/evaluation.md` were measured again.
+- The documentation and diagrams were checked against the code. `docs/SPEC.md` is marked as the original plan.
+
+### Removed
+- Unused code and data: the LLM router and summary search settings, the `review_findings` and `usage_events` indexes, stored per-user quotas, and Recharts.
+
+### Security
+- The API test page (`/api/docs`) is always off in production.
+- Signing out ends the whole session family. The MongoDB address is no longer written to the log with its password.
+
+### Fixed
+- A question sent right after "New chat" could land in the previous chat.
+- Reloading a page twice quickly signed the user out.
+- The first request after a pause sometimes failed with a 502.
+- Missing vectors are reported as a warning instead of silently making search worse.
+- A tab left open during an update could go blank and stay broken after a rollback, because the start page was cached in place of a script.
+
 ## [1.2.0] - 2026-12-04
 
 ### Added

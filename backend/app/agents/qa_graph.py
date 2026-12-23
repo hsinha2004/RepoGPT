@@ -12,21 +12,29 @@ from pydantic import BaseModel, Field
 from app.agents.state import QAState
 from app.core.config import Settings
 from app.core.metrics import record_retrieval
-from app.schemas.retrieval import RetrievalStrategy
+from app.schemas.retrieval import RetrievalStrategy, RetrievedChunk, RouteResult
 from app.services.chat.citations import verify_and_clean_citations
-from app.services.chat.confidence import candidate_relevance, compute_confidence
+from app.services.chat.confidence import compute_confidence
 from app.services.llm.base import ChatMessage, LLMProvider, LLMUsage
 from app.services.llm.factory import get_llm_provider, resolve_model_name
 from app.services.llm.prompts.templates import (
     CONTEXTUALIZE_SYSTEM_PROMPT,
     CONTEXTUALIZE_USER_PROMPT,
     GROUNDING_SYSTEM_PROMPT,
+    INSUFFICIENT_NOTE,
     QA_SYSTEM_PROMPT,
     QA_USER_PROMPT,
     REFORMULATE_SYSTEM_PROMPT,
 )
-from app.services.retrieval.fusion import reciprocal_rank_fusion
-from app.services.retrieval.router.heuristic import route_heuristically
+from app.services.retrieval.candidates import (
+    SearchTarget,
+    add_graph_neighbours,
+    evidence_is_weak,
+    find_candidates,
+    rerank,
+)
+from app.services.retrieval.context_builder import ContextBuilder
+from app.services.retrieval.router import route_query
 from app.services.retrieval.service import RetrievalService
 
 logger = structlog.get_logger(__name__)
@@ -59,14 +67,30 @@ def emit(event: str, data: Any) -> None:
     writer({"event": event, "data": data})
 
 
+def add_usage(so_far: dict[str, Any] | None, usage: LLMUsage) -> dict[str, Any]:
+    """Tokens and cost of every AI call behind one answer; the cost is unknown if any part is."""
+    total = LLMUsage(**(so_far or {"cost_usd": 0.0}))
+    return LLMUsage(
+        prompt_tokens=total.prompt_tokens + usage.prompt_tokens,
+        completion_tokens=total.completion_tokens + usage.completion_tokens,
+        total_tokens=total.total_tokens + usage.total_tokens,
+        cost_usd=(
+            None
+            if total.cost_usd is None or usage.cost_usd is None
+            else total.cost_usd + usage.cost_usd
+        ),
+    ).model_dump()
+
+
 def format_sources(sources_map: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
     """The ``sources`` SSE payload: one entry per [S#] in the prompt, in citation order."""
     sources: list[dict[str, Any]] = []
     for s_id, s_data in sources_map.items():
-        ranks = s_data.get("ranks")
+        ranks = s_data.get("ranks") or {}
         sources.append(
             {
                 "id": s_id,
+                "repo_id": s_data.get("repo_id", ""),
                 "path": s_data.get("path", ""),
                 "start_line": s_data.get("start_line", 1),
                 "end_line": s_data.get("end_line", 1),
@@ -75,9 +99,9 @@ def format_sources(sources_map: dict[str, dict[str, Any]]) -> list[dict[str, Any
                 "chunk_type": s_data.get("chunk_type", "code"),
                 "snippet": s_data.get("text", "")[:200],
                 "scores": {
-                    "bm25_rank": getattr(ranks, "bm25", None),
-                    "vector_rank": getattr(ranks, "vector", None),
-                    "symbol_rank": getattr(ranks, "symbol", None),
+                    "bm25_rank": ranks.get("bm25"),
+                    "vector_rank": ranks.get("vector"),
+                    "symbol_rank": ranks.get("symbol"),
                     "rrf": s_data.get("score", 0.0),
                     "rerank": s_data.get("rerank_score"),
                 },
@@ -100,6 +124,9 @@ class QAGraphRunner:
         self.llm = llm_provider or get_llm_provider(settings)
         self.primary_model = resolve_model_name(settings, fast=False)
         self.fast_model = resolve_model_name(settings, fast=True)
+        self.context_builder = ContextBuilder(
+            max_tokens=settings.CONTEXT_MAX_TOKENS, max_chunks=settings.CONTEXT_TOP_K
+        )
         self.graph = self._build_graph()
 
     def _build_graph(self):
@@ -197,6 +224,7 @@ class QAGraphRunner:
             question=question,
         )
 
+        usage = state.get("usage")
         try:
             res = await self.llm.complete(
                 [
@@ -208,6 +236,7 @@ class QAGraphRunner:
                 temperature=0.1,
             )
             rewritten = res.text.strip() or question
+            usage = add_usage(usage, res.usage)
         except Exception as e:
             logger.warning("contextualize_failed", error=str(e))
             rewritten = question
@@ -215,6 +244,7 @@ class QAGraphRunner:
         t_ms = round((time.perf_counter() - t0) * 1000, 2)
         return {
             "standalone_question": rewritten,
+            "usage": usage or {},
             "timings": {**state.get("timings", {}), "contextualize": t_ms},
         }
 
@@ -223,160 +253,53 @@ class QAGraphRunner:
         emit("status", {"stage": "routing", "detail": "Working out what kind of question this is"})
         t0 = time.perf_counter()
         q = state.get("standalone_question") or state["question"]
-        override = state.get("strategy_override")
-        strat_override: RetrievalStrategy | None = (
-            cast(RetrievalStrategy, override)
-            if override in ("auto", "keyword", "vector", "hybrid", "hybrid_rerank")
-            else None
-        )
-
-        # 1. Heuristic routing
-        route_res = route_heuristically(q)
-
-        # 2. LLM router refinement if configured
-        if self.settings.ROUTER_MODE in ("llm", "hybrid") and self.llm.name != "fake":
-            try:
-                llm_route = await self.retrieval.router.route(q, strategy_override=strat_override)
-                route_res = llm_route
-            except Exception as e:
-                logger.warning("llm_router_failed", error=str(e))
-
-        route_dict = route_res.model_dump()
-        if override:
-            route_dict["strategy"] = override
-
-        queries = route_dict.get("search_queries") or [q]
+        route = route_query(q, cast("RetrievalStrategy | None", state.get("strategy_override")))
+        route_dict = route.model_dump()
         t_ms = round((time.perf_counter() - t0) * 1000, 2)
         emit("route", route_dict)
         return {
             "route": route_dict,
-            "queries": queries,
+            "queries": route.search_queries or [q],
             "attempt": state.get("attempt", 1),
             "timings": {**state.get("timings", {}), "route": t_ms},
         }
 
+    def _targets(self, state: QAState) -> list[SearchTarget]:
+        """What to search: the conversation's repository, then any others the user added."""
+        paths = state.get("paths")
+        main = SearchTarget(
+            repo_id=state["repo_id"],
+            commit_sha=state["commit_sha"],
+            embedding_model=state.get("embedding_model") or self.settings.EMBEDDING_MODEL,
+            name=state.get("repo_full_name", "repository"),
+            paths=None if paths is None else frozenset(paths),
+        )
+        return [main, *state.get("extra_targets", [])]
+
     async def node_retrieve(self, state: QAState) -> dict[str, Any]:
         """Node 3: Executes multi-index candidate retrieval for search queries."""
         t0 = time.perf_counter()
-        repo_id = state["repo_id"]
-        commit_sha = state["commit_sha"]
-        route = state["route"]
-        queries = state.get("queries", [state["question"]])
-        strategy = route.get("strategy", "hybrid")
-        emit("status", {"stage": "retrieving", "detail": f"Searching the code ({strategy})"})
+        route = RouteResult(**state["route"])
+        queries = state.get("queries") or [state["question"]]
+        emit("status", {"stage": "retrieving", "detail": f"Searching the code ({route.strategy})"})
 
-        all_candidates: list[dict[str, Any]] = []
-        embedding_model = state.get("embedding_model") or self.settings.EMBEDDING_MODEL
-
-        # Retrieve for each query in list (max 3)
-        for q in queries[:3]:
-            bm25_res: list[tuple[str, int, float]] = []
-            vec_res: list[tuple[str, int, float]] = []
-            sym_res: list[tuple[Any, ...]] = []
-            sum_res: list[tuple[Any, ...]] = []
-
-            if strategy == "keyword":
-                bm25_res = await self.retrieval.keyword_search.search(
-                    repo_id=repo_id,
-                    commit_sha=commit_sha,
-                    query=q,
-                    k=self.settings.RETRIEVAL_CANDIDATES,
-                )
-            elif strategy == "vector":
-                vec_res = await self.retrieval.vector_search.search(
-                    repo_id=repo_id,
-                    embedding_model=embedding_model,
-                    query=q,
-                    k=self.settings.RETRIEVAL_CANDIDATES,
-                )
-            else:  # hybrid or hybrid_rerank
-                import asyncio
-
-                async def _empty():
-                    return []
-
-                enrich = route.get("enrich", {})
-                sym_coro = (
-                    self.retrieval.symbol_lookup.lookup(
-                        repo_id, q, route.get("identifiers", []), max_results=20
-                    )
-                    if enrich.get("symbol_lookup", True)
-                    else _empty()
-                )
-                sum_coro = (
-                    self.retrieval.summary_scope.get_summary_candidates(repo_id, limit=25)
-                    if enrich.get("summary_scope", False)
-                    else _empty()
-                )
-
-                bm25_task = self.retrieval.keyword_search.search(
-                    repo_id=repo_id,
-                    commit_sha=commit_sha,
-                    query=q,
-                    k=self.settings.RETRIEVAL_CANDIDATES,
-                )
-                vec_task = self.retrieval.vector_search.search(
-                    repo_id=repo_id,
-                    embedding_model=embedding_model,
-                    query=q,
-                    k=self.settings.RETRIEVAL_CANDIDATES,
-                )
-
-                bm25_res, vec_res, sym_res, sum_res = await asyncio.gather(
-                    bm25_task, vec_task, sym_coro, sum_coro
-                )
-
-            weights = route.get("weights", {"bm25": 0.5, "vector": 0.5})
-            fused = reciprocal_rank_fusion(
-                bm25_results=bm25_res,
-                vector_results=vec_res,
-                symbol_results=sym_res,
-                summary_results=sum_res,
-                rrf_k=self.settings.RRF_K,
-                bm25_weight=weights.get("bm25", 0.5),
-                vector_weight=weights.get("vector", 0.5),
+        candidates: list[RetrievedChunk] = []
+        warnings: list[str] = []
+        for target in self._targets(state):
+            found, problems = await find_candidates(
+                self.retrieval, self.settings, target, route, queries
             )
-
-            # Hydrate chunk objects
-            chunk_ids = [fc.chunk_id for fc in fused]
-            chunk_docs = await self.retrieval.chunk_repo.get_by_ids(chunk_ids)
-            chunk_map = {str(c["_id"]): c for c in chunk_docs}
-
-            for fc in fused:
-                cdoc = chunk_map.get(fc.chunk_id)
-                if cdoc:
-                    all_candidates.append(
-                        {
-                            "chunk_id": fc.chunk_id,
-                            "path": cdoc.get("path", ""),
-                            "chunk_type": cdoc.get("chunk_type", "code"),
-                            "symbol_name": cdoc.get("symbol_name"),
-                            "start_line": cdoc.get("start_line", 1),
-                            "end_line": cdoc.get("end_line", 1),
-                            "part": cdoc.get("part", 1),
-                            "parts": cdoc.get("parts", 1),
-                            "text": cdoc.get("text", ""),
-                            "embed_text": cdoc.get("embed_text", ""),
-                            "token_count": cdoc.get("token_count", 0),
-                            "score": fc.rrf_score,
-                            "norm_score": fc.norm_score,
-                            "ranks": fc.ranks,
-                            "rerank_score": None,
-                        }
-                    )
-
-        # Deduplicate across queries by chunk_id
-        seen_cids: set[str] = set()
-        deduped: list[dict[str, Any]] = []
-        for cand in all_candidates:
-            if cand["chunk_id"] not in seen_cids:
-                seen_cids.add(cand["chunk_id"])
-                deduped.append(cand)
+            candidates += found
+            warnings += problems
+        candidates.sort(key=lambda c: c.score, reverse=True)
+        for text in dict.fromkeys(warnings):
+            emit("status", {"stage": "retrieving", "detail": text})
 
         t_ms = round((time.perf_counter() - t0) * 1000, 2)
-        record_retrieval(strategy, t_ms)
+        record_retrieval(route.strategy, t_ms)
         return {
-            "candidates": deduped,
+            "candidates": candidates,
+            "warnings": warnings,
             "timings": {**state.get("timings", {}), "retrieve": t_ms},
         }
 
@@ -384,45 +307,22 @@ class QAGraphRunner:
         """Node 4: Expands candidates along import/call edges for flow queries."""
         t0 = time.perf_counter()
         candidates = state.get("candidates", [])
-        route = state.get("route", {})
-        enrich = route.get("enrich", {})
-
-        if not enrich.get("graph_expand", False) or not candidates:
-            return {
-                "timings": {**state.get("timings", {}), "graph_expand": 0.0},
-            }
+        route = RouteResult(**state["route"])
+        if not route.enrich.graph_expand or not candidates:
+            return {"timings": {**state.get("timings", {}), "graph_expand": 0.0}}
 
         emit("status", {"stage": "expanding", "detail": "Following imports from the top files"})
-        top_files = list({c["path"] for c in candidates[:5]})
-        graph_chunks = await self.retrieval.graph_expansion.expand(
-            repo_id=state["repo_id"],
-            top_file_paths=top_files,
-            max_candidates=10,
-            hops=2 if route.get("intent") == "flow" else 1,
-        )
-
-        existing_cids = {c["chunk_id"] for c in candidates}
-        for item in graph_chunks:
-            cid, _, doc = item
-            if cid not in existing_cids:
-                candidates.append(
-                    {
-                        "chunk_id": cid,
-                        "path": doc.get("path", ""),
-                        "start_line": doc.get("start_line", 1),
-                        "end_line": doc.get("end_line", 1),
-                        "symbol_name": doc.get("symbol_name"),
-                        "language": doc.get("language", ""),
-                        "chunk_type": doc.get("chunk_type", "code"),
-                        "text": doc.get("text", ""),
-                        "embed_text": doc.get("embed_text") or doc.get("text", ""),
-                        "score": 0.0,
-                    }
-                )
+        expanded: list[RetrievedChunk] = []
+        for target in self._targets(state):
+            own = [c for c in candidates if c.repo_id == target.repo_id]
+            expanded += await add_graph_neighbours(
+                self.retrieval, self.settings, target, route, own
+            )
+        expanded.sort(key=lambda c: c.score, reverse=True)
 
         t_ms = round((time.perf_counter() - t0) * 1000, 2)
         return {
-            "candidates": candidates,
+            "candidates": expanded,
             "timings": {**state.get("timings", {}), "graph_expand": t_ms},
         }
 
@@ -430,65 +330,42 @@ class QAGraphRunner:
         """Node 5: Cross-encoder reranks top candidate chunks."""
         t0 = time.perf_counter()
         candidates = state.get("candidates", [])
-        route = state.get("route", {})
-        strategy = route.get("strategy", "hybrid")
+        if not candidates or state["route"].get("strategy") != "hybrid_rerank":
+            return {"timings": {**state.get("timings", {}), "rerank": 0.0}}
 
-        if not candidates or strategy != "hybrid_rerank":
-            return {
-                "timings": {**state.get("timings", {}), "rerank": 0.0},
-            }
-
+        count = min(len(candidates), self.settings.RERANK_TOP_N)
+        emit("status", {"stage": "reranking", "detail": f"Reranking the top {count} candidates"})
         q = state.get("standalone_question") or state["question"]
-        top_candidates = candidates[: self.settings.RERANK_TOP_N]
-        emit(
-            "status",
-            {"stage": "reranking", "detail": f"Reranking the top {len(top_candidates)} candidates"},
-        )
-
-        # Prepare texts for cross-encoder reranking
-        texts = [c.get("embed_text") or c.get("text", "") for c in top_candidates]
-        scores = await self.retrieval.reranker.rerank(q, texts)
-
-        for c, score in zip(top_candidates, scores, strict=False):
-            c["rerank_score"] = round(float(score), 4)
-
-        # Re-sort candidates by rerank score descending
-        top_candidates.sort(key=lambda x: x.get("rerank_score", -999.0), reverse=True)
-        final_candidates = top_candidates + candidates[len(top_candidates) :]
+        candidates, problems = await rerank(self.retrieval, self.settings, q, candidates)
+        for text in problems:
+            emit("status", {"stage": "reranking", "detail": text})
 
         t_ms = round((time.perf_counter() - t0) * 1000, 2)
         return {
-            "candidates": final_candidates,
+            "candidates": candidates,
+            "warnings": state.get("warnings", []) + problems,
             "timings": {**state.get("timings", {}), "rerank": t_ms},
         }
 
     async def node_assess(self, state: QAState) -> dict[str, Any]:
         """Node 6: Assesses sufficiency of retrieved candidates (§9.3, §9.6)."""
         candidates = state.get("candidates", [])
-        min_evidence = self.settings.MIN_EVIDENCE_SCORE
         emit(
             "status",
             {"stage": "assessing", "detail": f"Checking {len(candidates)} candidates for evidence"},
         )
-
-        # Assess sufficiency: top 3 candidates relevance
-        is_insufficient = False
-        if not candidates:
-            is_insufficient = True
-        else:
-            top_scores = [candidate_relevance(c) for c in candidates[:3]]
-
-            avg_score = sum(top_scores) / len(top_scores) if top_scores else 0.0
-            if avg_score < min_evidence:
-                is_insufficient = True
-
-        # Build context if proceeding or final attempt reached
-        context_text, sources_map = self._build_context(candidates)
-
+        targets = self._targets(state)
+        chosen = [t.paths for t in targets]
+        context, selected = self.context_builder.build_context(
+            candidates,
+            repo_names={t.repo_id: t.name for t in targets} if len(targets) > 1 else None,
+            few_files=all(p is not None and len(p) < 3 for p in chosen),
+        )
+        q = state.get("standalone_question") or state["question"]
         return {
-            "insufficient": is_insufficient,
-            "context": context_text,
-            "sources_map": sources_map,
+            "insufficient": await evidence_is_weak(self.retrieval, self.settings, q, selected),
+            "context": context.removeprefix("<sources>\n").removesuffix("\n</sources>"),
+            "sources_map": {f"S{i}": c.model_dump() for i, c in enumerate(selected, start=1)},
         }
 
     async def node_reformulate(self, state: QAState) -> dict[str, Any]:
@@ -497,6 +374,7 @@ class QAGraphRunner:
         q = state.get("standalone_question") or state["question"]
         emit("status", {"stage": "reformulating", "detail": "Evidence was weak, searching again"})
 
+        usage = state.get("usage")
         try:
             res = await self.llm.complete(
                 [
@@ -508,10 +386,11 @@ class QAGraphRunner:
                 temperature=0.3,
                 response_schema=Reformulation,
             )
+            usage = add_usage(usage, res.usage)
             parsed = res.parsed if isinstance(res.parsed, Reformulation) else None
             new_queries = [
                 x.strip() for x in (parsed.search_queries if parsed else []) if x.strip()
-            ]
+            ][:2]
             if parsed and parsed.hypothetical_snippet.strip():
                 # HyDE: search with what the answer might look like, not only the question.
                 new_queries.append(parsed.hypothetical_snippet.strip()[:300])
@@ -521,23 +400,21 @@ class QAGraphRunner:
             logger.warning("reformulate_failed", error=str(e))
             new_queries = [f"{q} implementation", f"{q} definition"]
 
-        current_queries = state.get("queries", [q])
-        updated_queries = list(dict.fromkeys(current_queries + new_queries))
-
         return {
             "attempt": attempt,
-            "queries": updated_queries,
+            "queries": list(dict.fromkeys([q, *new_queries])),
+            "usage": usage or {},
         }
 
     async def _complete_answer(
         self, messages: list[ChatMessage], *, max_tokens: int, temperature: float, stream: bool
-    ) -> tuple[str, dict[str, Any]]:
+    ) -> tuple[str, LLMUsage]:
         """Run the answer LLM call; when streaming, forward each delta as a ``token`` event."""
         if not stream:
             res = await self.llm.complete(
                 messages, model=self.primary_model, max_tokens=max_tokens, temperature=temperature
             )
-            return res.text, res.usage.model_dump()
+            return res.text, res.usage
 
         parts: list[str] = []
         usage = LLMUsage()
@@ -549,7 +426,7 @@ class QAGraphRunner:
                 emit("token", {"text": delta.text})
             if delta.usage is not None:
                 usage = delta.usage
-        return "".join(parts), usage.model_dump()
+        return "".join(parts), usage
 
     async def node_generate(self, state: QAState) -> dict[str, Any]:
         """Node 8: Generates the answer from the packed context, streaming tokens to the client."""
@@ -579,7 +456,7 @@ class QAGraphRunner:
             note = "*(Note: This is a general programming answer and not based on this repository)*\n\n"
             emit("token", {"text": note})
             try:
-                text, usage = await self._complete_answer(
+                text, answer_usage = await self._complete_answer(
                     [
                         ChatMessage(
                             role="system",
@@ -593,9 +470,14 @@ class QAGraphRunner:
                 )
             except Exception as e:
                 logger.warning("general_answer_failed", error=str(e))
-                text, usage = "I could not generate an answer right now. Please try again.", {}
+                text = "I could not generate an answer right now. Please try again."
+                answer_usage = LLMUsage()
                 emit("token", {"text": text})
-            return {"answer": note + text, "usage": usage, "timings": timings()}
+            return {
+                "answer": note + text,
+                "usage": add_usage(state.get("usage"), answer_usage),
+                "timings": timings(),
+            }
 
         # Repository-grounded QA prompt
         commit_short = state.get("commit_sha", "main")[:7]
@@ -606,20 +488,14 @@ class QAGraphRunner:
             intent=intent,
         )
 
-        insufficient_note = (
-            "\nRetrieval found only weak evidence. Be explicit about uncertainty and do not speculate beyond the sources."
-            if state.get("insufficient", False)
-            else ""
-        )
-
         user_prompt = QA_USER_PROMPT.format(
             sources_xml=state.get("context", ""),
             conversation_summary="",
             standalone_question=standalone_q,
-            insufficient_note=insufficient_note,
+            insufficient_note=INSUFFICIENT_NOTE if state.get("insufficient") else "",
         )
 
-        text, usage = await self._complete_answer(
+        text, answer_usage = await self._complete_answer(
             [
                 ChatMessage(role="system", content=sys_prompt),
                 ChatMessage(role="user", content=user_prompt),
@@ -628,7 +504,11 @@ class QAGraphRunner:
             temperature=self.settings.LLM_TEMPERATURE,
             stream=stream,
         )
-        return {"answer": text, "usage": usage, "timings": timings()}
+        return {
+            "answer": text,
+            "usage": add_usage(state.get("usage"), answer_usage),
+            "timings": timings(),
+        }
 
     async def node_verify(self, state: QAState) -> dict[str, Any]:
         """Node 9: Verifies citations, evaluates grounding, and computes confidence."""
@@ -644,6 +524,7 @@ class QAGraphRunner:
 
         # 2. Grounding check if enabled
         grounding_verdict: str | None = None
+        usage = state.get("usage")
         if (
             self.settings.ENABLE_GROUNDING_CHECK
             and self.llm.name != "fake"
@@ -664,6 +545,7 @@ class QAGraphRunner:
                     temperature=0.1,
                     response_schema=GroundingVerdict,
                 )
+                usage = add_usage(usage, g_res.usage)
                 # An unreadable reply is "unknown", never "supported".
                 verdict = g_res.parsed if isinstance(g_res.parsed, GroundingVerdict) else None
                 grounding_verdict = (
@@ -696,6 +578,7 @@ class QAGraphRunner:
             "citations": [c.model_dump() for c in verify_res.valid],
             "removed_citations": verify_res.removed,
             "confidence": conf_res.model_dump(),
+            "usage": usage or {},
             "timings": {**state.get("timings", {}), "verify": t_ms},
         }
 
@@ -714,51 +597,13 @@ class QAGraphRunner:
             "insufficient": state.get("insufficient", False),
             "citations_valid": len(state.get("citations", [])),
             "citations_removed": len(state.get("removed_citations", [])),
+            "warnings": list(dict.fromkeys(state.get("warnings", []))),
         }
 
         return {
             "trace": trace,
             "timings": timings,
         }
-
-    # --- Context Builder Helper ---
-
-    def _build_context(
-        self, candidates: list[dict[str, Any]]
-    ) -> tuple[str, dict[str, dict[str, Any]]]:
-        """Formats candidates into XML <source id="S1" ...> blocks with original line numbers."""
-        sources_map: dict[str, dict[str, Any]] = {}
-        xml_blocks: list[str] = []
-
-        # Dedupe ranges and pack up to CONTEXT_MAX_TOKENS
-        top_k = self.settings.CONTEXT_TOP_K
-        packed = candidates[:top_k]
-
-        for i, c in enumerate(packed, start=1):
-            s_id = f"S{i}"
-            sources_map[s_id] = c
-
-            path = c.get("path", "")
-            start = c.get("start_line", 1)
-            end = c.get("end_line", 1)
-            symbol = c.get("symbol_name") or ""
-            lang = c.get("language") or ""
-            text = c.get("text", "")
-
-            # Format original line numbering
-            lines = text.splitlines()
-            formatted_lines = [f"{start + idx:4d} | {line}" for idx, line in enumerate(lines)]
-            numbered_body = "\n".join(formatted_lines)
-
-            sym_attr = f' symbol="{symbol}"' if symbol else ""
-            block = (
-                f'<source id="{s_id}" path="{path}" lines="{start}-{end}"{sym_attr} language="{lang}">\n'
-                f"{numbered_body}\n"
-                f"</source>"
-            )
-            xml_blocks.append(block)
-
-        return "\n\n".join(xml_blocks), sources_map
 
     async def execute(self, initial_state: QAState) -> QAState:
         """Runs the LangGraph QA state machine from START to END."""

@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import ast
+import posixpath
 import re
+from collections import defaultdict
 from typing import Any
 
 from app.services.graph.resolvers import get_import_resolver
+from app.services.redaction.redactor import parser_safe
 
 # Server-side route definitions: FastAPI/Flask decorators, Express app/router handlers,
 # Spring mapping annotations, and Go net/http, gin, echo or chi handlers.
@@ -39,6 +43,34 @@ def route_key(url_path: str) -> str:
     return "/".join(keep)
 
 
+def python_imports(text: str) -> list[tuple[str, list[str], bool]] | None:
+    """(module, imported names, lazy) for every import; None when the text is not valid Python.
+
+    Lazy imports sit in a function or under TYPE_CHECKING. They do not run when the file loads, so
+    they cannot cause an import loop.
+    """
+    try:
+        tree = ast.parse(parser_safe(text))
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return None
+    found: list[tuple[str, list[str], bool]] = []
+    stack: list[tuple[ast.AST, bool]] = [(tree, False)]
+    while stack:
+        node, lazy = stack.pop()
+        if isinstance(node, ast.Import):
+            found.extend((alias.name, [], lazy) for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            names = [alias.name for alias in node.names]
+            found.append(("." * node.level + (node.module or ""), names, lazy))
+        elif isinstance(node, ast.If) and "TYPE_CHECKING" in ast.dump(node.test):
+            stack.extend((child, True) for child in node.body)
+            stack.extend((child, lazy) for child in node.orelse)
+        else:
+            inner = lazy or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            stack.extend((child, inner) for child in ast.iter_child_nodes(node))
+    return sorted(found, key=lambda item: item[2])  # an import at load time wins over a lazy one
+
+
 class GraphBuilder:
     """Builds file-level and external dependency edges and heuristic call edges (§8.8)."""
 
@@ -62,6 +94,7 @@ class GraphBuilder:
                 - type: 'imports' | 'calls'
                 - heuristic: bool
                 - symbol: str | None
+                - lazy: True, only on imports that do not run when the file loads
         """
         all_project_files = {f.get("path", "") for f in files if f.get("path")}
         symbols_map = symbols_by_file or {}
@@ -72,49 +105,35 @@ class GraphBuilder:
         # Map each file to the internal files it imports: source -> set[target_file]
         imports_map: dict[str, set[str]] = {f: set() for f in all_project_files}
 
+        folder_files: dict[str, list[str]] = defaultdict(list)
+        for path in sorted(all_project_files):
+            folder_files[posixpath.dirname(path) or "."].append(path)
+
         # 1. Resolve Import Edges
         for file_doc in files:
             source_path = file_doc.get("path", "")
             if not source_path:
                 continue
 
-            lang = file_doc.get("language", "")
-            resolver = get_import_resolver(lang)
-            raw_imports = file_doc.get("imports", [])
-
-            for raw in raw_imports:
-                import_spec = (
-                    raw if isinstance(raw, str) else raw.get("module") or raw.get("name") or ""
-                )
-                if not import_spec:
-                    continue
-
-                if resolver:
-                    resolved_target = resolver.resolve(
-                        source_path=source_path,
-                        raw_import=import_spec,
-                        all_project_files=all_project_files,
-                        go_module=go_module,
-                    )
-                else:
-                    resolved_target = f"ext:{import_spec}"
-
+            for spec, resolved_target, lazy in self._resolved_imports(
+                file_doc, all_project_files, folder_files, symbols_map, go_module
+            ):
                 edge_key = (source_path, resolved_target, "imports", None)
-                if edge_key not in seen_edges:
-                    seen_edges.add(edge_key)
-                    edges.append(
-                        {
-                            "source": source_path,
-                            "target": resolved_target,
-                            "type": "imports",
-                            "heuristic": False,
-                            "symbol": None,
-                            "raw": import_spec,
-                        }
-                    )
+                if resolved_target == source_path or edge_key in seen_edges:
+                    continue
+                seen_edges.add(edge_key)
+                edge = {
+                    "source": source_path,
+                    "target": resolved_target,
+                    "type": "imports",
+                    "heuristic": False,
+                    "symbol": None,
+                    "raw": spec,
+                }
+                edges.append({**edge, "lazy": True} if lazy else edge)
 
                 # If target is an internal project file, record it in imports_map
-                if not resolved_target.startswith("ext:") and resolved_target in all_project_files:
+                if resolved_target in all_project_files:
                     imports_map[source_path].add(resolved_target)
 
         # 2. Heuristic Call Edges (§8.8)
@@ -172,6 +191,65 @@ class GraphBuilder:
                 edges.append(edge)
 
         return edges
+
+    @staticmethod
+    def _resolved_imports(
+        file_doc: dict[str, Any],
+        all_files: set[str],
+        folder_files: dict[str, list[str]],
+        symbols_map: dict[str, list[dict[str, Any]]],
+        go_module: str,
+    ) -> list[tuple[str, str, bool]]:
+        """(import as written, file or ext:<package>, lazy) for one file."""
+        source = file_doc["path"]
+        lang = file_doc.get("language", "")
+        text = file_doc.get("content") or file_doc.get("text", "")
+        resolver = get_import_resolver(lang)
+        specs = [
+            raw if isinstance(raw, str) else raw.get("module") or raw.get("name") or ""
+            for raw in file_doc.get("imports", [])
+        ]
+        imports: list[tuple[str, list[str], bool]] = [(s, [], False) for s in specs if s]
+        if lang == "python" and text:
+            imports = python_imports(text) or imports
+        if resolver is None:
+            return [(spec, f"ext:{spec}", lazy) for spec, _, lazy in imports]
+
+        def resolve(spec: str) -> str:
+            return resolver.resolve(
+                source_path=source,
+                raw_import=spec,
+                all_project_files=all_files,
+                go_module=go_module,
+            )
+
+        resolved: list[tuple[str, str, bool]] = []
+        words: set[str] | None = None
+        for spec, names, lazy in imports:
+            # `from package import module` names a file, not something inside the package.
+            dotted = spec if spec.endswith(".") else f"{spec}."
+            modules = [t for t in (resolve(f"{dotted}{n}") for n in names) if t in all_files]
+            resolved.extend((spec, target, lazy) for target in modules)
+            if names and len(modules) == len(names):
+                continue
+            target = resolve(spec)
+            if target.startswith("ext:") or target in all_files:
+                resolved.append((spec, target, lazy))
+                continue
+            # Go, Java and C# import a folder: link the files in it whose names this file uses.
+            suffix = posixpath.splitext(source)[1]
+            members = [
+                f
+                for f in folder_files.get(target, [])
+                if f.endswith(suffix) and not f.endswith("_test.go")
+            ]
+            if words is None:
+                words = set(re.findall(r"\w+", text))
+            used = [
+                f for f in members if any(s.get("name") in words for s in symbols_map.get(f, []))
+            ]
+            resolved.extend((spec, f, lazy) for f in used or members)
+        return resolved
 
     @staticmethod
     def _http_edges(files: list[dict[str, Any]]) -> list[dict[str, Any]]:

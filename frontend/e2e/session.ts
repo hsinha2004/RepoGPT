@@ -11,7 +11,11 @@ export interface Session {
   takeErrors: (allow?: RegExp[]) => string[];
 }
 
-export async function signIn(browser: Browser, viewport = { width: 1440, height: 900 }): Promise<Session> {
+export async function signIn(
+  browser: Browser,
+  viewport = { width: 1440, height: 900 },
+  user = E2E_USER,
+): Promise<Session> {
   const page = await (await browser.newContext({ viewport })).newPage();
   let errors: string[] = [];
   page.on("pageerror", (e) => errors.push(`page error: ${e.message}`));
@@ -24,8 +28,8 @@ export async function signIn(browser: Browser, viewport = { width: 1440, height:
   });
 
   await page.goto("/login");
-  await page.fill("#login-email-address", E2E_USER.email);
-  await page.fill("#login-password", E2E_USER.password);
+  await page.fill("#login-email-address", user.email);
+  await page.fill("#login-password", user.password);
   await page.click("button[type=submit]");
   await expect(page).toHaveURL(/\/app$/);
 

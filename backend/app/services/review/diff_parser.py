@@ -54,21 +54,23 @@ def _parse_diff_resilient(diff_text: str) -> list[ParsedFileDiff]:
         line = lines[i]
 
         if line.startswith("--- "):
-            old_path = line[4:].strip()
+            old_path = line[4:].split("\t")[0].strip()  # a tab starts an optional timestamp
             if old_path.startswith("a/") or old_path.startswith("b/"):
                 old_path = old_path[2:]
             # Look ahead for +++
             if i + 1 < len(lines) and lines[i + 1].startswith("+++ "):
-                new_path = lines[i + 1][4:].strip()
+                new_path = lines[i + 1][4:].split("\t")[0].strip()
                 if new_path.startswith("b/") or new_path.startswith("a/"):
                     new_path = new_path[2:]
-                if new_path == "/dev/null":
+                is_deleted = new_path == "/dev/null"
+                if is_deleted:
                     new_path = old_path
                 current_file = ParsedFileDiff(
                     path=new_path,
                     old_path=old_path,
                     is_added=(old_path == "/dev/null"),
-                    is_deleted=(new_path == "/dev/null"),
+                    is_deleted=is_deleted,
+                    is_modified=old_path != "/dev/null" and not is_deleted,
                 )
                 files.append(current_file)
                 i += 2
@@ -106,8 +108,10 @@ def _parse_diff_resilient(diff_text: str) -> list[ParsedFileDiff]:
                 current_file.deleted_line_count += 1
                 current_old_line += 1
             elif line.startswith(" ") or line == "\n":
-                current_hunk.raw_lines.append(line)
-                current_hunk.context_lines.append(line[1:] if line.startswith(" ") else line)
+                # Some editors strip the single space of an empty context line.
+                context = line if line.startswith(" ") else " \n"
+                current_hunk.raw_lines.append(context)
+                current_hunk.context_lines.append(context[1:])
                 current_new_line += 1
                 current_old_line += 1
 
@@ -196,6 +200,26 @@ def parse_unified_diff(diff_text: str) -> list[ParsedFileDiff]:
         results.append(file_diff)
 
     return results
+
+
+def patch_fits(original_text: str, file_diff: ParsedFileDiff) -> bool:
+    """True when the hunks were made for this exact text.
+
+    The indexed commit is often not the pull request's base commit. Applying the patch anyway
+    would produce a file nobody wrote, with wrong line numbers and invented syntax errors.
+    """
+    if file_diff.is_added:
+        return True
+    lines = original_text.splitlines()
+    for hunk in file_diff.hunks:
+        position = hunk.old_start - 1
+        for raw in hunk.raw_lines:
+            if raw[:1] in (" ", "-"):
+                expected = raw[1:].rstrip("\r\n")
+                if position >= len(lines) or lines[position].rstrip("\r\n") != expected:
+                    return False
+                position += 1
+    return True
 
 
 def apply_patch_to_text(original_text: str, file_diff: ParsedFileDiff) -> str:

@@ -31,7 +31,10 @@ async def init_mongo() -> AsyncMongoClient:
         uri = settings.get_mongodb_uri()
         logger.info(
             "connecting_mongodb",
-            uri=settings.MONGODB_URI or f"{settings.MONGO_HOST}:{settings.MONGO_PORT}",
+            # Never the URI itself: it holds the password.
+            host="from MONGODB_URI"
+            if settings.MONGODB_URI
+            else f"{settings.MONGO_HOST}:{settings.MONGO_PORT}",
         )
         _mongo_client = new_mongo_client(uri)
     return _mongo_client
@@ -83,7 +86,8 @@ async def ensure_indexes() -> None:
 
     # 1. users
     await db.users.create_index([("email", ASCENDING)], unique=True)
-    await db.users.create_index([("github.id", ASCENDING)], unique=True, sparse=True)
+    await db.users.create_index([("api_token.hash", ASCENDING)], unique=True, sparse=True)
+    await db.users.create_index([("password_reset.token_hash", ASCENDING)], sparse=True)
 
     # 2. sessions
     await db.sessions.create_index([("token_hash", ASCENDING)], unique=True)
@@ -134,6 +138,7 @@ async def ensure_indexes() -> None:
     await db.conversations.create_index(
         [("user_id", ASCENDING), ("repo_id", ASCENDING), ("updated_at", DESCENDING)]
     )
+    await db.conversations.create_index([("share_token", ASCENDING)], unique=True, sparse=True)
 
     # 13. messages
     await db.messages.create_index([("conversation_id", ASCENDING), ("created_at", ASCENDING)])
@@ -152,22 +157,26 @@ async def ensure_indexes() -> None:
     # 17. reviews
     await db.reviews.create_index([("repo_id", ASCENDING), ("created_at", DESCENDING)])
 
-    # 18. review_findings
-    await db.review_findings.create_index([("review_id", ASCENDING)])
-    await db.review_findings.create_index([("repo_id", ASCENDING), ("status", ASCENDING)])
-
-    # 19. usage_events (TTL: 365 days = 31536000s)
-    await db.usage_events.create_index([("user_id", ASCENDING), ("created_at", DESCENDING)])
-    await db.usage_events.create_index([("created_at", ASCENDING)], expireAfterSeconds=31536000)
-
-    # 20. audit_logs (TTL: 180 days = 15552000s)
+    # 18. audit_logs (TTL: 180 days = 15552000s)
     await db.audit_logs.create_index([("actor_id", ASCENDING), ("created_at", DESCENDING)])
     await db.audit_logs.create_index([("created_at", ASCENDING)], expireAfterSeconds=15552000)
 
-    # 21. webhook_deliveries (TTL: 30 days = 2592000s)
+    # Entries written as text by older versions never expired.
+    await db.audit_logs.update_many(
+        {"created_at": {"$type": "string"}},
+        [{"$set": {"created_at": {"$toDate": "$created_at"}}}],
+    )
+
+    # 19. webhook_deliveries (TTL: 30 days = 2592000s)
     await db.webhook_deliveries.create_index([("delivery_id", ASCENDING)], unique=True)
     await db.webhook_deliveries.create_index(
         [("received_at", ASCENDING)], expireAfterSeconds=2592000
     )
+
+    # 20. embedding_cache (TTL: 90 days without use = 7776000s)
+    await db.embedding_cache.update_many(
+        {"used_at": {"$exists": False}}, [{"$set": {"used_at": "$$NOW"}}]
+    )
+    await db.embedding_cache.create_index([("used_at", ASCENDING)], expireAfterSeconds=7776000)
 
     logger.info("mongodb_indexes_ensured_successfully")

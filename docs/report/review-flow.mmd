@@ -3,7 +3,7 @@ flowchart TD
     ParseDiff --> TreeSitter["Context Service: Map modified symbols & callers"]
     TreeSitter --> StaticRuff["Static Analysis: Isolated Ruff Subprocess (E9, F, B, S)"]
     
-    StaticRuff --> ReviewGraph["Review LangGraph: File & Cross-File Review"]
+    StaticRuff --> ReviewGraph["Review LangGraph: Review per File, with Callers"]
     ReviewGraph --> Validator["Validation Engine: Anchor ±0 within hunks, Dedup, Cap at 30"]
     Validator --> RiskSummary["Generate Risk Scoring & Walkthrough"]
     RiskSummary --> StoreDB["Store Review Document in MongoDB"]

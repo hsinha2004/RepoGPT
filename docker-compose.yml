@@ -39,9 +39,9 @@ services:
       dockerfile: Dockerfile
     image: repogpt-worker:latest
     restart: unless-stopped
-    # Ingestion, sync and reviews, plus the embedded beat schedule (§8.12). Evaluation runs
-    # (up to 2 h each) have their own worker below so they never block these queues.
-    command: ["celery", "-A", "app.jobs.celery_app", "worker", "-B", "-Q", "ingest,review", "--concurrency", "2", "--schedule", "/tmp/celerybeat-schedule"]
+    # Ingestion, sync and reviews, plus the embedded beat schedule (§8.12). Benchmarks run in the
+    # api container instead (`make eval`), so they never block these queues.
+    command: ["celery", "-A", "app.jobs.celery_app", "worker", "-B", "-Q", "ingest,review", "--concurrency", "${CELERY_CONCURRENCY:-2}", "--schedule", "/tmp/celerybeat-schedule"]
     env_file:
       - .env
     environment:
@@ -123,10 +123,12 @@ services:
       start_period: 5s
 
   chroma:
-    image: chromadb/chroma:0.5.15
+    # Same version as the chromadb package in backend/requirements.txt; others refuse each other.
+    # It has no login: keep it on the internal network.
+    image: chromadb/chroma:1.5.9
     restart: unless-stopped
     volumes:
-      - chroma_data:/chroma/chroma
+      - chroma_data:/data
     networks:
       - data
 
@@ -139,6 +141,7 @@ services:
     volumes:
       - ollama_data:/root/.ollama
     networks:
+      - edge  # downloads models and publishes a port; the data network has no way out
       - data
     ports:
       - "127.0.0.1:11434:11434"
@@ -153,6 +156,7 @@ services:
       - ./docker/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
     networks:
+      - edge  # a port on the internal data network cannot be opened from the host
       - data
     ports:
       - "127.0.0.1:9090:9090"
@@ -169,6 +173,7 @@ services:
       - ./docker/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - grafana_data:/var/lib/grafana
     networks:
+      - edge
       - data
     ports:
       - "127.0.0.1:3000:3000"

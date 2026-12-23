@@ -8,8 +8,9 @@ This guide provides a task-oriented walkthrough for developers, educators, and s
 
 ### 1.1 Authentication & Account Management
 1. Navigate to `http://localhost:5173` (or your deployed domain).
-2. Register an account or log in with the administrator credentials (`admin@repogpt.local` / `AdminPassword123!`).
-3. Manage API tokens and GitHub Personal Access Tokens (PAT) in **Settings > Personal Access Tokens**.
+2. Register an account, or sign in as the administrator. The administrator's email and password are `ADMIN_EMAIL` and `ADMIN_PASSWORD` in the server's `.env` file.
+3. For private GitHub repositories, save a GitHub personal access token in **Settings > GitHub**.
+4. **Forgot your password?** The link on the sign-in page sends an email with a link that works once, for one hour. If the server has no email account, ask the administrator to set a temporary password for you.
 
 ---
 
@@ -17,20 +18,26 @@ This guide provides a task-oriented walkthrough for developers, educators, and s
 
 RepoGPT processes codebases from public or private Git repositories or direct ZIP archive uploads.
 
-### Step 1: Ingest via GitHub URL or ZIP
-1. On the **Repositories** dashboard, click **Add Repository**.
-2. Select your ingestion source:
-   - **GitHub Repository**: Enter a GitHub repository URL (e.g., `https://github.com/psf/requests`). For private repositories, configure a GitHub PAT with `repo` scope.
-   - **Upload ZIP Archive**: Drag and drop a repository `.zip` archive (up to 50 MB compressed).
-3. Click **Start Ingestion**.
+### Step 1: Add the repository
+1. On the **Repositories** page, click **Add repository**.
+2. Choose the source:
+   - **GitHub**: the address of the repository (for example `https://github.com/psf/requests`), and a branch or tag if you want another than the default.
+   - **ZIP file**: a `.zip` archive of the project.
+3. Start the import.
 
-### Step 2: Real-time Ingestion Stepper
-The live ingestion stepper streams progress across five phases:
-1. `downloading` / `extracting`: Secure sandbox extraction.
-2. `filtering`: Respects `.gitignore` and ignores binary assets and dependencies (`node_modules`, `.venv`).
-3. `parsing`: Tree-sitter AST extraction of symbols and automated secret redaction.
-4. `indexing`: Vector embedding generation, BM25 indexing, and NetworkX dependency graph construction.
-5. `ready`: Repository is ready for instant Q&A, graph exploration, and code reviews.
+### Step 2: Watch the progress
+The window shows four steps: getting the files, reading the code, making it searchable, and writing the overview. You can close it; the import goes on, and the card on the Repositories page shows when it is ready. Passwords and keys that RepoGPT recognises are hidden before anything is stored for search.
+
+If an import fails, the card says why and offers **Try again**.
+
+RepoGPT reads functions, classes and imports in Python, TypeScript, JavaScript, Java, Go, C, C++, C#, PHP, Ruby and Rust. Other text files can be searched too, but without this detail.
+
+### Step 3: Keep it up to date
+In **Repository settings**:
+- **Sync now** fetches the latest commit of a GitHub repository and reads only what changed.
+- **Sync by itself after every push** needs a webhook in GitHub. The page shows the address and the events to choose; the secret is `GITHUB_WEBHOOK_SECRET` on the server.
+- **What the last sync changed** lists new, removed and changed files, functions, and functions with a new signature.
+- **Read again from the start** builds everything again. Use it after changing the ignored files.
 
 ---
 
@@ -54,7 +61,17 @@ Ask complex questions about control flow and architecture:
 - *"Trace the lifecycle of an incoming review request from HTTP router to MongoDB."*
 - *"Does this repository use connection pooling for database operations?"*
 
-### 4.2 Citations & Deep Linking
+### 4.2 Choosing Where to Look
+- **Choose files** below the question limits the next answers to these files or folders.
+- **Ask several repositories** starts a chat that also searches up to four more of your repositories.
+- The list at the top of the chat sets the search method. "Automatic search" is right for most questions.
+
+### 4.3 Sharing and Feedback
+- **Share** creates a link with which anyone can read the chat without signing in, also new answers. Answers can quote code, so only editors and owners of the repository can create it. **Turn off link** ends it at once.
+- **Export chat** saves the chat as a Markdown file.
+- **Thumbs down** asks what was wrong. If you name the files with the right answer, your question becomes part of the repository's search test.
+
+### 4.4 Citations & Deep Linking
 - Every factual claim is backed by inline citation tags (e.g. `[S1]`, `[S2]`).
 - Clicking a citation opens the exact file in the code viewer, automatically scrolling and highlighting the referenced line range.
 - The **Evidence Panel** displays the raw retrieved snippets, strategy used, and similarity scores.
@@ -67,11 +84,13 @@ Ask complex questions about control flow and architecture:
 ### 5.1 Code Explorer
 - **Hierarchical Tree**: Browse directories and files with file size and line counts.
 - **Symbol Outline**: Fast-jump to classes, methods, and functions parsed by tree-sitter.
-- **Redaction Shield**: Sensitive secrets (API keys, private keys, database passwords) are automatically obfuscated with `[REDACTED_SECRET]`.
+- **What breaks if this changes?** Lists the files that use this file, directly or through others, and marks tests. Files that are loaded by name at run time cannot be found this way.
+- **Redaction Shield**: Sensitive secrets (API keys, private keys, database passwords) are automatically obfuscated with a placeholder that names the kind of secret.
 
 ### 5.2 Interactive Dependency Graph
 - **Hierarchical Layout**: Rendered via `@xyflow/react` and `elkjs` layout engine.
-- **Cluster Filtering**: Toggle internal vs external dependencies, or focus on specific directories.
+- **Folders**: Shows folders instead of single files.
+- **Connections**: Click a file to see what it uses and what uses it.
 - **Cycle & Centrality Analysis**: Highlights circular dependency loops and ranks architectural hubs.
 
 ---
@@ -84,8 +103,8 @@ RepoGPT delivers human-centric code reviews that examine changes in the context 
 1. Navigate to **Reviews** inside your repository.
 2. Trigger a review using one of two methods:
    - **GitHub Pull Request URL**: Enter the URL of any open PR (e.g., `https://github.com/org/repo/pull/42`).
-   - **Upload Diff / Patch**: Drag and drop a unified `.diff` or `.patch` file.
-3. Automated GitHub Webhooks can also trigger reviews automatically upon PR creation or push.
+   - **Upload Diff / Patch**: Choose a unified `.diff` or `.patch` file.
+3. **Automatic reviews**: turn on "Review new pull requests automatically" in **Repository settings** and add the webhook shown there. "Show the result as a check mark on the pull request" adds "no serious problems" or "problems found" to GitHub; it needs a GitHub token of the owner with the permission "commit statuses: write" (or `repo`).
 
 ### 6.2 Review Walkthrough & Findings Triage
 - **Executive Risk Level**: Rated as `low`, `medium`, `high`, or `critical`.
@@ -101,3 +120,24 @@ RepoGPT delivers human-centric code reviews that examine changes in the context 
 2. RepoGPT publishes only **Accepted** findings as a single GitHub review with line-level comments.
 3. **Safety Guarantee**: RepoGPT *never* approves, merges, or pushes code. It only submits informative `COMMENT` reviews for human peer review.
 4. Export the entire review report as Markdown or JSON anytime.
+
+---
+
+## 7. Security Check
+
+**Security check** in the menu explains in plain words what to fix before a project goes online: keys in the code, common security holes, and missing good habits.
+
+**Known holes in your packages** looks up the packages from the project's lock files in the public database osv.dev when you press the button. Only package names and versions are sent. For each hole it names the version that fixes it.
+
+---
+
+## 8. Claude Code, Cursor and Scripts
+
+1. In **Settings > Security**, create an access token. It is shown once. It can read and search, and nothing else.
+2. Download `repogpt_mcp.py` from the same page. It needs Python 3.9 or newer and no other packages.
+3. For Claude Code, run the command shown on the page:
+   ```bash
+   claude mcp add repogpt -e REPOGPT_URL=https://your-server -e REPOGPT_TOKEN=rgpt_... -- python /path/to/repogpt_mcp.py
+   ```
+
+The tool can then list your repositories, search them, read files and overviews, and ask what breaks when a file changes.

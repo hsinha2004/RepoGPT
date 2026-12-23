@@ -10,10 +10,18 @@ from app.schemas.retrieval import (
 from app.services.retrieval import tuned_params
 from app.services.retrieval.symbol_lookup import extract_query_identifiers
 
-# Out of scope patterns (greetings, unrelated topics)
+# Only messages that are nothing but small talk. A topic word alone says little: a repository can
+# have a weather API or a movie model.
 OUT_OF_SCOPE_RE = re.compile(
-    r"^(hi|hello|hey|greetings|good\s+(morning|afternoon|evening)|howdy)\b|"
-    r"\b(weather|poem|joke|recipe|capital\s+of|who\s+won|movie|song|lyrics)\b",
+    r"^(?=.)"
+    r"((hi|hello|hey|greetings|howdy|good\s+(morning|afternoon|evening))"
+    r"(\s+(there|all|everyone|team|repogpt))?[\s,!.]*)?"
+    r"(how\s+are\s+you(\s+(doing|today))*|what'?s\s+up|thanks?(\s+you)?(\s+(so|very)\s+much)?|"
+    r"(what|how)('s|\s+is)\s+the\s+weather(\s+(like|today|now|in\s+\w+))*|"
+    r"(tell|give)\s+me\s+an?\s+(\w+\s+)?joke|"
+    r"write\s+(me\s+)?a\s+(poem|song|joke|story)(\s+(about|on|for)\s+[\w\s]+)?|"
+    r"what\s+is\s+the\s+capital\s+of\s+[\w\s]+|who\s+won\s+[\w\s]+)?"
+    r"[\s?!.]*$",
     re.IGNORECASE,
 )
 
@@ -85,14 +93,13 @@ def _route_by_rules(query: str) -> RouteResult:
     identifiers = extract_query_identifiers(q_clean)
 
     # 1. Out of scope
-    if OUT_OF_SCOPE_RE.search(q_clean) and not any(
-        "." in i or "(" in q_clean or "`" in q_clean for i in identifiers
-    ):
+    # Single spaces only: runs of spaces make this pattern very slow.
+    if OUT_OF_SCOPE_RE.search(" ".join(q_clean.split())):
         return RouteResult(
             intent="out_of_scope",
             strategy="hybrid",
             weights=RouterWeights(bm25=0.5, vector=0.5),
-            enrich=RouterEnrich(symbol_lookup=False, graph_expand=False, summary_scope=False),
+            enrich=RouterEnrich(symbol_lookup=False, graph_expand=False),
             identifiers=[],
             search_queries=[q_clean],
             reason=_truncate_reason("Query is conversational or unrelated to the repository."),
@@ -104,7 +111,7 @@ def _route_by_rules(query: str) -> RouteResult:
             intent="general",
             strategy="hybrid",
             weights=RouterWeights(bm25=0.5, vector=0.5),
-            enrich=RouterEnrich(symbol_lookup=False, graph_expand=False, summary_scope=False),
+            enrich=RouterEnrich(symbol_lookup=False, graph_expand=False),
             identifiers=[],
             search_queries=[q_clean],
             reason=_truncate_reason("General programming question not specific to this codebase."),
@@ -112,16 +119,13 @@ def _route_by_rules(query: str) -> RouteResult:
 
     # 3. Config / deployment intent
     if CONFIG_RE.search(q_clean):
-        search_queries = [q_clean]
-        if identifiers:
-            search_queries.extend(identifiers[:2])
         return RouteResult(
             intent="config",
             strategy="hybrid",
             weights=RouterWeights(bm25=0.5, vector=0.5),
-            enrich=RouterEnrich(symbol_lookup=True, graph_expand=False, summary_scope=False),
+            enrich=RouterEnrich(symbol_lookup=True, graph_expand=False),
             identifiers=identifiers,
-            search_queries=search_queries,
+            search_queries=[q_clean],
             reason=_truncate_reason(
                 "Retrieving configuration, deployment instructions, and environment setup."
             ),
@@ -129,16 +133,13 @@ def _route_by_rules(query: str) -> RouteResult:
 
     # 4. Flow intent
     if FLOW_RE.search(q_clean):
-        search_queries = [q_clean]
-        if identifiers:
-            search_queries.extend(identifiers[:2])
         return RouteResult(
             intent="flow",
             strategy="hybrid_rerank",
             weights=RouterWeights(bm25=0.4, vector=0.6),
-            enrich=RouterEnrich(symbol_lookup=True, graph_expand=True, summary_scope=False),
+            enrich=RouterEnrich(symbol_lookup=True, graph_expand=True),
             identifiers=identifiers,
-            search_queries=search_queries,
+            search_queries=[q_clean],
             reason=_truncate_reason(
                 "Tracing execution flow and request lifecycle with graph expansion."
             ),
@@ -150,9 +151,9 @@ def _route_by_rules(query: str) -> RouteResult:
             intent="architecture",
             strategy="vector",
             weights=RouterWeights(bm25=0.3, vector=0.7),
-            enrich=RouterEnrich(symbol_lookup=False, graph_expand=False, summary_scope=True),
+            enrich=RouterEnrich(symbol_lookup=False, graph_expand=False),
             identifiers=identifiers,
-            search_queries=[q_clean, "overview architecture modules directory structure"],
+            search_queries=[q_clean],
             reason=_truncate_reason(
                 "Analyzing high-level repository architecture and module organization."
             ),
@@ -160,16 +161,13 @@ def _route_by_rules(query: str) -> RouteResult:
 
     # 6. Dependency intent
     if DEPENDENCY_RE.search(q_clean):
-        search_queries = [q_clean]
-        if identifiers:
-            search_queries.extend(identifiers[:2])
         return RouteResult(
             intent="dependency",
             strategy="hybrid",
             weights=RouterWeights(bm25=0.5, vector=0.5),
-            enrich=RouterEnrich(symbol_lookup=True, graph_expand=True, summary_scope=False),
+            enrich=RouterEnrich(symbol_lookup=True, graph_expand=True),
             identifiers=identifiers,
-            search_queries=search_queries,
+            search_queries=[q_clean],
             reason=_truncate_reason(
                 "Inspecting component dependencies and import connections with graph expansion."
             ),
@@ -179,34 +177,26 @@ def _route_by_rules(query: str) -> RouteResult:
     if LOCATE_RE.search(q_clean) or (
         identifiers and len(q_clean.split()) <= 4 and not EXPLAIN_RE.search(q_clean)
     ):
-        search_queries = [q_clean]
-        if identifiers:
-            search_queries.extend(identifiers[:2])
         return RouteResult(
             intent="locate",
             strategy="hybrid_rerank",
             weights=RouterWeights(bm25=0.6, vector=0.4),
-            enrich=RouterEnrich(symbol_lookup=True, graph_expand=False, summary_scope=False),
+            enrich=RouterEnrich(symbol_lookup=True, graph_expand=False),
             identifiers=identifiers,
-            search_queries=search_queries,
+            search_queries=[q_clean],
             reason=_truncate_reason(
                 "Locating symbol definition or file implementation via symbol lookup."
             ),
         )
 
     # 8. Explain intent
-    search_queries = [q_clean]
-    if identifiers:
-        search_queries.extend(identifiers[:2])
     return RouteResult(
         intent="explain",
         strategy="hybrid_rerank",
         weights=RouterWeights(bm25=0.5, vector=0.5),
-        enrich=RouterEnrich(
-            symbol_lookup=bool(identifiers), graph_expand=False, summary_scope=False
-        ),
+        enrich=RouterEnrich(symbol_lookup=bool(identifiers), graph_expand=False),
         identifiers=identifiers,
-        search_queries=search_queries,
+        search_queries=[q_clean],
         reason=_truncate_reason("Explaining codebase component implementation and functionality."),
     )
 

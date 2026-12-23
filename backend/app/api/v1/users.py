@@ -7,8 +7,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Request, Response
 
-from app.api.v1.auth import set_auth_cookies
-from app.core.config import get_settings
+from app.api.v1.auth import clear_auth_cookies, format_user_response, set_auth_cookies
 from app.core.deps import get_current_user
 from app.core.quotas import (
     QUOTA_KINDS,
@@ -18,7 +17,9 @@ from app.core.quotas import (
 )
 from app.core.rate_limit import get_client_ip
 from app.schemas.auth import (
+    ApiTokenResponse,
     ChangePasswordRequest,
+    DeleteAccountRequest,
     PatStatusResponse,
     SetPatRequest,
     UpdateProfileRequest,
@@ -30,20 +31,6 @@ from app.services.auth.service import AuthService
 from app.services.users.service import UserService, get_user_service
 
 router = APIRouter(prefix="/users", tags=["Users"])
-
-
-def format_user_response(user: dict[str, Any]) -> UserResponse:
-    return UserResponse(
-        id=str(user["_id"]),
-        email=user["email"],
-        name=user["name"],
-        role=user.get("role", "user"),
-        is_active=user.get("is_active", True),
-        has_pat=bool(user.get("github_pat_encrypted")),
-        pat_last4=user.get("github_pat_last4"),
-        must_change_password=user.get("must_change_password", False),
-        created_at=user["created_at"],
-    )
 
 
 @router.get("/me", response_model=UserResponse, summary="Get your profile")
@@ -88,18 +75,14 @@ async def change_password(
 
 @router.delete("/me", summary="Delete user account and all owned assets")
 async def delete_account(
+    req: DeleteAccountRequest,
     response: Response,
     user: dict[str, Any] = Depends(get_current_user),
     user_service: UserService = Depends(get_user_service),
 ) -> dict[str, str]:
-    await user_service.delete_account(str(user["_id"]))
-    settings = get_settings()
-    response.delete_cookie(
-        key="rg_refresh", path="/api/v1/auth", secure=settings.COOKIE_SECURE, samesite="strict"
-    )
-    response.delete_cookie(
-        key="rg_csrf", path="/api/v1/auth", secure=settings.COOKIE_SECURE, samesite="strict"
-    )
+    """Needs the password: a borrowed or stolen session must not be able to erase everything."""
+    await user_service.delete_account(str(user["_id"]), req.password)
+    clear_auth_cookies(response)
     return {"message": "Account successfully deleted"}
 
 
@@ -129,9 +112,29 @@ async def remove_pat(
 @router.post("/me/github-token/test", summary="Test personal access token validity")
 async def test_pat(
     req: SetPatRequest,
+    _user: dict[str, Any] = Depends(get_current_user),
     user_service: UserService = Depends(get_user_service),
 ) -> dict[str, Any]:
     return await user_service.test_github_pat(req.token)
+
+
+@router.post("/me/api-token", response_model=ApiTokenResponse, summary="Create an API token")
+async def create_api_token(
+    user: dict[str, Any] = Depends(get_current_user),
+    user_service: UserService = Depends(get_user_service),
+) -> ApiTokenResponse:
+    """A read-and-search token for the MCP server. Shown once; it replaces the previous one."""
+    token = await user_service.create_api_token(str(user["_id"]))
+    return ApiTokenResponse(token=token, last4=token[-4:])
+
+
+@router.delete("/me/api-token", summary="Remove the API token")
+async def delete_api_token(
+    user: dict[str, Any] = Depends(get_current_user),
+    user_service: UserService = Depends(get_user_service),
+) -> dict[str, str]:
+    await user_service.remove_api_token(str(user["_id"]))
+    return {"message": "API token removed. Programs that used it no longer have access."}
 
 
 @router.get("/me/usage", response_model=UserUsageResponse, summary="Get quotas and usage")

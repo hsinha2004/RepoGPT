@@ -40,16 +40,14 @@ interface FileTreeProps {
 function getFileIcon(lang?: string, isSkipped?: boolean) {
   if (isSkipped) return <AlertCircle className="size-4 text-amber-700 shrink-0" />;
   const l = (lang || "").toLowerCase();
-  if (["python", "javascript", "typescript", "java", "go", "code"].includes(l)) {
-    return <FileCode className="size-4 text-emerald-700 shrink-0" />;
-  }
-  if (["markdown", "doc", "docs"].includes(l)) {
+  if (["markdown", "rst", "asciidoc", "text"].includes(l)) {
     return <FileText className="size-4 text-zinc-700 shrink-0" />;
   }
-  if (["config", "json", "yaml"].includes(l)) {
+  if (["json", "yaml", "toml", "ini", "dockerfile", "makefile", "cmake", "config"].includes(l)) {
     return <FileCog className="size-4 text-zinc-500 shrink-0" />;
   }
-  return <FileQuestion className="size-4 text-zinc-500 shrink-0" />;
+  if (!l || l === "generic") return <FileQuestion className="size-4 text-zinc-500 shrink-0" />;
+  return <FileCode className="size-4 text-emerald-700 shrink-0" />;
 }
 
 export const FileTree: React.FC<FileTreeProps> = ({

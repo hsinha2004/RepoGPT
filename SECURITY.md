@@ -2,7 +2,7 @@
 
 RepoGPT takes software security seriously. Because our application ingests and parses third-party source code, we adhere to strict architectural controls, including zero code execution of ingested repositories, anti-enumeration by default, secret redaction, and prompt injection isolation.
 
-For our full architectural threat model and controls checklist, see [docs/security.md](file:///c:/Users/harsh2.PC/Desktop/Major/docs/security.md).
+For our full architectural threat model and controls checklist, see [docs/security.md](docs/security.md).
 
 ---
 

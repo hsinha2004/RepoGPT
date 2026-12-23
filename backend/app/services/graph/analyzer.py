@@ -39,6 +39,47 @@ def pagerank(
     return rank
 
 
+def impact_of(
+    edges: list[dict[str, Any]], path: str, max_distance: int = 6
+) -> list[dict[str, Any]]:
+    """Files that may break when ``path`` changes: its users, their users, and so on.
+
+    ``certain`` is False when a link on the way is only a guess (a name or URL that matches, not
+    an import). ``via`` is the next file on the way to ``path``.
+    """
+    users: dict[str, dict[str, dict[str, Any]]] = {}
+    for e in edges:
+        link = users.setdefault(e["target"], {}).setdefault(
+            e["source"], {"certain": False, "symbols": []}
+        )
+        link["certain"] = link["certain"] or not e.get("heuristic", False)
+        if e.get("symbol"):
+            link["symbols"].append(e["symbol"])
+
+    found: dict[str, dict[str, Any]] = {path: {"certain": True}}
+    level = [path]
+    for distance in range(1, max_distance + 1):
+        reached: dict[str, dict[str, Any]] = {}
+        for used in level:
+            for user, link in users.get(used, {}).items():
+                certain = link["certain"] and found[used]["certain"]
+                if user in found or (user in reached and (reached[user]["certain"] or not certain)):
+                    continue
+                reached[user] = {
+                    "path": user,
+                    "distance": distance,
+                    "via": used,
+                    "certain": certain,
+                    "symbols": sorted(set(link["symbols"])),
+                }
+        if not reached:
+            break
+        found.update(reached)
+        level = sorted(reached)
+    del found[path]
+    return sorted(found.values(), key=lambda f: (f["distance"], not f["certain"], f["path"]))
+
+
 class GraphAnalyzer:
     """NetworkX-based dependency graph analysis, metrics computation, and filtering (§8.8)."""
 
@@ -74,6 +115,8 @@ class GraphAnalyzer:
 
         # Internal file-only import graph for PageRank and cycle detection
         self.internal_import_graph = nx.DiGraph()
+        # The same without lazy imports, which cannot cause a loop.
+        self.load_graph = nx.DiGraph()
         for f in self.all_files:
             self.internal_import_graph.add_node(f)
 
@@ -83,6 +126,8 @@ class GraphAnalyzer:
                 tgt = e["target"]
                 if not tgt.startswith("ext:") and src in self.all_files and tgt in self.all_files:
                     self.internal_import_graph.add_edge(src, tgt)
+                    if not e.get("lazy"):
+                        self.load_graph.add_edge(src, tgt)
 
     def compute_file_metrics(
         self, cycles: list[list[str]] | None = None
@@ -135,10 +180,9 @@ class GraphAnalyzer:
         """Finds up to max_cycles simple cycles in the internal import graph."""
         cycles: list[list[str]] = []
         try:
-            # simple_cycles generates cycles; limit to max_cycles and length <= 12
-            for c in nx.simple_cycles(self.internal_import_graph):
-                if len(c) <= 12:
-                    cycles.append(c)
+            # The length limit belongs in the search: a dense graph has endless longer loops.
+            for c in nx.simple_cycles(self.load_graph, length_bound=12):
+                cycles.append(c)
                 if len(cycles) >= max_cycles:
                     break
         except Exception:
@@ -366,7 +410,7 @@ class GraphAnalyzer:
         # Compute directory cycles
         cycles: list[list[str]] = []
         try:
-            for c in nx.simple_cycles(dir_graph):
+            for c in nx.simple_cycles(dir_graph, length_bound=12):
                 cycles.append(c)
                 if len(cycles) >= 20:
                     break

@@ -8,6 +8,7 @@ from typing import Any
 import bson
 import pytest
 
+from app.core.errors import AppError
 from app.db.mongo import new_mongo_client
 from app.db.repositories.benchmarks import BenchmarkRepository
 from app.db.repositories.messages import MessageRepository
@@ -27,8 +28,9 @@ class _Cursor:
     def __init__(self, docs: list[dict[str, Any]]) -> None:
         self.docs = docs
 
-    def sort(self, key: str, direction: int) -> _Cursor:
-        self.docs = sorted(self.docs, key=lambda d: d[key], reverse=direction < 0)
+    def sort(self, keys: list[tuple[str, int]]) -> _Cursor:
+        for key, direction in reversed(keys):
+            self.docs = sorted(self.docs, key=lambda d: d.get(key, 0), reverse=direction < 0)
         return self
 
     def limit(self, n: int) -> _Cursor:
@@ -135,39 +137,20 @@ async def test_password_change_signs_out_every_other_session() -> None:
 
 
 @pytest.mark.asyncio
-async def test_deleting_a_repo_or_account_removes_everything_it_owns(
+async def test_deleting_an_account_removes_everything_it_owns(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from app.db import mongo
+    from bson import ObjectId
+
+    from app.core.security import hash_password
     from app.services.indexing import sync
     from app.services.users.service import UserService
-    from tests.fake_mongo import FakeCollection
-    from tests.unit.test_auth_service import MockAuditRepo, MockSessionRepo, MockUserRepo
+    from tests.fake_mongo import FakeDatabase
 
-    cols = {
-        "repositories": FakeCollection(
-            [{"_id": "r1", "owner_id": "u1"}, {"_id": "r2", "owner_id": "u2"}]
-        ),
-        "conversations": FakeCollection(
-            [
-                {"_id": "c1", "repo_id": "r1", "user_id": "u1"},
-                {"_id": "c2", "repo_id": "r2", "user_id": "u1"},
-            ]
-        ),
-        "messages": FakeCollection(
-            [{"conversation_id": "c1"}, {"conversation_id": "c2", "user_id": "u1"}]
-        ),
-        "eval_runs": FakeCollection([{"_id": "e1", "user_id": "u1", "repo_id": "r2"}]),
-        "eval_results": FakeCollection([{"run_id": "e1"}]),
-        "repo_members": FakeCollection([{"repo_id": "r2", "user_id": "u1"}]),
-        "benchmarks": FakeCollection([{"_id": "b1", "owner_id": "u1"}]),
-    }
-    monkeypatch.setattr(
-        mongo, "get_collection", lambda name: cols.setdefault(name, FakeCollection())
-    )
-    monkeypatch.setattr(
-        sync, "get_collection", lambda name: cols.setdefault(name, FakeCollection())
-    )
+    u1 = str(ObjectId())
+    db = FakeDatabase()
+    monkeypatch.setattr("app.db.mongo.get_database", lambda: db)
+    monkeypatch.setattr(sync.RepoDeletionService, "__init__", lambda self: None)
     deleted_repos: list[str] = []
 
     async def fake_delete(self: object, repo_id: str) -> None:
@@ -176,28 +159,50 @@ async def test_deleting_a_repo_or_account_removes_everything_it_owns(
             "conversations", {"repo_id": repo_id}, "messages", "conversation_id"
         )
 
-    monkeypatch.setattr(sync.RepoDeletionService, "__init__", lambda self: None)
     monkeypatch.setattr(sync.RepoDeletionService, "delete_repository_data", fake_delete)
 
-    users = MockUserRepo()
-    svc = UserService(user_repo=users, session_repo=MockSessionRepo(), audit_repo=MockAuditRepo())
-    monkeypatch.setattr(users, "delete_user", lambda _uid: _noop(), raising=False)
-    await svc.delete_account("u1")
+    await db.users.insert_one(
+        {"_id": ObjectId(u1), "role": "user", "password_hash": hash_password("pw")}
+    )
+    await db.repositories.insert_many(
+        [{"_id": "r1", "owner_id": u1}, {"_id": "r2", "owner_id": "u2"}]
+    )
+    await db.conversations.insert_many(
+        [
+            {"_id": "c1", "repo_id": "r1", "user_id": u1},
+            {"_id": "c2", "repo_id": "r2", "user_id": u1},
+        ]
+    )
+    await db.messages.insert_many(
+        [{"conversation_id": "c1"}, {"conversation_id": "c2", "user_id": u1}]
+    )
+    await db.eval_runs.insert_one({"_id": "e1", "user_id": u1, "repo_id": "r2"})
+    await db.eval_results.insert_one({"run_id": "e1"})
+    await db.repo_members.insert_one({"repo_id": "r2", "user_id": u1})
+    await db.benchmarks.insert_many(
+        [
+            {"_id": "b1", "owner_id": u1},
+            {"_id": "feedback:r2", "questions": [{"user_id": u1}, {"user_id": "u2"}]},
+        ]
+    )
 
+    with pytest.raises(AppError):
+        await UserService().delete_account(u1, "wrong")
+    assert db.users.docs and not deleted_repos  # nothing happens without the password
+
+    await UserService().delete_account(u1, "pw")
     assert deleted_repos == ["r1"]  # owned repos go; r2 belongs to someone else
     for name in (
+        "users",
         "conversations",
         "messages",
         "eval_runs",
         "eval_results",
         "repo_members",
-        "benchmarks",
     ):
-        assert cols[name].docs == [], name
-
-
-async def _noop() -> None:
-    return None
+        assert db[name].docs == [], name
+    [shared] = db.benchmarks.docs
+    assert shared["questions"] == [{"user_id": "u2"}]
 
 
 @pytest.mark.asyncio
@@ -232,7 +237,7 @@ async def test_review_prompt_never_contains_a_secret_from_the_diff() -> None:
 
         async def complete(self, messages: Any, *args: Any, **kwargs: Any) -> Any:
             sent.append(messages[-1].content)
-            return type("Resp", (), {"text": "[]"})()
+            return type("Resp", (), {"text": "[]", "finish_reason": "stop"})()
 
     hunk = {
         "old_start": 1,

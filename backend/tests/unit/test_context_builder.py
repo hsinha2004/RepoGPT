@@ -73,6 +73,55 @@ def test_context_builder_range_deduplication() -> None:
     assert selected[0].chunk_id == "c1"
 
 
+def test_a_file_card_neither_hides_the_code_nor_gets_line_numbers() -> None:
+    def chunk(cid: str, kind: str, start: int, end: int, text: str) -> RetrievedChunk:
+        return RetrievedChunk(
+            chunk_id=cid,
+            repo_id="r1",
+            commit_sha="s1",
+            path="app/main.py",
+            language="python",
+            chunk_type=kind,
+            start_line=start,
+            end_line=end,
+            text=text,
+            embed_text=text,
+            token_count=10,
+        )
+
+    card = chunk("card", "file_card", 1, 90, "File: app/main.py\nSummary: Starts the app.")
+    code = chunk("code", "code", 40, 41, "def start():\n    run()")
+    xml, selected = ContextBuilder().build_context([card, code])
+
+    assert [c.chunk_id for c in selected] == ["card", "code"]
+    assert "Summary: Starts the app." in xml and "2 | Summary" not in xml
+    assert "41 |     run()" in xml
+
+
+def test_a_long_source_does_not_stop_shorter_ones() -> None:
+    def chunk(cid: str, text: str) -> RetrievedChunk:
+        return RetrievedChunk(
+            chunk_id=cid,
+            repo_id="r1",
+            commit_sha="s1",
+            path=f"{cid}.py",
+            language="python",
+            chunk_type="code",
+            start_line=1,
+            end_line=2,
+            text=text,
+            embed_text=text,
+            token_count=10,
+        )
+
+    xml, selected = ContextBuilder(max_tokens=200).build_context(
+        [chunk("a", "a = 1"), chunk("big", "x = 1\n" * 300), chunk("b", "b = 2")],
+        repo_names={"r1": "Demo"},
+    )
+    assert [c.chunk_id for c in selected] == ["a", "b"]
+    assert '<source id="S2" path="b.py" lines="1-2" language="python" repo="Demo">' in xml
+
+
 def test_context_builder_source_escaping() -> None:
     builder = ContextBuilder(max_tokens=6000, max_chunks=10)
 

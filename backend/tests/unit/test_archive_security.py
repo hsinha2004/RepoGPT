@@ -84,14 +84,21 @@ def test_reject_zip_bomb_compression_ratio():
         zip_path = os.path.join(tmpdir, "bomb.zip")
         dest_dir = os.path.join(tmpdir, "output")
 
-        # 5 MB of zeroes compresses to under 5 KB (ratio > 1000:1)
-        zeroes = b"\x00" * (5 * 1024 * 1024)
+        # 11 MB of zeroes compresses to about 11 KB (ratio > 1000:1)
+        zeroes = b"\x00" * (11 * 1024 * 1024)
 
         with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
             zf.writestr("huge_zeroes.dat", zeroes)
 
         with pytest.raises(ValidationFailedError, match="compression ratio"):
             extractor.extract_zip(zip_path, dest_dir)
+
+
+def test_small_repetitive_files_are_not_a_zip_bomb(tmp_path):
+    archive = tmp_path / "repo.zip"
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("fixtures/rows.csv", "0,0,0,0\n" * 100_000)
+    assert SafeArchiveExtractor().extract_zip(str(archive), str(tmp_path / "out")) == 1
 
 
 def test_reject_tar_path_traversal():

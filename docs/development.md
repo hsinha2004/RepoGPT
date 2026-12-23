@@ -31,7 +31,7 @@ RERANKER_PROVIDER=fake
 
 # Or real LLM provider (Gemini, Anthropic, OpenAI, Groq, Ollama)
 LLM_PROVIDER=gemini
-GEMINI_API_KEY=your_gemini_api_key
+LLM_API_KEY=your_gemini_api_key
 ```
 
 ### Running with Docker Compose
@@ -44,7 +44,7 @@ Starts backend API (`http://localhost:8000`), Celery worker, MongoDB (`localhost
 ```bash
 make seed
 ```
-Creates default administrator account (`admin@repogpt.local` / `AdminPassword123!`) and indexes the TaskFlow fixture repository.
+Creates the administrator account (`ADMIN_EMAIL` and `ADMIN_PASSWORD` from `.env`) if there is none, and imports the TaskFlow sample repository for it.
 
 ---
 
@@ -73,10 +73,10 @@ npm run dev
 Every pull request must pass the automated quality gates:
 
 ```bash
-# Run all backend unit & integration tests (192 tests)
+# Run all backend unit & integration tests
 make test-backend
 
-# Run frontend unit tests (24 tests)
+# Run frontend unit tests
 make test-frontend
 
 # Run linting (Ruff for Python, ESLint for TypeScript)
@@ -94,43 +94,33 @@ make e2e
 
 ---
 
-## 5. Adding a New Language Extractor
+## 5. Adding a New Language
 
-RepoGPT uses `tree-sitter` for AST parsing. To add support for a new programming language (e.g. Ruby, Java, C++):
+Python, TypeScript, JavaScript, Java and Go have their own extractors. C, C++, C#, PHP, Ruby and Rust share one, because their syntax trees differ mostly in the names of the nodes. A new language usually needs only a table there. The grammar itself comes with `tree-sitter-language-pack`.
 
-1. **Add tree-sitter grammar package** to `backend/pyproject.toml` (e.g., `tree-sitter-java>=0.23.0`).
-2. **Create extractor class** in `backend/app/services/parser/extractors/`:
-   ```python
-   from app.services.parser.base import BaseExtractor, ExtractedSymbol
-
-   class JavaExtractor(BaseExtractor):
-       language_name = "java"
-
-       def extract_symbols(self, code: str, path: str) -> list[ExtractedSymbol]:
-           tree = self.parser.parse(bytes(code, "utf8"))
-           # Execute tree-sitter S-expression query for classes and methods
-           ...
-           return symbols
-   ```
-3. **Register extractor** in `backend/app/services/parser/registry.py`:
-   ```python
-   from app.services.parser.extractors.java import JavaExtractor
-
-   self.register_extractor(".java", JavaExtractor())
-   ```
-4. **Add unit test** in `backend/tests/unit/test_extractors.py` verifying symbol extraction with exact line numbers.
+1. Add a `Grammar(...)` to `GRAMMARS` in `backend/app/services/parsing/extractors/grammar.py`: which nodes are types, functions, containers and imports.
+2. Add the file endings to `MORE_LANGUAGES` in `backend/app/services/parsing/registry.py`.
+3. Add a function that turns an import into a file of the repository to `backend/app/services/graph/resolvers/more.py`. Without it the file map has no lines for this language.
+4. Add tests to `backend/tests/unit/test_more_languages.py`: functions and classes with exact line numbers, and one import that is found.
+5. Build the image again: `docker compose build`. The grammars are downloaded during the build, because the containers cannot write to their disk.
+6. Repositories that are already imported need **Read again from the start** in their settings.
 
 ---
 
-## 6. Adding a New LLM or Embedding Provider
+## 6. Adding a New AI or Embedding Provider
 
-### Adding an LLM Provider
-1. Inherit from `BaseLLMProvider` in `backend/app/services/llm/providers/base.py`.
-2. Implement `generate_stream(...)` and `generate(...)`.
-3. Register the provider name in `backend/app/services/llm/factory.py`.
-4. Add pricing and token tracking constants to `backend/app/services/llm/pricing.py`.
+### AI provider
+A service with an OpenAI-compatible API needs no code: set `LLM_PROVIDER=openai_compatible`, `LLM_BASE_URL` and `LLM_MODEL`. For any other:
+1. Write a class with `complete(...)` and `stream(...)` like the protocol `LLMProvider` in `backend/app/services/llm/base.py`.
+2. Return it from `get_llm_provider` in `backend/app/services/llm/factory.py`.
+3. Add its default models to `presets.py` and their prices to `pricing.py` in the same folder.
 
-### Adding an Embedding Provider
-1. Inherit from `BaseEmbeddingProvider` in `backend/app/services/indexing/embeddings/base.py`.
-2. Implement `embed_documents(texts: list[str]) -> list[list[float]]` and `embed_query(query: str) -> list[float]`.
-3. Register the provider in `backend/app/services/indexing/embeddings/factory.py`.
+### Embedding provider
+1. Write a class like `EmbeddingProvider` in `backend/app/services/indexing/embeddings/base.py`, with `embed_documents` and `embed_query`.
+2. Return it from `get_embedding_provider` in `factory.py` in the same folder.
+
+---
+
+## 7. Changing What Is Stored
+
+When a change makes existing search data wrong or incomplete, raise `INDEX_VERSION` in `backend/app/services/ingestion/stages.py`. The next sync of a repository then reads all its files again, and `python -m app.scripts.reindex` does it for every repository at once.

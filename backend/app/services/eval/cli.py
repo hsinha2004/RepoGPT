@@ -7,7 +7,7 @@ from typing import Any
 import yaml
 
 from app.core.config import get_settings
-from app.db.repositories.benchmarks import BenchmarkRepository
+from app.db.repositories.benchmarks import BenchmarkRepository, feedback_benchmark
 from app.db.repositories.eval_runs import EvalRunRepository
 from app.db.repositories.repos import RepositoryRepository
 from app.jobs.runtime import run_async_job
@@ -24,7 +24,8 @@ def parse_args() -> argparse.Namespace:
         "--benchmark",
         type=str,
         default="eval/benchmarks/sample_repo.yaml",
-        help="Path to benchmark YAML/JSON file",
+        help="Path to a benchmark YAML/JSON file, or 'feedback': the questions about this "
+        "repository whose answers users marked down",
     )
     run_parser.add_argument(
         "--strategies",
@@ -76,12 +77,23 @@ def parse_args() -> argparse.Namespace:
 
 async def execute_cli(args: argparse.Namespace) -> None:
     settings = get_settings()
-    benchmark_path = Path(args.benchmark)
-    if not benchmark_path.exists():
-        raise FileNotFoundError(f"Benchmark file {args.benchmark} not found.")
-
-    with open(benchmark_path, encoding="utf-8") as f:
-        benchmark_data: dict[str, Any] = yaml.safe_load(f)
+    benchmark_repo = BenchmarkRepository()
+    if args.benchmark == "feedback":
+        b_id = feedback_benchmark(args.repo_id)
+        found = await benchmark_repo.get_benchmark(b_id)
+        if not found or not found["questions"]:
+            raise SystemExit(
+                "No questions yet. They come from answers marked with thumbs down where the user "
+                "also chose the file with the right answer."
+            )
+        benchmark_data: dict[str, Any] = found
+    else:
+        benchmark_path = Path(args.benchmark)
+        if not benchmark_path.exists():
+            raise FileNotFoundError(f"Benchmark file {args.benchmark} not found.")
+        with open(benchmark_path, encoding="utf-8") as f:
+            benchmark_data = yaml.safe_load(f)
+        b_id = f"builtin:{benchmark_data.get('name', 'benchmark')}"
 
     # Determine strategies
     if args.strategies == "all":
@@ -97,9 +109,7 @@ async def execute_cli(args: argparse.Namespace) -> None:
         raise SystemExit(f"No repository with id {repo_id}.")
 
     eval_repo = EvalRunRepository()
-    benchmark_repo = BenchmarkRepository()
 
-    b_id = f"builtin:{benchmark_data.get('name', 'benchmark')}"
     run_doc = await eval_repo.create_run(
         repo_id=repo_id,
         benchmark_id=b_id,

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link } from "react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   FolderGit2,
   Plus,
@@ -14,82 +15,42 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { authFetch, readApiError } from "../../api/client";
+import { reposQuery, type RepositoryItem } from "../../api/repos";
 import { AddRepoDialog } from "./AddRepoDialog";
 import { IngestionStepper } from "./IngestionStepper";
 
-export interface RepositoryItem {
-  id: string;
-  display_name: string;
-  description: string;
-  source: {
-    type: string;
-    url?: string;
-    owner?: string;
-    name?: string;
-    ref?: string;
-  };
-  commit_sha?: string;
-  status: "queued" | "processing" | "ready" | "failed" | "syncing";
-  status_message: string;
-  stats: {
-    files_total: number;
-    files_indexed: number;
-    files_skipped: number;
-    loc: number;
-    symbols: number;
-    chunks: number;
-    languages: Record<string, number>;
-    redactions: number;
-  };
-  last_indexed_at?: string;
-  created_at: string;
-}
+const NO_REPOS: RepositoryItem[] = [];
+const busy = (status: RepositoryItem["status"]) => ["queued", "processing", "syncing"].includes(status);
 
 export const DashboardPage: React.FC = () => {
-  const [repos, setRepos] = useState<RepositoryItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  // Imports and syncs run on a background worker: refresh quietly until none is in progress.
+  const {
+    data: repos = NO_REPOS,
+    isLoading,
+    error,
+    refetch,
+  } = useQuery({
+    ...reposQuery,
+    refetchInterval: (query) => (query.state.data?.some((r) => busy(r.status)) ? 3000 : false),
+  });
   const [searchTerm, setSearchTerm] = useState("");
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [activeJob, setActiveJob] = useState<{ jobId: string; repoId: string } | null>(null);
 
-  useEffect(() => {
-    fetchRepositories();
-  }, []);
-
-  // Imports and syncs run on a background worker: refresh quietly until none is in progress.
-  const busy = (s: RepositoryItem["status"]) => s === "queued" || s === "processing" || s === "syncing";
-  const anyBusy = repos.some((r) => busy(r.status));
-  useEffect(() => {
-    if (!anyBusy) return;
-    const timer = window.setInterval(() => fetchRepositories(true), 3000);
-    return () => window.clearInterval(timer);
-  }, [anyBusy]);
-
   // Tell the user when a background import finishes, wherever they left the dialog.
+  const queryClient = useQueryClient();
   const lastStatus = useRef<Record<string, RepositoryItem["status"]>>({});
   useEffect(() => {
     for (const r of repos) {
       const before = lastStatus.current[r.id];
-      if (before && busy(before) && r.status === "ready") toast.success(`${r.display_name} is ready to explore.`);
+      if (before && busy(before) && r.status === "ready") {
+        toast.success(`${r.display_name} is ready to explore.`);
+        void queryClient.invalidateQueries(); // its files, map and overview are new
+      }
       if (before && busy(before) && r.status === "failed") toast.error(`${r.display_name} could not be imported.`);
     }
     lastStatus.current = Object.fromEntries(repos.map((r) => [r.id, r.status]));
-  }, [repos]);
-
-  const fetchRepositories = async (quiet = false) => {
-    if (!quiet) setIsLoading(true);
-    try {
-      const res = await authFetch("/api/v1/repos");
-      if (res.ok) {
-        const data = await res.json();
-        setRepos(data.items || []);
-      }
-    } catch {
-      // Offline fallback
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  }, [repos, queryClient]);
 
   const handleSync = async (repoId: string) => {
     try {
@@ -100,7 +61,17 @@ export const DashboardPage: React.FC = () => {
       });
       if (!res.ok) throw new Error(await readApiError(res, "Could not start the sync"));
       toast.success("Sync started. The card updates when it finishes.");
-      fetchRepositories(true);
+      void refetch();
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+
+  const handleRetry = async (repoId: string) => {
+    try {
+      const res = await authFetch(`/api/v1/repos/${repoId}/reimport`, { method: "POST" });
+      if (!res.ok) throw new Error(await readApiError(res, "Could not start the import again."));
+      handleJobStarted((await res.json()).job_id, repoId);
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -108,7 +79,7 @@ export const DashboardPage: React.FC = () => {
 
   const handleJobStarted = (jobId: string, repoId: string) => {
     setActiveJob({ jobId, repoId });
-    fetchRepositories();
+    void refetch();
   };
 
   // The bundled sample (eval/fixtures/sample-repo) goes through the normal ZIP upload.
@@ -178,6 +149,18 @@ export const DashboardPage: React.FC = () => {
           <Loader2 className="size-8 animate-spin mx-auto text-emerald-700 mb-2" />
           <p className="text-sm">Loading repositories…</p>
         </div>
+      ) : error && repos.length === 0 ? (
+        <div role="alert" className="p-8 text-center bg-red-50 border border-red-200 rounded-xl space-y-3 text-sm text-red-800">
+          <p>{error.message} Check your connection and try again.</p>
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-white border border-zinc-200 text-zinc-800 text-xs font-medium rounded-lg hover:bg-zinc-50 transition-colors cursor-pointer"
+          >
+            <RefreshCw className="size-3.5" />
+            Try again
+          </button>
+        </div>
       ) : filteredRepos.length === 0 ? (
         <div className="p-12 text-center bg-white border border-dashed border-zinc-300 rounded-xl space-y-3">
           <FolderGit2 className="size-10 text-zinc-500 mx-auto" />
@@ -231,7 +214,9 @@ export const DashboardPage: React.FC = () => {
                     <StatusBadge status={repo.status} />
                   </div>
                   <p className="mt-2 text-xs text-zinc-600 line-clamp-2 text-pretty">
-                    {repo.description || repo.status_message || "No description provided."}
+                    {repo.status === "failed"
+                      ? repo.status_message || "The import did not finish."
+                      : repo.description || repo.status_message || "No description provided."}
                   </p>
                   <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-zinc-500">
                     <span className="flex items-center gap-1 font-mono">
@@ -293,7 +278,17 @@ export const DashboardPage: React.FC = () => {
                       </Link>
                     ))}
                   </div>
-                  {repo.source.type === "github" && (
+                  {repo.status === "failed" && (
+                    <button
+                      type="button"
+                      onClick={() => handleRetry(repo.id)}
+                      className="inline-flex cursor-pointer items-center gap-1.5 bg-emerald-700 px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-emerald-800"
+                    >
+                      <RefreshCw className="size-3.5" />
+                      Try again
+                    </button>
+                  )}
+                  {repo.source.type === "github" && repo.status !== "failed" && (
                     <button
                       type="button"
                       onClick={() => handleSync(repo.id)}
@@ -341,7 +336,7 @@ export const DashboardPage: React.FC = () => {
           isOpen={!!activeJob}
           onClose={() => {
             setActiveJob(null);
-            fetchRepositories();
+            void refetch();
           }}
         />
       )}

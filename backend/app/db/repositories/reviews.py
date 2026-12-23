@@ -11,6 +11,9 @@ from bson import ObjectId
 
 from app.db.mongo import get_collection
 
+# Finding fields a user may empty again; the others always need a value.
+_CLEARABLE = {"suggestion", "suggested_code", "user_note"}
+
 
 class ReviewRepository:
     """MongoDB repository for the reviews collection."""
@@ -165,49 +168,19 @@ class ReviewRepository:
 
         Returns None when the review or any of the findings does not exist.
         """
-        doc = await self.get_by_id(review_id)
-        if not doc:
-            return None
-
-        findings = doc.get("findings", [])
-        wanted = set(finding_ids)
-        matched: set[str] = set()
-        accepted_count = 0
-        rejected_count = 0
-
-        for f in findings:
-            if f.get("id") in wanted:
-                for k, v in updates.items():
-                    if v is not None:
-                        f[k] = v
-                matched.add(f["id"])
-
-            status = f.get("status", "pending")
-            if status in {"accepted", "edited"}:
-                accepted_count += 1
-            elif status == "rejected":
-                rejected_count += 1
-
-        if matched != wanted:
-            return None
-
-        stats = doc.get("stats", {})
-        stats["accepted_count"] = accepted_count
-        stats["rejected_count"] = rejected_count
-
-        now = datetime.now(UTC)
-        oid = ObjectId(review_id) if ObjectId.is_valid(review_id) else review_id
-        await self._col.update_one(
-            {"_id": oid},
-            {
-                "$set": {
-                    "findings": findings,
-                    "stats": stats,
-                    "updated_at": now,
-                }
-            },
+        fields = {
+            f"findings.$[f].{key}": value
+            for key, value in updates.items()
+            if value is not None or key in _CLEARABLE
+        }
+        # Only the chosen findings are written, so two people (or two quick clicks) working on
+        # the same review never undo each other.
+        result = await self._col.update_one(
+            {"_id": self._oid(review_id), "findings.id": {"$all": finding_ids}},
+            {"$set": {**fields, "updated_at": datetime.now(UTC)}},
+            **({"array_filters": [{"f.id": {"$in": finding_ids}}]} if fields else {}),
         )
-        return await self.get_by_id(review_id)
+        return await self.get_by_id(review_id) if result.matched_count else None
 
     async def mark_published(
         self,

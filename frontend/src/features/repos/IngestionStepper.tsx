@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import {
-  CheckCircle2,
   AlertCircle,
   Loader2,
   ArrowRight,
@@ -10,9 +9,11 @@ import {
   FileCode,
   ShieldCheck,
   Filter,
+  Database,
 } from "lucide-react";
+import { toast } from "sonner";
 import { streamSSE } from "../../api/sse";
-import { getAccessToken, authFetch } from "../../api/client";
+import { authFetch, readApiError } from "../../api/client";
 import { DialogOverlay } from "../../components/ui/DialogOverlay";
 
 interface IngestionStepperProps {
@@ -22,9 +23,27 @@ interface IngestionStepperProps {
   onClose: () => void;
 }
 
+const STEPS = [
+  { label: "Downloading the code", icon: FileCode, stages: ["queued", "fetching"] },
+  { label: "Unpacking files safely", icon: ShieldCheck, stages: ["extracting"] },
+  { label: "Reading the code", icon: Filter, stages: ["filtering", "parsing", "redacting", "chunking"] },
+  { label: "Making it searchable", icon: Database, stages: ["embedding", "indexing", "graph", "overview"] },
+];
+
+const FINISHED = ["succeeded", "failed", "cancelled"];
+
+type StepState = "completed" | "active" | "stopped" | "pending";
+
+/** How to draw one step, from the stage and status that the server reported last. */
+export function stepState(index: number, stage: string, status: string): StepState {
+  if (status === "succeeded") return "completed";
+  const current = STEPS.findIndex((step) => step.stages.includes(stage));
+  if (index < current) return "completed";
+  if (index > current) return "pending";
+  return FINISHED.includes(status) ? "stopped" : "active";
+}
+
 interface JobProgressEvent {
-  job_id: string;
-  repo_id: string;
   stage: string;
   progress: number;
   message: string;
@@ -45,42 +64,56 @@ export const IngestionStepper: React.FC<IngestionStepperProps> = ({
   onClose,
 }) => {
   const navigate = useNavigate();
-  const [currentStage, setCurrentStage] = useState<string>("fetching");
-  const [progressPercent, setProgressPercent] = useState<number>(5);
-  const [statusMessage, setStatusMessage] = useState<string>("Initializing ingestion pipeline...");
+  const [currentStage, setCurrentStage] = useState<string>("queued");
+  const [progressPercent, setProgressPercent] = useState<number>(0);
+  const [statusMessage, setStatusMessage] = useState<string>("Waiting for a free worker…");
   const [counters, setCounters] = useState<JobProgressEvent["counters"]>({});
   const [warnings, setWarnings] = useState<string[]>([]);
-  const [jobStatus, setJobStatus] = useState<string>("running");
+  const [jobStatus, setJobStatus] = useState<string>("queued");
   const [isCancelling, setIsCancelling] = useState<boolean>(false);
 
   useEffect(() => {
     if (!isOpen || !jobId) return;
 
     const controller = new AbortController();
+    let polling: number | undefined;
+    let finished = false;
+
+    const show = (payload: JobProgressEvent) => {
+      setCurrentStage(payload.stage);
+      setProgressPercent(payload.progress || 0);
+      if (payload.message) setStatusMessage(payload.message);
+      if (payload.counters && Object.keys(payload.counters).length > 0) setCounters(payload.counters);
+      if (payload.warnings?.length) {
+        setWarnings((prev) => Array.from(new Set([...prev, ...payload.warnings!])));
+      }
+      setJobStatus(payload.status);
+      finished = FINISHED.includes(payload.status);
+      if (finished) window.clearInterval(polling);
+    };
+
+    // The live connection can break (proxy, sleep, server restart): ask every few seconds instead.
+    const poll = () => {
+      if (finished || controller.signal.aborted || polling !== undefined) return;
+      polling = window.setInterval(async () => {
+        const res = await authFetch(`/api/v1/jobs/${jobId}`, { signal: controller.signal }).catch(() => null);
+        if (res?.ok) show(await res.json());
+      }, 3000);
+    };
 
     streamSSE({
       url: `/api/v1/jobs/${jobId}/events`,
       signal: controller.signal,
       onEvent: (event) => {
-        if (event.event === "progress" && event.data) {
-          const payload = event.data as JobProgressEvent;
-          setCurrentStage(payload.stage || "processing");
-          setProgressPercent(payload.progress || 0);
-          if (payload.message) setStatusMessage(payload.message);
-          if (payload.counters) setCounters(payload.counters);
-          if (payload.warnings && payload.warnings.length > 0) {
-            setWarnings((prev) => Array.from(new Set([...prev, ...payload.warnings!])));
-          }
-          if (payload.status) setJobStatus(payload.status);
-        }
+        if (event.event === "progress" && event.data) show(event.data as JobProgressEvent);
       },
-      onError: (err) => {
-        console.error("SSE stream error:", err);
-      },
+      onDone: poll,
+      onError: poll,
     });
 
     return () => {
       controller.abort();
+      window.clearInterval(polling);
     };
   }, [isOpen, jobId]);
 
@@ -89,14 +122,11 @@ export const IngestionStepper: React.FC<IngestionStepperProps> = ({
   const handleCancel = async () => {
     setIsCancelling(true);
     try {
-      const token = getAccessToken();
-      await authFetch(`/api/v1/jobs/${jobId}/cancel`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-    } catch {
-      // Ignored
-    } finally {
+      const res = await authFetch(`/api/v1/jobs/${jobId}/cancel`, { method: "POST" });
+      if (!res.ok) throw new Error(await readApiError(res, "Could not cancel the import."));
+      // Stays "Cancelling…" until the worker has stopped at the next step.
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not cancel the import.");
       setIsCancelling(false);
     }
   };
@@ -104,24 +134,6 @@ export const IngestionStepper: React.FC<IngestionStepperProps> = ({
   const handleGoToRepo = () => {
     onClose();
     navigate(`/app/repos/${repoId}/overview`);
-  };
-
-  const stagesList = [
-    { key: "fetching", label: "Downloading the code", icon: FileCode },
-    { key: "extracting", label: "Unpacking files safely", icon: ShieldCheck },
-    { key: "filtering", label: "Reading and indexing the code", icon: Filter },
-    { key: "complete", label: "Ready", icon: CheckCircle2 },
-  ];
-
-  const getStageState = (stageKey: string) => {
-    const stageOrder = ["fetching", "extracting", "filtering", "complete"];
-    const currentIndex = stageOrder.indexOf(currentStage === "finished" ? "complete" : currentStage);
-    const targetIndex = stageOrder.indexOf(stageKey);
-
-    if (jobStatus === "failed") return "error";
-    if (jobStatus === "succeeded" || targetIndex < currentIndex) return "completed";
-    if (targetIndex === currentIndex) return "active";
-    return "pending";
   };
 
   return (
@@ -141,19 +153,19 @@ export const IngestionStepper: React.FC<IngestionStepperProps> = ({
         </div>
 
         {/* Stepper Steps */}
-        <div className="grid grid-cols-4 gap-2">
-          {stagesList.map((step) => {
-            const state = getStageState(step.key);
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {STEPS.map((step, index) => {
+            const state = stepState(index, currentStage, jobStatus);
             const Icon = step.icon;
             return (
               <div
-                key={step.key}
+                key={step.label}
                 className={`p-3 rounded-lg border text-center transition-colors ${
                   state === "active"
                     ? "bg-emerald-50 border-emerald-500 text-emerald-950 font-medium shadow-xs"
                     : state === "completed"
                     ? "bg-green-50 border-green-200 text-green-800"
-                    : state === "error"
+                    : state === "stopped"
                     ? "bg-red-50 border-red-200 text-red-700"
                     : "bg-zinc-50 border-zinc-200 text-zinc-500"
                 }`}
@@ -187,7 +199,7 @@ export const IngestionStepper: React.FC<IngestionStepperProps> = ({
           >
             <div
               className={`halftone-fill transition-[width] duration-500 ${
-                jobStatus === "failed" ? "text-red-600" : jobStatus === "succeeded" ? "text-green-700" : "text-zinc-950"
+                jobStatus === "failed" || jobStatus === "cancelled" ? "text-red-600" : jobStatus === "succeeded" ? "text-green-700" : "text-zinc-950"
               }`}
               style={{ width: `${progressPercent}%` }}
             />
@@ -241,7 +253,7 @@ export const IngestionStepper: React.FC<IngestionStepperProps> = ({
 
         {/* Footer Actions */}
         <div className="flex items-center justify-between pt-2">
-          {jobStatus === "running" && (
+          {!FINISHED.includes(jobStatus) && (
             <button
               onClick={handleCancel}
               disabled={isCancelling}
@@ -266,7 +278,7 @@ export const IngestionStepper: React.FC<IngestionStepperProps> = ({
                 onClick={onClose}
                 className="px-4 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-sm font-medium rounded-lg transition-colors cursor-pointer"
               >
-                {jobStatus === "failed" ? "Close" : "Run in background"}
+                {FINISHED.includes(jobStatus) ? "Close" : "Run in background"}
               </button>
             )}
           </div>

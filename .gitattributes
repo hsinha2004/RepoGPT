@@ -1,0 +1,2 @@
+# Shell scripts run on Linux, also when this folder was checked out on Windows.
+*.sh text eol=lf

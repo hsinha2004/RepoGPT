@@ -13,7 +13,8 @@ import {
   FolderGit2,
   Cpu,
 } from "lucide-react";
-import { getAccessToken, authFetch } from "../../api/client";
+import { authFetch, readApiError } from "../../api/client";
+import { useConfirm } from "../../components/ui/useConfirm";
 import { toast } from "sonner";
 import { DialogOverlay } from "../../components/ui/DialogOverlay";
 
@@ -31,11 +32,10 @@ interface AdminJob {
   id: string;
   type: string;
   repo_id: string;
-  status: "queued" | "running" | "completed" | "failed" | "cancelled";
+  status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
   stage: string;
   progress: number;
   message: string;
-  error?: string | null;
   created_at: string;
 }
 
@@ -77,6 +77,8 @@ export const AdminPage: React.FC = () => {
   const [newPassword, setNewPassword] = useState("");
   const [isResetting, setIsResetting] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [confirm, confirmDialog] = useConfirm();
 
   useEffect(() => {
     fetchActiveTabData();
@@ -85,117 +87,94 @@ export const AdminPage: React.FC = () => {
   const fetchActiveTabData = async () => {
     setIsLoading(true);
     setSuccessMessage(null);
-    const token = getAccessToken();
-    const headers = {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    setLoadError(null);
+    const load = async <T,>(path: string, show: (data: T) => void) => {
+      const res = await authFetch(`/api/v1/admin/${path}`);
+      if (!res.ok) throw new Error(await readApiError(res, "Could not load this page."));
+      show(await res.json());
     };
-
     try {
-      if (activeTab === "users") {
-        const res = await authFetch("/api/v1/admin/users", { headers });
-        if (res.ok) setUsers(await res.json());
-      } else if (activeTab === "jobs") {
-        const res = await authFetch("/api/v1/admin/jobs", { headers });
-        if (res.ok) setJobs(await res.json());
-      } else if (activeTab === "stats") {
-        const res = await authFetch("/api/v1/admin/stats", { headers });
-        if (res.ok) setStats(await res.json());
-      } else if (activeTab === "audit") {
-        const res = await authFetch("/api/v1/admin/audit-logs", { headers });
-        if (res.ok) setAuditLogs(await res.json());
-      }
-    } catch {
-      // Handle fetch error
+      if (activeTab === "users") await load("users?limit=200", setUsers);
+      else if (activeTab === "jobs") await load("jobs?limit=200", setJobs);
+      else if (activeTab === "stats") await load("stats", setStats);
+      else await load("audit-logs", setAuditLogs);
+    } catch (e) {
+      setLoadError((e as Error).message);
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleToggleUserActive = async (user: AdminUser) => {
+  /** Sends one admin action; the server's own explanation is shown when it refuses. */
+  const act = async (path: string, method: string, body?: unknown): Promise<boolean> => {
     try {
-      const token = getAccessToken();
-      const res = await authFetch(`/api/v1/admin/users/${user.id}`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({ is_active: !user.is_active }),
+      const res = await authFetch(`/api/v1/admin/${path}`, {
+        method,
+        headers: body ? { "Content-Type": "application/json" } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
       });
-      if (res.ok) {
-        setUsers((prev) =>
-          prev.map((u) => (u.id === user.id ? { ...u, is_active: !u.is_active } : u))
-        );
-      }
-    } catch {
-      toast.error("Failed to update user status.");
+      if (!res.ok) throw new Error(await readApiError(res, "That did not work. Try again."));
+      return true;
+    } catch (e) {
+      toast.error((e as Error).message);
+      return false;
     }
   };
 
-  const handleToggleUserRole = async (user: AdminUser) => {
-    const nextRole = user.role === "admin" ? "user" : "admin";
-    try {
-      const token = getAccessToken();
-      const res = await authFetch(`/api/v1/admin/users/${user.id}`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({ role: nextRole }),
+  const updateUser = async (user: AdminUser, change: Partial<Pick<AdminUser, "role" | "is_active">>) => {
+    if (await act(`users/${user.id}`, "PATCH", change))
+      setUsers((prev) => prev.map((u) => (u.id === user.id ? { ...u, ...change } : u)));
+  };
+
+  const handleToggleUserActive = async (user: AdminUser) => {
+    if (user.is_active) {
+      const ok = await confirm({
+        title: `Turn off the account of ${user.name}?`,
+        body: "This person is signed out and can no longer sign in. You can turn the account on again.",
+        confirmLabel: "Turn off",
+        danger: true,
       });
-      if (res.ok) {
-        setUsers((prev) =>
-          prev.map((u) => (u.id === user.id ? { ...u, role: nextRole } : u))
-        );
-      }
-    } catch {
-      toast.error("Failed to update user role.");
+      if (!ok) return;
     }
+    await updateUser(user, { is_active: !user.is_active });
+  };
+
+  const handleToggleUserRole = async (user: AdminUser) => {
+    const role = user.role === "admin" ? "user" : "admin";
+    const ok = await confirm(
+      role === "admin"
+        ? {
+            title: `Make ${user.name} an administrator?`,
+            body: "Administrators can open every repository and manage every account.",
+            confirmLabel: "Make administrator",
+            danger: true,
+          }
+        : {
+            title: `Remove administrator rights from ${user.name}?`,
+            body: "This person keeps the account and their own repositories.",
+            confirmLabel: "Remove rights",
+            danger: true,
+          }
+    );
+    if (ok) await updateUser(user, { role });
   };
 
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!resetPasswordUserId || !newPassword) return;
     setIsResetting(true);
-    try {
-      const token = getAccessToken();
-      const res = await authFetch(`/api/v1/admin/users/${resetPasswordUserId}/reset-password`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({ new_password: newPassword }),
-      });
-      if (res.ok) {
-        setResetPasswordUserId(null);
-        setNewPassword("");
-        setSuccessMessage("Password reset successfully. User must change on next login.");
-      } else {
-        toast.error("Failed to reset password.");
-      }
-    } catch {
-      toast.error("Failed to reset password.");
-    } finally {
-      setIsResetting(false);
+    if (await act(`users/${resetPasswordUserId}/reset-password`, "POST", { new_password: newPassword })) {
+      setResetPasswordUserId(null);
+      setNewPassword("");
+      setSuccessMessage("Password reset. This person must choose a new one at the next sign-in.");
     }
+    setIsResetting(false);
   };
 
   const handleRetryJob = async (jobId: string) => {
-    try {
-      const token = getAccessToken();
-      const res = await authFetch(`/api/v1/admin/jobs/${jobId}/retry`, {
-        method: "POST",
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-      });
-      if (res.ok) {
-        fetchActiveTabData();
-      }
-    } catch {
-      toast.error("Failed to retry job.");
+    if (await act(`jobs/${jobId}/retry`, "POST")) {
+      toast.success("The job starts again.");
+      void fetchActiveTabData();
     }
   };
 
@@ -217,6 +196,7 @@ export const AdminPage: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 pb-12">
+      {confirmDialog}
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-zinc-200">
         <div>
@@ -242,6 +222,12 @@ export const AdminPage: React.FC = () => {
           <CheckCircle2 className="size-4 shrink-0" />
           <span>{successMessage}</span>
         </div>
+      )}
+
+      {loadError && (
+        <p role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-800">
+          {loadError}
+        </p>
       )}
 
       {/* Tabs */}
@@ -332,7 +318,7 @@ export const AdminPage: React.FC = () => {
                     </td>
                     <td className="py-2.5 px-4">
                       <button
-                        onClick={() => handleToggleUserRole(u)}
+                        onClick={() => void handleToggleUserRole(u)}
                         title="Click to switch between user and admin"
                         className={`px-2 py-0.5 rounded-full text-xs  font-semibold border cursor-pointer ${
                           u.role === "admin"
@@ -345,7 +331,7 @@ export const AdminPage: React.FC = () => {
                     </td>
                     <td className="py-2.5 px-4">
                       <button
-                        onClick={() => handleToggleUserActive(u)}
+                        onClick={() => void handleToggleUserActive(u)}
                         title="Click to turn this account on or off"
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border cursor-pointer ${
                           u.is_active
@@ -391,8 +377,9 @@ export const AdminPage: React.FC = () => {
               <option value="all">All job statuses</option>
               <option value="queued">Queued</option>
               <option value="running">Running</option>
-              <option value="completed">Completed</option>
+              <option value="succeeded">Succeeded</option>
               <option value="failed">Failed</option>
+              <option value="cancelled">Cancelled</option>
             </select>
             <span className="text-xs text-zinc-500 tabular-nums">{filteredJobs.length} jobs</span>
           </div>
@@ -415,7 +402,7 @@ export const AdminPage: React.FC = () => {
                     <td className="py-2.5 px-4">
                       <span
                         className={`px-2 py-0.5 rounded-full text-xs border ${
-                          j.status === "completed"
+                          j.status === "succeeded"
                             ? "bg-green-50 text-green-700 border-green-200"
                             : j.status === "running"
                             ? "bg-emerald-50 text-emerald-800 border-emerald-200"
@@ -430,9 +417,9 @@ export const AdminPage: React.FC = () => {
                     <td className="py-2.5 px-4 font-mono text-zinc-700 tabular-nums">
                       {j.progress}% • {j.stage}
                     </td>
-                    <td className="py-2.5 px-4 text-zinc-600 max-w-xs truncate">{j.message}</td>
+                    <td className="py-2.5 px-4 text-zinc-600 max-w-xs truncate" title={j.message}>{j.message}</td>
                     <td className="py-2.5 px-4 text-right">
-                      {j.status === "failed" && (
+                      {(j.status === "failed" || j.status === "cancelled") && (
                         <button
                           onClick={() => handleRetryJob(j.id)}
                           className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white hover:bg-zinc-50 text-zinc-700 hover:text-zinc-900 border border-zinc-200 text-xs shadow-xs cursor-pointer transition-colors"

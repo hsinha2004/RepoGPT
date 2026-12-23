@@ -15,10 +15,9 @@ def test_chroma_vector_store_operations():
     repo_id = "test_repo_chroma"
     model_slug = "fake_256"
 
+    ChromaVectorStore(repo_id=repo_id, model_slug=model_slug).drop()  # Start clean
     store = ChromaVectorStore(repo_id=repo_id, model_slug=model_slug)
     try:
-        # Start clean
-        store.drop()
         assert store.count() == 0
 
         # Upsert vectors
@@ -55,6 +54,7 @@ def test_chroma_vector_store_operations():
 
     finally:
         store.drop()
+    assert store.collection_name not in [c.name for c in store._client.list_collections()]
 
 
 def test_faiss_vector_store_operations(monkeypatch):

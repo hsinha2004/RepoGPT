@@ -14,6 +14,18 @@ async def test_live_health_endpoint(client: AsyncClient):
     assert response.headers["X-Content-Type-Options"] == "nosniff"
 
 
+def test_api_docs_are_off_in_production(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app import main
+
+    settings = main.get_settings()
+    assert main.create_app().openapi_url == "/api/openapi.json"
+    monkeypatch.setattr(
+        main, "get_settings", lambda: settings.model_copy(update={"ENVIRONMENT": "production"})
+    )
+    app = main.create_app()
+    assert (app.docs_url, app.redoc_url, app.openapi_url) == (None, None, None)
+
+
 @pytest.mark.asyncio
 async def test_ready_health_endpoint(client: AsyncClient):
     response = await client.get("/api/v1/health/ready")
@@ -24,6 +36,32 @@ async def test_ready_health_endpoint(client: AsyncClient):
     assert "redis" in data["components"]
     assert "vector_store" in data["components"]
     assert "llm" in data["components"]
+
+
+@pytest.mark.asyncio
+async def test_ready_checks_chroma_and_only_remembers_good_results(
+    client: AsyncClient, monkeypatch
+) -> None:
+    from app.api.v1 import health
+
+    async def up() -> bool:
+        return True
+
+    monkeypatch.setattr(health, "ping_mongo", up)
+    monkeypatch.setattr(health, "ping_redis", up)
+    monkeypatch.setattr(health, "_cached_ready_status", {})
+    calls = []
+
+    def connect() -> None:
+        calls.append(1)
+        if len(calls) == 1:
+            raise ConnectionError("no chroma")
+
+    monkeypatch.setattr(health.chroma, "connect", connect)
+    states = [(await client.get("/api/v1/health/ready")).json() for _ in range(3)]
+    assert [s["components"]["vector_store"]["status"] for s in states] == ["degraded", "ok", "ok"]
+    assert [s["status"] for s in states] == ["degraded", "ok", "ok"]
+    assert len(calls) == 2  # the third answer came from the cache
 
 
 @pytest.mark.asyncio

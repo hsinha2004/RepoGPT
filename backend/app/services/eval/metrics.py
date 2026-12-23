@@ -5,31 +5,23 @@ import re
 from typing import Any
 
 
+def _top_files(retrieved_files: list[str], k: int | None = None) -> list[str]:
+    """The first k different files: several pieces of one file count once."""
+    return list(dict.fromkeys(retrieved_files))[:k]
+
+
 def compute_hit_at_k(retrieved_files: list[str], expected_files: list[str], k: int) -> float:
     """Computes Hit@k: 1.0 if any retrieved file in top k is in expected_files, else 0.0."""
     if not expected_files or not retrieved_files:
         return 0.0
-    top_k = set(retrieved_files[:k])
-    expected_set = set(expected_files)
-    return 1.0 if (top_k & expected_set) else 0.0
+    return 1.0 if set(_top_files(retrieved_files, k)) & set(expected_files) else 0.0
 
 
 def compute_precision_at_k(retrieved_files: list[str], expected_files: list[str], k: int) -> float:
     """Computes Precision@k on unique files retrieved."""
     if not retrieved_files or not expected_files or k <= 0:
         return 0.0
-    # Keep order but deduplicate files
-    seen: set[str] = set()
-    unique_top_k: list[str] = []
-    for f in retrieved_files:
-        if f not in seen:
-            seen.add(f)
-            unique_top_k.append(f)
-        if len(unique_top_k) >= k:
-            break
-
-    if not unique_top_k:
-        return 0.0
+    unique_top_k = _top_files(retrieved_files, k)
 
     expected_set = set(expected_files)
     hits = sum(1 for f in unique_top_k if f in expected_set)
@@ -43,14 +35,7 @@ def compute_recall_at_k(retrieved_files: list[str], expected_files: list[str], k
     if not retrieved_files or k <= 0:
         return 0.0
 
-    seen: set[str] = set()
-    unique_top_k: list[str] = []
-    for f in retrieved_files:
-        if f not in seen:
-            seen.add(f)
-            unique_top_k.append(f)
-        if len(unique_top_k) >= k:
-            break
+    unique_top_k = _top_files(retrieved_files, k)
 
     expected_set = set(expected_files)
     hits = sum(1 for f in unique_top_k if f in expected_set)
@@ -62,7 +47,7 @@ def compute_mrr(retrieved_files: list[str], expected_files: list[str]) -> float:
     if not expected_files or not retrieved_files:
         return 0.0
     expected_set = set(expected_files)
-    for rank, f in enumerate(retrieved_files, start=1):
+    for rank, f in enumerate(_top_files(retrieved_files), start=1):
         if f in expected_set:
             return 1.0 / rank
     return 0.0
@@ -99,17 +84,14 @@ def compute_ndcg_at_k(
     # Compute DCG@k
     dcg = sum((2**rel - 1) / math.log2(idx + 1) for idx, rel in enumerate(actual_rels, start=1))
 
-    # Compute Ideal DCG@k (IDCG)
-    # The ideal relevance list would have all 2s first, then 1s, then 0s
-    ideal_rels = sorted(actual_rels, reverse=True)
-    # If there are fewer than k items or ideal is all 0, check against potential perfect score
-    if sum(ideal_rels) == 0:
-        return 0.0
-
+    # Ideal DCG@k: everything relevant that was found, plus every expected file that was not,
+    # best first. Without the missing files a search that finds one of three would score 1.0.
+    found = {item.get("path", "") for item in retrieved_items[:k]}
+    missing = [1] * len(expected_files_set - found)
+    if missing and expected_symbols_set and 2 not in actual_rels:
+        missing[0] = 2
+    ideal_rels = sorted(actual_rels + missing, reverse=True)[:k]
     idcg = sum((2**rel - 1) / math.log2(idx + 1) for idx, rel in enumerate(ideal_rels, start=1))
-    if idcg <= 0.0:
-        return 0.0
-
     return min(1.0, dcg / idcg)
 
 

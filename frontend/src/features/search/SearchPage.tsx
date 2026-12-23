@@ -30,7 +30,7 @@ interface RouteResultUI {
   intent: string;
   strategy: string;
   weights: { bm25: number; vector: number };
-  enrich: { symbol_lookup: boolean; graph_expand: boolean; summary_scope: boolean };
+  enrich: { symbol_lookup: boolean; graph_expand: boolean };
   identifiers: string[];
   search_queries: string[];
   reason: string;
@@ -70,6 +70,7 @@ interface SearchResponseUI {
   context: string;
   total_candidates: number;
   latency_ms: Record<string, number>;
+  warnings?: string[];
 }
 
 const SAMPLE_QUERIES = [
@@ -110,7 +111,8 @@ export const SearchPage: React.FC = () => {
         },
       });
       if (res.error) {
-        throw new Error("Search failed: " + JSON.stringify(res.error));
+        const { error } = res.error as { error?: { message?: string } };
+        throw new Error(error?.message ?? "The search did not work. Try again in a moment.");
       }
       return res.data as SearchResponseUI;
     },
@@ -294,13 +296,18 @@ export const SearchPage: React.FC = () => {
       {/* Error Banner */}
       {searchMutation.isError && (
         <div role="alert" className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm text-pretty shadow-xs">
-          The search didn't work. Make sure this repository has finished importing, then try again.
+          {searchMutation.error.message}
         </div>
       )}
 
       {/* Results Section */}
       {data && (
         <div className="space-y-6">
+          {data.warnings?.map((w) => (
+            <p key={w} role="status" className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm text-pretty">
+              {w}
+            </p>
+          ))}
           {/* Router Decision Banner */}
           <div className="bg-white border border-zinc-200 rounded-xl p-5 shadow-xs space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-3">
@@ -359,11 +366,6 @@ export const SearchPage: React.FC = () => {
                   {data.route.enrich.graph_expand && (
                     <span className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-300 text-zinc-700">
                       Followed imports
-                    </span>
-                  )}
-                  {data.route.enrich.summary_scope && (
-                    <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700">
-                      Used file summaries
                     </span>
                   )}
                   {/* The mix only matters when two methods are combined. */}

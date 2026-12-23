@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from typing import Any, TypedDict
 
+from app.schemas.retrieval import RetrievedChunk
+from app.services.retrieval.candidates import SearchTarget
+
 
 class QAState(TypedDict, total=False):
     """Execution state for the LangGraph QA Agentic Workflow (§9.3)."""
@@ -17,13 +20,16 @@ class QAState(TypedDict, total=False):
     history: list[dict[str, str]]
     strategy_override: str | None
     stream_tokens: bool
+    paths: list[str] | None  # only these files; None = the whole repository
+    extra_targets: list[SearchTarget]  # other repositories the question is about
 
     # Routing
     route: dict[str, Any]
     queries: list[str]
 
     # Retrieval & Reranking
-    candidates: list[dict[str, Any]]
+    candidates: list[RetrievedChunk]
+    warnings: list[str]
     context: str
     sources_map: dict[str, dict[str, Any]]
     attempt: int

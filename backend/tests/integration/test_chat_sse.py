@@ -13,6 +13,7 @@ from app.api.v1.conversations import (
 from app.api.v1.messages import get_message_repository as get_msg_repo_feedback
 from app.core.deps import get_current_user
 from app.main import create_app
+from tests.fake_mongo import FakeDatabase
 
 
 class MockConversationRepo:
@@ -20,7 +21,7 @@ class MockConversationRepo:
         self.convs = {}
         self._seq = 1
 
-    async def create(self, repo_id: str, user_id: str, title: str):
+    async def create(self, repo_id: str, user_id: str, title: str, **_):
         cid = f"conv_{self._seq}"
         self._seq += 1
         doc = {
@@ -101,7 +102,9 @@ class MockMessageRepo:
         res = [m for m in self.msgs.values() if m["conversation_id"] == conversation_id]
         return res[:limit]
 
-    async def update_feedback(self, message_id: str, rating: str, comment: str | None = None):
+    async def update_feedback(
+        self, message_id: str, rating: str, comment: str | None = None, **_kwargs: object
+    ):
         if message_id in self.msgs:
             self.msgs[message_id]["feedback"] = {
                 "rating": rating,
@@ -172,8 +175,8 @@ def chat_app(monkeypatch):
 
     mock_chat_service = MagicMock()
 
-    async def mock_stream(conversation_id, user_id, content, strategy="auto", regenerate_of=None):
-        _ = (user_id, content, strategy, regenerate_of)
+    async def mock_stream(conversation_id, user_id, content, strategy="auto", **_kwargs):
+        _ = (user_id, content, strategy)
         yield {
             "event": "meta",
             "data": json.dumps(
@@ -198,7 +201,6 @@ def chat_app(monkeypatch):
                     "enrich": {
                         "symbol_lookup": True,
                         "graph_expand": False,
-                        "summary_scope": False,
                     },
                     "identifiers": ["create_access_token"],
                     "search_queries": ["create_access_token"],
@@ -385,8 +387,9 @@ async def test_chat_lifecycle_and_sse_streaming(chat_app) -> None:
 
 
 @pytest.mark.asyncio
-async def test_message_feedback(chat_app) -> None:
+async def test_message_feedback(chat_app, monkeypatch) -> None:
     app, conv_repo, msg_repo, repo_id, user_id = chat_app
+    monkeypatch.setattr("app.db.mongo.get_database", FakeDatabase)
 
     # Seed an assistant message
     msg_doc = await msg_repo.create(

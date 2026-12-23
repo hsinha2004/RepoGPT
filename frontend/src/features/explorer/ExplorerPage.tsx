@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from "react";
 import { useParams, useNavigate, useLocation } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "../../api/client";
+import { useRepoFiles } from "../../api/repoFiles";
 import { FileTree, TreeFileItem } from "./FileTree";
 import { CodeViewer } from "./CodeViewer";
 import { SymbolOutline, SymbolItem } from "./SymbolOutline";
@@ -46,18 +47,7 @@ export const ExplorerPage: React.FC = () => {
     data: filesData,
     isLoading: filesLoading,
     error: filesError,
-  } = useQuery({
-    queryKey: ["repo-files", repoId],
-    queryFn: async () => {
-      if (!repoId) return [];
-      const res = await apiClient.GET("/api/v1/repos/{repo_id}/files", {
-        params: { path: { repo_id: repoId } },
-      });
-      if (res.error) throw new Error("Failed to load repository files");
-      return res.data || [];
-    },
-    enabled: Boolean(repoId),
-  });
+  } = useRepoFiles(repoId);
 
   // 2. Fetch Skipped Files list
   const { data: skippedData } = useQuery({
@@ -68,14 +58,14 @@ export const ExplorerPage: React.FC = () => {
         params: { path: { repo_id: repoId } },
       });
       if (res.error) return [];
-      return res.data || [];
+      return res.data as unknown as { path: string; reason: string }[];
     },
     enabled: Boolean(repoId),
   });
 
   const treeFiles = useMemo<TreeFileItem[]>(() => {
     if (!filesData) return [];
-    return filesData.map((f: any) => ({
+    return filesData.map((f) => ({
       id: f.id,
       path: f.path,
       language: f.language,
@@ -87,7 +77,7 @@ export const ExplorerPage: React.FC = () => {
 
   const treeSkipped = useMemo<TreeFileItem[]>(() => {
     if (!skippedData) return [];
-    return skippedData.map((s: any) => ({
+    return skippedData.map((s) => ({
       path: s.path,
       isSkipped: true,
       skipReason: s.reason,
@@ -104,7 +94,7 @@ export const ExplorerPage: React.FC = () => {
   }, [selectedPath, treeFiles]);
 
   // 3. Fetch File Detail
-  const { data: fileDetail, isLoading: detailLoading } = useQuery({
+  const { data: fileDetail, isLoading: detailLoading, isError: detailFailed } = useQuery({
     queryKey: ["file-detail", repoId, selectedPath],
     queryFn: async () => {
       if (!repoId || !selectedPath) return null;
@@ -208,9 +198,11 @@ export const ExplorerPage: React.FC = () => {
               sizeBytes={fileDetail.size_bytes}
               redactionCount={fileDetail.redaction_count}
               imports={fileDetail.imports || []}
+              onSelectFile={handleSelectFile}
             />
             <div className="flex-1 min-h-0">
               <CodeViewer
+                path={fileDetail.path}
                 content={fileDetail.content}
                 language={fileDetail.language}
                 highlightRange={highlightRange}
@@ -223,6 +215,10 @@ export const ExplorerPage: React.FC = () => {
           <div className="flex-1 flex items-center justify-center">
             <Loader2 className="size-6 animate-spin text-emerald-700" />
           </div>
+        ) : detailFailed ? (
+          <p role="alert" className="flex-1 p-6 text-sm text-red-700 text-pretty">
+            Could not open {selectedPath}. It may have been removed or skipped when the code was read.
+          </p>
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center text-zinc-500 gap-2">
             <FileCode className="size-8 text-zinc-500" />

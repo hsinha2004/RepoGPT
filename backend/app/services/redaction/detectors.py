@@ -67,7 +67,7 @@ PEM_PRIVATE_KEY_RE = re.compile(
 # 12. Connection strings with embedded credentials: scheme://user:pass@host
 CONN_STRING_RE = re.compile(
     r"""(?x)
-    \b[a-zA-Z][a-zA-Z0-9+.\-]*://
+    \b[a-zA-Z][a-zA-Z0-9+.\-]{0,30}://
     (?P<user>[^:\s@/]+):
     (?P<pass>[^@\s/]+)
     @(?P<host>[^/\s:]+)
@@ -84,7 +84,9 @@ _SENSITIVE_WORD = (
     r"|private[_-]?key|client[_-]?secret|credentials?|auth)"
     r"(?![A-Za-z])"
 )
-_KEY = rf"[A-Za-z0-9_.\-]*{_SENSITIVE_WORD}[A-Za-z0-9_.\-]*"
+# A key starts at the beginning of a word and has bounded length: with open-ended repeats one
+# unbroken 20,000-letter line took over 10 seconds.
+_KEY = rf"(?<![A-Za-z0-9_.\-])[A-Za-z0-9_.\-]{{0,200}}{_SENSITIVE_WORD}[A-Za-z0-9_.\-]{{0,200}}"
 
 # key = "value" / key: 'value' / "key": "value" (JSON)
 GENERIC_ASSIGNMENT_RE = re.compile(
@@ -97,10 +99,11 @@ GENERIC_ASSIGNMENT_RE = re.compile(
     """
 )
 
-# Unquoted values on config-style lines (.env, YAML, properties):  KEY=value  /  key: value
+# Unquoted values on config-style lines (.env, Dockerfile, YAML, properties):
+#   KEY=value  /  ENV KEY=value  /  key: value
 UNQUOTED_ASSIGNMENT_RE = re.compile(
     rf"""(?xim)
-    ^[ \t]*(?:export[ \t]+)?
+    ^[ \t]*(?:(?:export|env|arg)[ \t]+)?
     (?P<key>{_KEY})
     [ \t]*[:=][ \t]*
     (?P<val>[^\s"'#;,(){{}}\[\]<>]{{6,}})

@@ -10,7 +10,7 @@ graph TD
                 Worker["Celery Worker (repogpt-worker)<br/>Ingest, Review, Eval Queues"]
             end
 
-            subgraph Data & Storage Tier (Internal Network)
+            subgraph data ["Data & Storage Tier (Internal Network)"]
                 Mongo[("MongoDB 8.0<br/>Auth: Admin/App User")]
                 Redis[("Redis 7 Alpine<br/>Password Protected")]
                 Chroma[("ChromaDB Vector Store<br/>Persistent Volume")]
@@ -27,7 +27,7 @@ graph TD
     end
 
     Internet(("Internet Clients / Webhooks")) -->|HTTPS| Caddy
-    Caddy -->|/api/*| API
+    Caddy -->|"/api/*"| API
     API --> Worker
     API --> Mongo
     API --> Redis

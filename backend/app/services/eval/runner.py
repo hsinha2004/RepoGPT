@@ -38,9 +38,11 @@ from app.services.llm.factory import get_llm_provider, resolve_model_name
 from app.services.llm.pricing import calculate_cost
 from app.services.llm.prompts.templates import (
     EVAL_JUDGE_SYSTEM_PROMPT,
+    INSUFFICIENT_NOTE,
     QA_SYSTEM_PROMPT,
     QA_USER_PROMPT,
 )
+from app.services.retrieval.candidates import evidence_is_weak
 from app.services.retrieval.service import RetrievalService
 
 logger = structlog.get_logger(__name__)
@@ -54,7 +56,11 @@ def _sum_costs(costs: list[float | None]) -> float | None:
 
 
 class EvaluationRunner:
-    """Orchestrates comprehensive multi-strategy benchmark evaluation (§14.2, §14.3)."""
+    """Orchestrates comprehensive multi-strategy benchmark evaluation (§14.2, §14.3).
+
+    Search and context come from the same code as the chat. One difference: the chat searches a
+    second time with other words when the evidence is weak, the benchmark searches once.
+    """
 
     def __init__(
         self,
@@ -96,7 +102,9 @@ class EvaluationRunner:
         prompt_tokens, completion_tokens = 1000, 200
         total_tokens = total_llm_calls * (prompt_tokens + completion_tokens)
         unit_cost = calculate_cost(
-            model=resolve_model_name(self.settings),
+            model="ollama"  # local, free
+            if self.settings.LLM_PROVIDER == "ollama"
+            else resolve_model_name(self.settings),
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
             pricing_override_json=self.settings.LLM_PRICING_JSON,
@@ -249,9 +257,13 @@ class EvaluationRunner:
 
                 try:
                     search_res = await self.retrieval_service.search(repo_id, req)
+                    context_xml = search_res.context
+                    sources = search_res.results[: context_xml.count("<source id=")]
+                    weak = await evidence_is_weak(
+                        self.retrieval_service, self.settings, q_text, sources
+                    )
                     retrieved_chunks = [c.model_dump() for c in search_res.results]
                     retrieved_files = [c["path"] for c in retrieved_chunks]
-                    context_xml = search_res.context
                     predicted_intent: str = search_res.route.intent
                     route_time = search_res.latency_ms.get("route", 0.0)
                     retrieve_time = search_res.latency_ms.get("retrieve", 0.0)
@@ -263,6 +275,7 @@ class EvaluationRunner:
                     retrieved_chunks = []
                     retrieved_files = []
                     context_xml = ""
+                    weak = True
                     predicted_intent = "unknown"
                     route_time = retrieve_time = rerank_time = 0.0
 
@@ -357,7 +370,7 @@ class EvaluationRunner:
                         sources_xml=inner_xml,
                         conversation_summary="",
                         standalone_question=q_text,
-                        insufficient_note="",
+                        insufficient_note=INSUFFICIENT_NOTE if weak else "",
                     )
 
                     try:
@@ -378,7 +391,8 @@ class EvaluationRunner:
                             answer_text, sources_map, link_files=True
                         )
                         answer_text = cit_res.cleaned_text
-                        citations = [v.source_id for v in cit_res.valid]
+                        # Invented IDs too: they are what citation validity measures.
+                        citations = [v.source_id for v in cit_res.valid] + cit_res.removed
                         cited_files = [v.path for v in cit_res.valid]
 
                         cit_metrics = compute_citation_metrics(
@@ -405,7 +419,7 @@ class EvaluationRunner:
                             total_citations_found=cit_res.total_found,
                             intent=predicted_intent,
                             grounding_verdict=None,
-                            insufficient=False,
+                            insufficient=weak,
                         ).score
 
                         tokens_used = llm_res.usage.total_tokens

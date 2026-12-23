@@ -1,6 +1,6 @@
 from app.services.chat.cache import build_answer_cache_key
 from app.services.chat.citations import verify_and_clean_citations
-from app.services.chat.confidence import compute_confidence
+from app.services.chat.confidence import candidate_relevance, compute_confidence
 
 
 def test_verify_and_clean_citations_success() -> None:
@@ -37,8 +37,8 @@ def test_verify_and_clean_citations_success() -> None:
 
 def test_confidence_calculation_full() -> None:
     sources_map = {
-        "S1": {"rerank_score": 2.5, "path": "app/main.py"},
-        "S2": {"rerank_score": 1.8, "path": "app/db.py"},
+        "S1": {"rerank_score": 0.92, "path": "app/main.py"},
+        "S2": {"rerank_score": 0.86, "path": "app/db.py"},
     }
 
     text = """Login is performed by the service [S1].
@@ -63,6 +63,16 @@ The database is queried [S2]."""
     assert conf.factors.c == 1.0
     assert conf.factors.k == 1.0
     assert conf.factors.g == 1.0
+
+
+def test_relevance_tells_a_match_from_no_match() -> None:
+    """A plain sigmoid on top of the reranker's 0..1 score gave everything 0.5 or more."""
+    assert candidate_relevance({"rerank_score": 0.0, "norm_score": 1.0}) < 0.1
+    assert candidate_relevance({"rerank_score": 0.0005}) < 0.3
+    assert candidate_relevance({"rerank_score": 0.01}) > 0.5
+    assert candidate_relevance({"rerank_score": 0.9}) > 0.95
+    assert candidate_relevance({"rerank_score": None, "norm_score": 0.4}) == 0.4
+    assert candidate_relevance({}) == 0.0
 
 
 def test_confidence_insufficient_capping() -> None:
@@ -116,6 +126,16 @@ def test_answer_cache_key_generation() -> None:
         prompt_version="1.0.0",
         question="where is jwt created",
     )
+    key3 = build_answer_cache_key(
+        repo_id="repo123",
+        commit_sha="abc1234",
+        embedding_model="jina",
+        strategy="hybrid",
+        prompt_version="1.0.0",
+        question="where is jwt created",
+        scope="indexed again later",
+    )
+    assert key3 != key1
     assert key1.startswith("cache:answer:")
     # Normalised questions should produce identical cache keys
     assert key1 == key2

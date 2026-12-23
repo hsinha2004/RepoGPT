@@ -3,7 +3,7 @@ import { render } from "@testing-library/react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeSanitize from "rehype-sanitize";
-import { chatMarkdownComponents } from "./ChatPage";
+import { chatMarkdownComponents } from "./markdown";
 
 describe("Markdown Sanitization and XSS Prevention (§11.10)", () => {
   it("strips executable <script> tags from rendered output", () => {

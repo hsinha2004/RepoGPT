@@ -33,8 +33,8 @@ export interface paths {
         };
         /**
          * Readiness probe
-         * @description Readiness probe: checks MongoDB, Redis, vector store configuration,
-         *     and LLM setup (cached for 60s, no paid LLM call).
+         * @description Readiness probe: checks MongoDB, Redis, the vector store and the LLM setup (no paid LLM
+         *     call). A good result is kept for 60s; a bad one is checked again every time.
          */
         get: operations["ready_api_v1_health_ready_get"];
         put?: never;
@@ -55,8 +55,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * GitHub Pull Request Webhook
-         * @description Receives, verifies, and dispatches GitHub pull request webhook events.
+         * GitHub webhook
+         * @description Receives, verifies, and dispatches GitHub pull request and push events.
          */
         post: operations["github_webhook_api_v1_webhooks_github_post"];
         delete?: never;
@@ -93,6 +93,43 @@ export interface paths {
         put?: never;
         /** User login */
         post: operations["login_api_v1_auth_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/forgot-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Email a password reset link
+         * @description Always the same answer, whether or not the address has an account.
+         */
+        post: operations["forgot_password_api_v1_auth_forgot_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set a new password by email link */
+        post: operations["reset_password_api_v1_auth_reset_password_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -181,7 +218,10 @@ export interface paths {
         get: operations["get_profile_api_v1_users_me_get"];
         put?: never;
         post?: never;
-        /** Delete user account and all owned assets */
+        /**
+         * Delete user account and all owned assets
+         * @description Needs the password: a borrowed or stolen session must not be able to erase everything.
+         */
         delete: operations["delete_account_api_v1_users_me_delete"];
         options?: never;
         head?: never;
@@ -239,6 +279,27 @@ export interface paths {
         /** Test personal access token validity */
         post: operations["test_pat_api_v1_users_me_github_token_test_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/api-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create an API token
+         * @description A read-and-search token for the MCP server. Shown once; it replaces the previous one.
+         */
+        post: operations["create_api_token_api_v1_users_me_api_token_post"];
+        /** Remove the API token */
+        delete: operations["delete_api_token_api_v1_users_me_api_token_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -479,6 +540,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/repos/{repo_id}/reimport": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import a repository again from the start
+         * @description Retry a failed or cancelled import, or build the index of a ready repository again.
+         */
+        post: operations["reimport_repository_api_v1_repos__repo_id__reimport_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/repos/{repo_id}/search": {
         parameters: {
             query?: never;
@@ -583,6 +664,70 @@ export interface paths {
         get: operations["get_security_check_api_v1_repos__repo_id__security_check_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repos/{repo_id}/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What breaks if this file changes
+         * @description Files that use this one, directly or through others, and the tests among them.
+         */
+        get: operations["get_impact_api_v1_repos__repo_id__impact_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repos/{repo_id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the last sync changed
+         * @description ``null`` until a sync has found something new.
+         */
+        get: operations["get_changes_api_v1_repos__repo_id__changes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repos/{repo_id}/package-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Result of the last package check
+         * @description The stored result for the current commit, or ``null``. Sends nothing to anyone.
+         */
+        get: operations["get_package_check_api_v1_repos__repo_id__package_check_get"];
+        put?: never;
+        /**
+         * Look up known security holes in the used packages
+         * @description Sends the names and versions of the packages (nothing else) to osv.dev.
+         */
+        post: operations["run_package_check_api_v1_repos__repo_id__package_check_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -696,6 +841,44 @@ export interface paths {
         };
         /** Export conversation to Markdown (§9.9, §12) */
         get: operations["export_conversation_api_v1_conversations__conversation_id__export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{conversation_id}/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a read-only link to the conversation
+         * @description Anyone with the link can read the questions and answers, so viewers cannot create one.
+         */
+        post: operations["share_conversation_api_v1_conversations__conversation_id__share_post"];
+        /** Turn the read-only link off */
+        delete: operations["unshare_conversation_api_v1_conversations__conversation_id__share_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shared/{share_token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a shared conversation (no login) */
+        get: operations["get_shared_conversation_api_v1_shared__share_token__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1024,6 +1207,13 @@ export interface components {
             /** Is Active */
             is_active?: boolean | null;
         };
+        /** ApiTokenResponse */
+        ApiTokenResponse: {
+            /** Token */
+            token: string;
+            /** Last4 */
+            last4: string;
+        };
         /** Body_upload_repository_archive_api_v1_repos_upload_post */
         Body_upload_repository_archive_api_v1_repos_upload_post: {
             /**
@@ -1040,6 +1230,19 @@ export interface components {
             current_password: string;
             /** New Password */
             new_password: string;
+        };
+        /** ChangedSymbol */
+        ChangedSymbol: {
+            /** Path */
+            path: string;
+            /** Name */
+            name: string;
+            /** Kind */
+            kind: string;
+            /** Before */
+            before?: string | null;
+            /** After */
+            after?: string | null;
         };
         /** ConfidenceFactors */
         ConfidenceFactors: {
@@ -1084,6 +1287,8 @@ export interface components {
         ConversationCreate: {
             /** Title */
             title?: string | null;
+            /** Extra Repo Ids */
+            extra_repo_ids?: string[];
         };
         /** ConversationDetailResponse */
         ConversationDetailResponse: {
@@ -1106,6 +1311,10 @@ export interface components {
             user_id: string;
             /** Title */
             title: string;
+            /** Extra Repo Ids */
+            extra_repo_ids?: string[];
+            /** Share Token */
+            share_token?: string | null;
             /**
              * Message Count
              * @default 0
@@ -1126,6 +1335,11 @@ export interface components {
         ConversationUpdate: {
             /** Title */
             title: string;
+        };
+        /** DeleteAccountRequest */
+        DeleteAccountRequest: {
+            /** Password */
+            password: string;
         };
         /** EntryPointItem */
         EntryPointItem: {
@@ -1157,6 +1371,8 @@ export interface components {
             rating: "up" | "down";
             /** Comment */
             comment?: string | null;
+            /** Expected Files */
+            expected_files?: string[];
         };
         /** FeedbackResponse */
         FeedbackResponse: {
@@ -1167,6 +1383,8 @@ export interface components {
             rating: "up" | "down";
             /** Comment */
             comment?: string | null;
+            /** Expected Files */
+            expected_files?: string[];
             /**
              * At
              * Format: date-time
@@ -1217,6 +1435,11 @@ export interface components {
             /** End Line */
             end_line: number;
         };
+        /** ForgotPasswordRequest */
+        ForgotPasswordRequest: {
+            /** Email */
+            email: string;
+        };
         /** GraphEdge */
         GraphEdge: {
             /** Id */
@@ -1238,6 +1461,8 @@ export interface components {
             heuristic: boolean;
             /** Symbol */
             symbol?: string | null;
+            /** Symbols */
+            symbols?: string[];
             /**
              * Weight
              * @default 1
@@ -1361,6 +1586,33 @@ export interface components {
                 [key: string]: components["schemas"]["HealthComponentStatus"];
             };
         };
+        /** ImpactFile */
+        ImpactFile: {
+            /** Path */
+            path: string;
+            /** Distance */
+            distance: number;
+            /** Via */
+            via: string;
+            /** Certain */
+            certain: boolean;
+            /** Symbols */
+            symbols?: string[];
+            /**
+             * Is Test
+             * @default false
+             */
+            is_test: boolean;
+        };
+        /** ImpactResponse */
+        ImpactResponse: {
+            /** Path */
+            path: string;
+            /** Total */
+            total: number;
+            /** Files */
+            files: components["schemas"]["ImpactFile"][];
+        };
         /** JobError */
         JobError: {
             /** Code */
@@ -1453,6 +1705,8 @@ export interface components {
              * @enum {string}
              */
             status: "streaming" | "complete" | "stopped" | "error";
+            /** Paths */
+            paths?: string[];
             route?: components["schemas"]["RouteResult"] | null;
             /** Sources */
             sources?: {
@@ -1527,6 +1781,43 @@ export interface components {
              */
             snippet: string;
         };
+        /** PackageCheckResponse */
+        PackageCheckResponse: {
+            /** Commit Sha */
+            commit_sha: string;
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Files */
+            files: string[];
+            /** Packages Checked */
+            packages_checked: number;
+            /**
+             * Incomplete
+             * @default false
+             */
+            incomplete: boolean;
+            /** Vulnerable */
+            vulnerable: components["schemas"]["VulnerablePackage"][];
+        };
+        /** PackageProblem */
+        PackageProblem: {
+            /** Id */
+            id: string;
+            /** Summary */
+            summary: string;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "critical" | "high" | "moderate" | "low" | "unknown";
+            /** Fixed In */
+            fixed_in?: string | null;
+            /** Url */
+            url: string;
+        };
         /** PatStatusResponse */
         PatStatusResponse: {
             /** Has Pat */
@@ -1579,6 +1870,36 @@ export interface components {
             name: string;
             /** Password */
             password: string;
+        };
+        /**
+         * RepoChangesResponse
+         * @description What the last sync brought in. Lists are cut at 200 entries; ``totals`` has the real count.
+         */
+        RepoChangesResponse: {
+            /** From Commit */
+            from_commit?: string | null;
+            /** To Commit */
+            to_commit: string;
+            /** Synced At */
+            synced_at?: string | null;
+            /** Compare Url */
+            compare_url?: string | null;
+            /** Files Added */
+            files_added: string[];
+            /** Files Changed */
+            files_changed: string[];
+            /** Files Removed */
+            files_removed: string[];
+            /** Symbols Added */
+            symbols_added: components["schemas"]["ChangedSymbol"][];
+            /** Symbols Removed */
+            symbols_removed: components["schemas"]["ChangedSymbol"][];
+            /** Signatures Changed */
+            signatures_changed: components["schemas"]["ChangedSymbol"][];
+            /** Totals */
+            totals: {
+                [key: string]: number;
+            };
         };
         /** RepoCreateGitHubRequest */
         RepoCreateGitHubRequest: {
@@ -1661,6 +1982,16 @@ export interface components {
              * @default false
              */
             auto_review: boolean;
+            /**
+             * Auto Sync
+             * @default false
+             */
+            auto_sync: boolean;
+            /**
+             * Commit Status
+             * @default false
+             */
+            commit_status: boolean;
             /** Extra Ignore Patterns */
             extra_ignore_patterns?: string[];
         };
@@ -1793,10 +2124,30 @@ export interface components {
         };
         /** RepoUpdateSettingsRequest */
         RepoUpdateSettingsRequest: {
-            /** Auto Review */
+            /**
+             * Auto Review
+             * @description Review pull requests automatically
+             */
             auto_review?: boolean | null;
+            /**
+             * Auto Sync
+             * @description Sync when GitHub reports a push
+             */
+            auto_sync?: boolean | null;
+            /**
+             * Commit Status
+             * @description Show review results on GitHub commits
+             */
+            commit_status?: boolean | null;
             /** Extra Ignore Patterns */
             extra_ignore_patterns?: string[] | null;
+        };
+        /** ResetPasswordRequest */
+        ResetPasswordRequest: {
+            /** Token */
+            token: string;
+            /** New Password */
+            new_password: string;
         };
         /** RetrievedChunk */
         RetrievedChunk: {
@@ -1984,6 +2335,8 @@ export interface components {
             github_review_url?: string | null;
             /** Error */
             error?: string | null;
+            /** Commit Status Error */
+            commit_status_error?: string | null;
             /**
              * Indexed Commit Mismatch
              * @default false
@@ -2082,11 +2435,6 @@ export interface components {
              * @default false
              */
             graph_expand: boolean;
-            /**
-             * Summary Scope
-             * @default false
-             */
-            summary_scope: boolean;
         };
         /** RouterWeights */
         RouterWeights: {
@@ -2136,6 +2484,8 @@ export interface components {
             latency_ms?: {
                 [key: string]: number;
             };
+            /** Warnings */
+            warnings?: string[];
         };
         /** SecurityCheckResponse */
         SecurityCheckResponse: {
@@ -2217,11 +2567,47 @@ export interface components {
             strategy: "auto" | "keyword" | "vector" | "hybrid" | "hybrid_rerank";
             /** Regenerate Of */
             regenerate_of?: string | null;
+            /** Paths */
+            paths?: string[];
         };
         /** SetPatRequest */
         SetPatRequest: {
             /** Token */
             token: string;
+        };
+        /** ShareResponse */
+        ShareResponse: {
+            /** Share Token */
+            share_token: string;
+        };
+        /**
+         * SharedConversationResponse
+         * @description What anyone with the link sees: no names, ids, scores or source snippets.
+         */
+        SharedConversationResponse: {
+            /** Title */
+            title: string;
+            /** Repo Name */
+            repo_name: string;
+            /** Messages */
+            messages: components["schemas"]["SharedMessage"][];
+        };
+        /** SharedMessage */
+        SharedMessage: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /** Content */
+            content: string;
+            /** Citations */
+            citations?: components["schemas"]["ValidCitation"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** SkippedFileResponse */
         SkippedFileResponse: {
@@ -2319,6 +2705,8 @@ export interface components {
              * @default false
              */
             must_change_password: boolean;
+            /** Api Token Last4 */
+            api_token_last4?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -2365,6 +2753,21 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VulnerablePackage */
+        VulnerablePackage: {
+            /** Ecosystem */
+            ecosystem: string;
+            /** Name */
+            name: string;
+            /** Version */
+            version: string;
+            /** Files */
+            files: string[];
+            /** Upgrade To */
+            upgrade_to?: string | null;
+            /** Problems */
+            problems: components["schemas"]["PackageProblem"][];
         };
     };
     responses: never;
@@ -2516,6 +2919,76 @@ export interface operations {
             };
         };
     };
+    forgot_password_api_v1_auth_forgot_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForgotPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_password_api_v1_auth_reset_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     refresh_api_v1_auth_refresh_post: {
         parameters: {
             query?: never;
@@ -2652,7 +3125,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteAccountRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -2663,6 +3140,15 @@ export interface operations {
                     "application/json": {
                         [key: string]: string;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2819,6 +3305,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_api_token_api_v1_users_me_api_token_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiTokenResponse"];
+                };
+            };
+        };
+    };
+    delete_api_token_api_v1_users_me_api_token_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
                 };
             };
         };
@@ -3115,7 +3643,7 @@ export interface operations {
             query?: {
                 /** @description Filter by file path */
                 path?: string | null;
-                /** @description Search symbol by name */
+                /** @description Symbols whose name starts with this */
                 q?: string | null;
                 limit?: number;
             };
@@ -3288,6 +3816,37 @@ export interface operations {
                 "application/json": components["schemas"]["RepoSyncRequest"] | null;
             };
         };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoSyncResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reimport_repository_api_v1_repos__repo_id__reimport_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             202: {
@@ -3495,6 +4054,132 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SecurityCheckResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_impact_api_v1_repos__repo_id__impact_get: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                repo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImpactResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_changes_api_v1_repos__repo_id__changes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoChangesResponse"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_package_check_api_v1_repos__repo_id__package_check_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageCheckResponse"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_package_check_api_v1_repos__repo_id__package_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageCheckResponse"];
                 };
             };
             /** @description Validation Error */
@@ -3780,6 +4465,97 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    share_conversation_api_v1_conversations__conversation_id__share_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unshare_conversation_api_v1_conversations__conversation_id__share_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_shared_conversation_api_v1_shared__share_token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                share_token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedConversationResponse"];
                 };
             };
             /** @description Validation Error */

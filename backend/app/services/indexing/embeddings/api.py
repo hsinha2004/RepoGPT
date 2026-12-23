@@ -1,6 +1,6 @@
 """
 API-based Embedding Provider for OpenAI, Gemini, and Voyage presets (§8.6).
-Includes batching, exponential backoff retries, and rate limiting integration.
+Includes batching and retries.
 """
 
 import time
@@ -11,12 +11,22 @@ import structlog
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.services.indexing.embeddings.base import EmbeddingProvider
-from app.services.indexing.embeddings.fake import FakeEmbeddingProvider
 
 logger = structlog.get_logger(__name__)
 
+MAX_ATTEMPTS = 3
+
+
+ENDPOINTS = {
+    "openai": "https://api.openai.com/v1/embeddings",
+    "gemini": "https://generativelanguage.googleapis.com/v1beta/openai/embeddings",
+    "voyage": "https://api.voyageai.com/v1/embeddings",
+}
+
 
 class APIEmbeddingProvider(EmbeddingProvider):
+    """Never falls back to made-up vectors: they would be saved and search would find nothing."""
+
     def __init__(
         self,
         provider_name: str = "openai",
@@ -25,80 +35,52 @@ class APIEmbeddingProvider(EmbeddingProvider):
     ) -> None:
         self.name = provider_name
         self.model = model_name
-        settings = get_settings()
-        self.api_key = api_key or settings.EMBEDDING_API_KEY
-
-        # Set default dimensions
-        if "text-embedding-3-large" in model_name:
-            self.dim = 3072
-        elif "text-embedding-004" in model_name:
-            self.dim = 768
-        elif "voyage" in model_name:
-            self.dim = 1536
-        else:
-            self.dim = 1536  # text-embedding-3-small
-
+        self.url = ENDPOINTS[provider_name]
+        self.api_key = api_key or get_settings().EMBEDDING_API_KEY
         self.batch_size = 64
-        self._fallback = FakeEmbeddingProvider()
+        if not self.api_key:
+            raise AppError(
+                f"EMBEDDING_API_KEY is not set. It is required for EMBEDDING_PROVIDER={provider_name}.",
+                code="EMBEDDING_NOT_CONFIGURED",
+            )
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        if not texts:
-            return []
-        if not self.api_key:
-            logger.info("no_embedding_api_key_falling_back_to_fake", provider=self.name)
-            return self._fallback.embed_documents(texts)
-
-        results: list[list[float]] = []
-        for i in range(0, len(texts), self.batch_size):
-            batch = texts[i : i + self.batch_size]
-            batch_vectors = self._embed_batch_with_retry(batch)
-            results.extend(batch_vectors)
-        return results
+        return self._embed(texts, "document")
 
     def embed_query(self, text: str) -> list[float]:
-        if not self.api_key:
-            return self._fallback.embed_query(text)
-        res = self._embed_batch_with_retry([text])
-        return res[0]
+        return self._embed([text], "query")[0]
 
-    def _embed_batch_with_retry(self, batch: list[str]) -> list[list[float]]:
-        max_retries = 3
-        backoff = 1.0
+    def _embed(self, texts: list[str], input_type: str) -> list[list[float]]:
+        results: list[list[float]] = []
+        for i in range(0, len(texts), self.batch_size):
+            results.extend(self._embed_batch_with_retry(texts[i : i + self.batch_size], input_type))
+        return results
 
-        for attempt in range(max_retries):
+    def _embed_batch_with_retry(self, batch: list[str], input_type: str) -> list[list[float]]:
+        payload: dict[str, object] = {"input": batch, "model": self.model}
+        if self.name == "voyage":
+            payload["input_type"] = input_type
+        problem = ""
+        for attempt in range(MAX_ATTEMPTS):
+            if attempt:
+                time.sleep(2.0 ** (attempt - 1))
             try:
-                # Default: OpenAI-compatible embedding endpoint
-                url = "https://api.openai.com/v1/embeddings"
-                headers = {
-                    "Authorization": f"Bearer {self.api_key}",
-                    "Content-Type": "application/json",
-                }
-                payload = {
-                    "input": batch,
-                    "model": self.model,
-                }
-                with httpx.Client(timeout=30.0) as client:
-                    resp = client.post(url, headers=headers, json=payload)
-
-                if resp.status_code == 200:
-                    data = resp.json()
-                    return [item["embedding"] for item in data["data"]]
-
-                if resp.status_code in (429, 500, 502, 503, 504) and attempt < max_retries - 1:
-                    time.sleep(backoff)
-                    backoff *= 2.0
-                    continue
-
-                raise AppError(
-                    f"Embedding API failed with status {resp.status_code}: {resp.text}",
-                    code="EMBEDDING_API_ERROR",
+                resp = httpx.post(
+                    self.url,
+                    headers={"Authorization": f"Bearer {self.api_key}"},
+                    json=payload,
+                    timeout=30.0,
                 )
-            except Exception as e:
-                if attempt < max_retries - 1:
-                    time.sleep(backoff)
-                    backoff *= 2.0
-                    continue
-                logger.warning("embedding_api_failed_falling_back_to_fake", error=str(e))
-                return self._fallback.embed_documents(batch)
-
-        return self._fallback.embed_documents(batch)
+            except httpx.HTTPError as exc:
+                problem = f"cannot reach the service ({type(exc).__name__})"
+                continue
+            if resp.status_code == 200:
+                items = sorted(resp.json()["data"], key=lambda item: item["index"])
+                return [item["embedding"] for item in items]
+            problem = f"status {resp.status_code}: {resp.text[:200]}"
+            if resp.status_code not in (429, 500, 502, 503, 504):
+                break
+        logger.error("embedding_api_failed", provider=self.name, problem=problem)
+        raise AppError(
+            f"The {self.name} embedding service failed: {problem}", code="EMBEDDING_API_ERROR"
+        )

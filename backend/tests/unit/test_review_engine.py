@@ -6,7 +6,11 @@ from __future__ import annotations
 
 import pytest
 
-from app.services.review.diff_parser import apply_patch_to_text, parse_unified_diff
+from app.services.review.diff_parser import (
+    apply_patch_to_text,
+    parse_unified_diff,
+    patch_fits,
+)
 from app.services.review.eval import ReviewEvaluator
 from app.services.review.validator import ReviewValidator
 
@@ -133,3 +137,56 @@ async def test_seeded_patches_evaluation_suite() -> None:
     )
     assert metrics.precision > 0.0
     assert metrics.localization_accuracy >= 0.80
+
+
+def test_loose_diffs_keep_deletions_blank_lines_and_timestamps() -> None:
+    """These diffs have wrong hunk lengths, so only the fallback parser can read them."""
+    diff = (
+        "--- a/gone.py\t2026-01-01 10:00:00\n+++ /dev/null\t1970-01-01\n@@ -1,9 +0,0 @@\n-x = 1\n"
+        "--- a/kept.py\t2026-01-01\n+++ b/kept.py\t2026-01-02\n@@ -1,9 +1,9 @@\n a = 1\n\n-b = 2\n+b = 3\n"
+    )
+    gone, kept = parse_unified_diff(diff)
+    assert (gone.path, gone.is_deleted, gone.is_modified) == ("gone.py", True, False)
+    assert (kept.path, kept.is_deleted, kept.changed_new_lines) == ("kept.py", False, [3])
+    base = "a = 1\n\nb = 2\nc = 4\n"
+    assert patch_fits(base, kept)
+    assert apply_patch_to_text(base, kept) == "a = 1\n\nb = 3\nc = 4\n"
+    assert not patch_fits("a = 1\nb = 2\n", kept)
+    assert not patch_fits("", kept)
+
+
+def test_findings_are_moved_into_the_diff_and_cite_their_sources() -> None:
+    raw = {
+        "path": "a.py",
+        "start_line": 2,
+        "end_line": 40,
+        "title": "T",
+        "explanation": "Breaks [C1] and [C9].",
+        "confidence": 0.9,
+    }
+    source = {"source_id": "C1", "path": "b.py", "start_line": 3, "end_line": 9, "snippet": "x"}
+    findings, _, _, _ = ReviewValidator().validate_and_rank(
+        [raw, {**raw, "start_line": 12, "end_line": 11, "category": None, "title": "U"}],
+        {"a.py": {11, 12}},
+        file_hunks={"a.py": [(10, 14)]},
+        file_contexts={"a.py": [source]},
+    )
+    assert [(f["start_line"], f["end_line"], f["exact_lines"]) for f in findings] == [
+        (10, 14, False)
+    ]
+    assert findings[0]["evidence"] == [
+        {"source_id": "C1", "path": "b.py", "start_line": 3, "end_line": 9}
+    ]
+
+
+def test_ruff_severity_and_syntax_errors() -> None:
+    from app.services.review.static_analysis import StaticAnalyzer
+
+    def check(code: str) -> list[tuple[str, str]]:
+        lines = list(range(1, code.count("\n") + 1))
+        issues = StaticAnalyzer().analyze_python_file("t.py", code, lines)
+        return [(i["code"], i["severity"]) for i in issues]
+
+    assert check("import os\nassert 1 == 1\n") == [("F401", "low")]  # assert is no security risk
+    assert check("eval(input())\n") == [("S307", "high")]
+    assert ("syntax-error", "high") in check("def f(:\n")

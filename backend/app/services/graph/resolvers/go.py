@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import posixpath
 
+from app.services.graph.resolvers.base import PerFileSet
+
 
 class GoImportResolver:
     """Resolves Go import paths to internal package directories or external packages (§8.8)."""
@@ -49,6 +51,11 @@ class GoImportResolver:
         "unsafe",
     }
 
+    def __init__(self) -> None:
+        self._go_dirs = PerFileSet(
+            lambda files: sorted({posixpath.dirname(f) for f in files if f.endswith(".go")})
+        )
+
     def resolve(
         self,
         source_path: str,
@@ -56,15 +63,15 @@ class GoImportResolver:
         all_project_files: set[str],
         **kwargs: str,
     ) -> str:
-        _ = source_path
-        """Resolves Go import path.
+        """Resolves Go import path to the package's folder ("." for the repository root).
 
         Examples:
             - 'fmt' -> 'ext:fmt'
             - 'net/http' -> 'ext:net/http'
             - 'github.com/gorilla/mux' -> 'ext:github.com/gorilla/mux'
-            - 'taskflow/services/reminder' -> 'services/reminder-worker'
+            - 'taskflow/pkg/server' (go.mod says 'module taskflow') -> 'pkg/server'
         """
+        _ = source_path
         spec = raw_import.strip().strip('"').strip("'")
         if not spec:
             return "ext:unknown"
@@ -76,23 +83,23 @@ class GoImportResolver:
 
         module_name = kwargs.get("go_module", "").strip()
 
-        # In-module relative import: e.g. "taskflow/scheduler" where module is "taskflow"
-        if module_name and spec.startswith(module_name):
-            sub_path = spec[len(module_name) :].lstrip("/")
-            # Check if any .go file in project exists under this directory
-            for f in all_project_files:
-                if f.endswith(".go") and (sub_path in f or posixpath.dirname(f).endswith(sub_path)):
-                    return posixpath.dirname(f)
+        go_dirs = self._go_dirs(all_project_files)
 
-        # Direct directory check: does any .go file exist whose directory matches the spec suffix?
+        # In-module import: e.g. "taskflow/scheduler" where module is "taskflow"
+        if module_name and (spec == module_name or spec.startswith(f"{module_name}/")):
+            sub_path = spec[len(module_name) :].lstrip("/")
+            for folder in go_dirs:
+                if folder == sub_path or (sub_path and folder.endswith(f"/{sub_path}")):
+                    return folder or "."
+            return f"ext:{spec}"
+
+        # The module name is unknown (go.mod is not at the root): a folder with the package's name
+        # counts when there is only one.
         last_pkg = spec.split("/")[-1]
-        matching_dirs = {
-            posixpath.dirname(f)
-            for f in all_project_files
-            if f.endswith(".go") and posixpath.dirname(f).endswith(last_pkg)
-        }
-        if len(matching_dirs) == 1:
-            return next(iter(matching_dirs))
+        if not module_name:
+            matching = [d for d in go_dirs if posixpath.basename(d) == last_pkg]
+            if len(matching) == 1:
+                return matching[0]
 
         # External package
         return f"ext:{spec}"

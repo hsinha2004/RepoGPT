@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import posixpath
+from collections import defaultdict
 from pathlib import PurePosixPath
+
+from app.services.graph.resolvers.base import PerFileSet
 
 
 class PythonImportResolver:
@@ -70,10 +73,8 @@ class PythonImportResolver:
             return direct
 
         # Search across potential package roots (src/, backend/, app/, etc.)
-        package_roots = self._find_package_roots(all_project_files)
-        for root in package_roots:
-            candidate = posixpath.join(root, rel_path) if root else rel_path
-            matched = self._match_file_candidate(candidate, all_project_files)
+        for root in self._roots_by_name(all_project_files).get(top_level, []):
+            matched = self._match_file_candidate(posixpath.join(root, rel_path), all_project_files)
             if matched:
                 return matched
 
@@ -103,6 +104,23 @@ class PythonImportResolver:
 
         return None
 
+    def __init__(self) -> None:
+        self._roots_by_name = PerFileSet(self._index_roots)
+
+    def _index_roots(self, all_files: set[str]) -> dict[str, list[str]]:
+        """Top-level module or package name -> package roots that contain it, deepest first."""
+        children: dict[str, set[str]] = defaultdict(set)
+        for f in all_files:
+            child = PurePosixPath(f)
+            for parent in child.parents:
+                children["" if str(parent) == "." else str(parent)].add(child.name)
+                child = parent
+        by_name: dict[str, list[str]] = defaultdict(list)
+        for root in self._find_package_roots(all_files):
+            for name in {c.removesuffix(".py").removesuffix(".pyi") for c in children[root]}:
+                by_name[name].append(root)
+        return by_name
+
     def _find_package_roots(self, all_files: set[str]) -> list[str]:
         """Discovers common package root directories in the project."""
         roots: set[str] = {""}
@@ -124,4 +142,4 @@ class PythonImportResolver:
                 if len(parts) > 2 and parts[0] in ("src", "backend") and parts[1] == "src":
                     roots.add(posixpath.join(parts[0], parts[1]))
 
-        return sorted(roots, key=lambda r: len(r), reverse=True)
+        return sorted(roots, key=lambda r: (-len(r), r))

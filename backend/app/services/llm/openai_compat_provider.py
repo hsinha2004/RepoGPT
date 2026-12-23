@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import AsyncIterator
 from typing import Any
@@ -9,7 +10,7 @@ from openai import AsyncOpenAI
 from pydantic import BaseModel
 
 from app.core.metrics import record_llm_call
-from app.services.llm.base import ChatMessage, LLMDelta, LLMResult, LLMUsage
+from app.services.llm.base import THINKING_ROOM, ChatMessage, LLMDelta, LLMResult, LLMUsage
 from app.services.llm.clients import track
 from app.services.llm.limiter import LLMLimiter
 from app.services.llm.pricing import calculate_cost
@@ -17,6 +18,25 @@ from app.services.llm.retry import retry_transient, stream_with_retry
 from app.services.llm.structured import make_repair_message, parse_structured_response
 
 logger = structlog.get_logger(__name__)
+
+
+def _limits(model: str, max_tokens: int, temperature: float) -> dict[str, Any]:
+    """Token limit and sampling settings in the form this model accepts."""
+    name = model.lower().rsplit("/", 1)[-1]
+    if re.match(r"gpt-(?!oss|3|4)|o\d", name):
+        # OpenAI's thinking models reject max_tokens and any temperature but the default.
+        return {"max_completion_tokens": max_tokens + THINKING_ROOM, "reasoning_effort": "low"}
+    limits: dict[str, Any] = {"max_tokens": max_tokens, "temperature": temperature}
+    if name.startswith(("gemini-", "claude-", "gpt-oss")):
+        # Groq's free tier counts the limit against 8,000 tokens a minute: less room for gpt-oss.
+        limits["max_tokens"] += 1000 if name.startswith("gpt-oss") else THINKING_ROOM
+        limits["reasoning_effort"] = "low"
+    return limits
+
+
+def _output_tokens(usage: Any) -> int:
+    """Billed output. Gemini leaves its thinking out of completion_tokens but not out of the total."""
+    return max(usage.completion_tokens, (usage.total_tokens or 0) - usage.prompt_tokens)
 
 
 class OpenAICompatibleProvider:
@@ -72,16 +92,11 @@ class OpenAICompatibleProvider:
             async with self.limiter.acquire():
                 kwargs: dict[str, Any] = {
                     "model": model,
-                    "max_tokens": max_tokens,
-                    "temperature": temperature,
                     "messages": current_messages,
+                    **_limits(model, max_tokens, temperature),
                 }
                 if response_schema is not None:
-                    # Instruct JSON mode where supported
-                    try:
-                        kwargs["response_format"] = {"type": "json_object"}
-                    except Exception:
-                        pass
+                    kwargs["response_format"] = {"type": "json_object"}
                 if timeout:
                     kwargs["timeout"] = timeout
 
@@ -101,7 +116,7 @@ class OpenAICompatibleProvider:
                 else sum(len(m["content"].split()) for m in current_messages)
             )
             completion_tokens = (
-                response.usage.completion_tokens if response.usage else len(content_text.split())
+                _output_tokens(response.usage) if response.usage else len(content_text.split())
             )
             cost = self._cost(
                 model=model,
@@ -141,7 +156,9 @@ class OpenAICompatibleProvider:
 
             last_error = error_msg or "Failed to validate structured schema."
             if attempts < 3:
-                current_messages.append({"role": "assistant", "content": content_text})
+                current_messages.append(
+                    {"role": "assistant", "content": content_text or "(empty reply)"}
+                )
                 current_messages.append(
                     {"role": "user", "content": make_repair_message(last_error, response_schema)}
                 )
@@ -186,9 +203,8 @@ class OpenAICompatibleProvider:
         async with self.limiter.acquire():
             kwargs: dict[str, Any] = {
                 "model": model,
-                "max_tokens": max_tokens,
-                "temperature": temperature,
                 "messages": formatted,
+                **_limits(model, max_tokens, temperature),
                 "stream": True,
                 "stream_options": {"include_usage": True},
             }
@@ -211,7 +227,7 @@ class OpenAICompatibleProvider:
                 if getattr(chunk, "usage", None) is not None:
                     u = chunk.usage
                     p_tok = u.prompt_tokens
-                    c_tok = u.completion_tokens
+                    c_tok = _output_tokens(u)
                     cost = self._cost(
                         model=model,
                         prompt_tokens=p_tok,

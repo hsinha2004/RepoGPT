@@ -2,11 +2,13 @@ erDiagram
     User ||--o{ Repository : owns
     User ||--o{ Conversation : initiates
     User ||--o{ AuditLog : generates
+    User ||--o{ Session : "signs in with"
 
-    Repository ||--o{ Snapshot : has
+    Repository ||--o{ RepoMember : "shared with"
+    Repository ||--o{ Chunk : "split into"
     Repository ||--o{ File : contains
     Repository ||--o{ Symbol : indexes
-    Repository ||--o{ DependencyGraph : produces
+    Repository ||--o{ GraphEdge : produces
     Repository ||--o{ Review : undergoes
     Repository ||--o{ Conversation : scopes
 
@@ -21,7 +23,6 @@ erDiagram
         string email UK
         string password_hash
         string role
-        object quotas
     }
 
     Repository {

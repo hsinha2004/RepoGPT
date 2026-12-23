@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_call: # deploy.yml runs the same tests first
 
 jobs:
   backend:
@@ -145,7 +146,9 @@ jobs:
           curl -sf http://127.0.0.1:5173/api/v1/health/live
 
       - name: Run end-to-end tests
-        run: cd frontend && npm run test:e2e
+        run: |
+          export E2E_ADMIN_PASSWORD="$(grep '^ADMIN_PASSWORD=' .env | cut -d= -f2- | cut -d' ' -f1)"
+          cd frontend && npm run test:e2e
 
       - name: Keep traces and screenshots of failures
         if: failure()

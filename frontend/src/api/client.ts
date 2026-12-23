@@ -130,29 +130,33 @@ export async function downloadFile(url: string, filename: string): Promise<void>
   URL.revokeObjectURL(objectUrl);
 }
 
+/** Unsent copies of the running requests: a body can be read only once, and a retry needs it. */
+const retryCopies = new Map<string, Request>();
+
 const authMiddleware: Middleware = {
-  async onRequest({ request }) {
+  async onRequest({ request, id }) {
     let token = getAccessToken();
     if (!token && !request.url.includes("/auth/")) {
       token = await performRefreshToken();
     }
     if (token) request.headers.set("Authorization", `Bearer ${token}`);
+    if (!request.url.includes("/auth/")) retryCopies.set(id, request.clone());
     return request;
   },
-  async onResponse({ request, response }) {
-    if (response.status === 401 && !request.url.includes("/auth/")) {
+  async onResponse({ response, id }) {
+    const retry = retryCopies.get(id);
+    retryCopies.delete(id);
+    if (response.status === 401 && retry) {
       const newToken = await performRefreshToken();
       if (newToken) {
-        try {
-          const retry = request.clone();
-          retry.headers.set("Authorization", `Bearer ${newToken}`);
-          return fetch(retry);
-        } catch {
-          return response; // body already consumed; the caller sees the original 401
-        }
+        retry.headers.set("Authorization", `Bearer ${newToken}`);
+        return fetch(retry);
       }
     }
     return response;
+  },
+  onError({ id }) {
+    retryCopies.delete(id);
   },
 };
 

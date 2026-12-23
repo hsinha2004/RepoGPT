@@ -2,28 +2,38 @@ from __future__ import annotations
 
 import time
 from collections.abc import AsyncIterator
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import structlog
 from anthropic import AsyncAnthropic
 from pydantic import BaseModel
 
+from app.core.errors import UpstreamError
 from app.core.metrics import record_llm_call
-from app.services.llm.base import ChatMessage, LLMDelta, LLMResult, LLMUsage
+from app.services.llm.base import THINKING_ROOM, ChatMessage, LLMDelta, LLMResult, LLMUsage
 from app.services.llm.clients import track
 from app.services.llm.limiter import LLMLimiter
 from app.services.llm.pricing import calculate_cost
 from app.services.llm.retry import retry_transient, stream_with_retry
 from app.services.llm.structured import make_repair_message, parse_structured_response
 
-if TYPE_CHECKING:
-    pass
-
 logger = structlog.get_logger(__name__)
 
 
+def _check_refusal(stop_reason: str | None) -> None:
+    """A declined request comes back as a normal reply without text; say so instead."""
+    if stop_reason == "refusal":
+        raise UpstreamError(
+            message="The AI model declined to answer this. Try wording it differently.",
+            code="LLM_REFUSED",
+        )
+
+
 class AnthropicProvider:
-    """Official Anthropic SDK provider implementation (§9.7)."""
+    """Official Anthropic SDK provider implementation (§9.7).
+
+    ``temperature`` is part of the shared interface but is not sent: the API no longer takes it.
+    """
 
     name: str = "anthropic"
 
@@ -51,6 +61,7 @@ class AnthropicProvider:
         response_schema: type[BaseModel] | None = None,
         timeout: float | None = None,
     ) -> LLMResult:
+        _ = temperature
         system_content, user_messages = self._format_messages(messages)
 
         current_messages = list(user_messages)
@@ -64,8 +75,7 @@ class AnthropicProvider:
             async with self.limiter.acquire():
                 kwargs: dict[str, Any] = {
                     "model": model,
-                    "max_tokens": max_tokens,
-                    "temperature": temperature,
+                    "max_tokens": max_tokens + THINKING_ROOM,
                     "messages": current_messages,
                 }
                 if system_content:
@@ -74,6 +84,7 @@ class AnthropicProvider:
                     kwargs["timeout"] = timeout
 
                 response = await self.client.messages.create(**kwargs)
+            _check_refusal(response.stop_reason)
 
             latency = round((time.perf_counter() - start_time) * 1000, 2)
             content_text = ""
@@ -122,7 +133,9 @@ class AnthropicProvider:
             last_error = error_msg or "Failed to parse schema."
             if attempts < 3:
                 # Add repair message and retry
-                current_messages.append({"role": "assistant", "content": content_text})
+                current_messages.append(
+                    {"role": "assistant", "content": content_text or "(empty reply)"}
+                )
                 current_messages.append(
                     {"role": "user", "content": make_repair_message(last_error, response_schema)}
                 )
@@ -142,12 +155,12 @@ class AnthropicProvider:
         timeout: float | None = None,
     ) -> AsyncIterator[LLMDelta]:
         """Stream the completion, retrying transient errors until the first token (§9.7)."""
+        _ = temperature
         return stream_with_retry(
             lambda: self._stream_once(
                 messages,
                 model=model,
                 max_tokens=max_tokens,
-                temperature=temperature,
                 timeout=timeout,
             ),
             provider="anthropic",
@@ -159,7 +172,6 @@ class AnthropicProvider:
         *,
         model: str,
         max_tokens: int,
-        temperature: float,
         timeout: float | None,
     ) -> AsyncIterator[LLMDelta]:
         system_content, user_messages = self._format_messages(messages)
@@ -167,8 +179,7 @@ class AnthropicProvider:
         async with self.limiter.acquire():
             kwargs: dict[str, Any] = {
                 "model": model,
-                "max_tokens": max_tokens,
-                "temperature": temperature,
+                "max_tokens": max_tokens + THINKING_ROOM,
                 "messages": user_messages,
             }
             if system_content:
@@ -181,6 +192,7 @@ class AnthropicProvider:
                     yield LLMDelta(text=text)
 
                 final_msg = await stream.get_final_message()
+                _check_refusal(final_msg.stop_reason)
                 prompt_tokens = final_msg.usage.input_tokens
                 completion_tokens = final_msg.usage.output_tokens
                 cost = calculate_cost(

@@ -1,9 +1,9 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeSanitize from "rehype-sanitize";
-import { chatMarkdownComponents } from "../chat/ChatPage";
+import { chatMarkdownComponents } from "../chat/markdown";
 import React, { useState } from "react";
-import { useParams, Link } from "react-router";
+import { useParams, useSearchParams, Link } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   GitPullRequest,
@@ -75,7 +75,7 @@ export interface ReviewStats {
 }
 
 export interface ReviewSource {
-  type: "github" | "upload" | "webhook";
+  type: "github" | "upload" | "webhook"; // webhook: a pull request too, started by GitHub
   pr_number?: number;
   pr_url?: string;
   base_sha?: string;
@@ -97,27 +97,35 @@ export interface ReviewDoc {
     added_lines: number;
     deleted_lines: number;
     findings_count: number;
+    error?: string | null;
   }>;
   findings: ReviewFinding[];
   general_comments: Array<{
+    path: string;
     title: string;
-    explanation: string;
-    severity?: string;
+    comment: string;
   }>;
   published_to_github: boolean;
   github_review_id?: string | null;
   github_review_url?: string | null;
   error?: string | null;
+  commit_status_error?: string | null;
   indexed_commit_mismatch: boolean;
   created_at: string;
   updated_at: string;
 }
 
+const reviewTitle = ({ source }: ReviewDoc) =>
+  source.type === "upload" ? source.patch_filename || "Patch file" : `Pull request #${source.pr_number || ""}`;
+
 export const ReviewsPage: React.FC = () => {
   const { repoId } = useParams<{ repoId: string }>();
   const queryClient = useQueryClient();
 
-  const [selectedReviewId, setSelectedReviewId] = useState<string | null>(null);
+  // In the address, so that the link on GitHub and the Back button work.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedReviewId = searchParams.get("review");
+  const setSelectedReviewId = (id: string | null) => setSearchParams(id ? { review: id } : {});
   const [triggerTab, setTriggerTab] = useState<"github" | "upload">("github");
   const [prUrl, setPrUrl] = useState("");
   const [patToken, setPatToken] = useState("");
@@ -181,6 +189,7 @@ export const ReviewsPage: React.FC = () => {
   const {
     data: review,
     isLoading: reviewLoading,
+    isError: reviewFailedToLoad,
   } = useQuery<ReviewDoc>({
     queryKey: ["review-detail", selectedReviewId],
     queryFn: async () => {
@@ -263,9 +272,10 @@ export const ReviewsPage: React.FC = () => {
         params: { path: { review_id: selectedReviewId!, finding_id: findingId } },
         body: updates,
       });
-      if (res.error) throw new Error("Failed to update finding");
+      if (res.error) throw new Error("Could not save the change. Try again.");
       return res.data;
     },
+    onError: (e: Error) => toast.error(e.message),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["review-detail", selectedReviewId] });
       queryClient.invalidateQueries({ queryKey: ["repo-reviews", repoId] });
@@ -556,7 +566,7 @@ export const ReviewsPage: React.FC = () => {
                     <p className="text-xs text-zinc-500">
                       {selectedFile
                         ? `${(selectedFile.size / 1024).toFixed(1)} KB selected`
-                        : "Drag and drop unified diff patch file (up to 2 MB)"}
+                        : "A unified diff, up to 2 MB"}
                     </p>
                   </label>
                 </div>
@@ -633,9 +643,7 @@ export const ReviewsPage: React.FC = () => {
                       <span className="min-w-0 space-y-1">
                         <span className="flex flex-wrap items-center gap-2">
                           <span className="break-all text-sm font-semibold text-zinc-900">
-                            {rev.source.type === "github"
-                              ? `Pull request #${rev.source.pr_number || ""}`
-                              : rev.source.patch_filename || "Patch file"}
+                            {reviewTitle(rev)}
                           </span>
                           {rev.status === "completed" ? (
                             <span className={`rounded border px-2 py-0.5 text-[11px] font-semibold capitalize ${severityBadge(rev.risk_level)}`}>
@@ -719,7 +727,7 @@ export const ReviewsPage: React.FC = () => {
                 <span>Export JSON</span>
               </button>
 
-              {review?.source.type === "github" && (
+              {review && review.source.type !== "upload" && (
                 <button
                   type="button"
                   onClick={() => setPublishModalOpen(true)}
@@ -739,7 +747,11 @@ export const ReviewsPage: React.FC = () => {
             </div>
           </div>
 
-          {reviewLoading || !review ? (
+          {reviewFailedToLoad ? (
+            <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-800">
+              This review could not be loaded. It may have been deleted, or you do not have access to it.
+            </p>
+          ) : reviewLoading || !review ? (
             <div className="p-16 text-center text-xs text-zinc-500 flex items-center justify-center gap-2 bg-white rounded-xl border border-zinc-200">
               <RefreshCw className="w-4 h-4 animate-spin text-emerald-700" />
               <span>Loading review details...</span>
@@ -755,7 +767,7 @@ export const ReviewsPage: React.FC = () => {
                   {review.status === "pending" ? "Waiting for a worker" : "Reviewing the changes"}
                 </p>
                 <p className="text-xs text-zinc-600">
-                  {review.source.type === "github"
+                  {review.source.type !== "upload"
                     ? "Fetching the pull request, mapping each change to its functions and gathering context. "
                     : "Mapping each change to its functions and gathering context. "}
                   This usually takes under a minute; the page updates on its own.
@@ -796,15 +808,19 @@ export const ReviewsPage: React.FC = () => {
                 </div>
               )}
 
+              {review.commit_status_error && (
+                <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800 text-pretty">
+                  <strong>The result is not shown on GitHub:</strong> {review.commit_status_error}
+                </p>
+              )}
+
               {/* Review Overview Card */}
               <div className="p-6 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-200 pb-4">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2.5">
                       <h2 className="text-lg font-bold text-zinc-900">
-                        {review.source.type === "github"
-                          ? `Pull request #${review.source.pr_number || ""}`
-                          : review.source.patch_filename || "Patch file"}
+                        {reviewTitle(review)}
                       </h2>
                       {review.source.pr_url && (
                         <a
@@ -874,9 +890,9 @@ export const ReviewsPage: React.FC = () => {
                       {review.file_walkthrough.map((fw) => (
                         <div
                           key={fw.path}
-                          className="p-2.5 rounded-lg bg-zinc-50 border border-zinc-200 text-xs flex items-center justify-between"
+                          className="p-2.5 rounded-lg bg-zinc-50 border border-zinc-200 text-xs flex flex-wrap items-center justify-between"
                         >
-                          <span className="font-mono text-zinc-700 truncate mr-2" title={fw.path}>
+                          <span className="min-w-0 flex-1 font-mono text-zinc-700 truncate mr-2" title={fw.path}>
                             {fw.path}
                           </span>
                           <div className="flex items-center gap-1.5 text-[11px] shrink-0 font-mono">
@@ -888,6 +904,11 @@ export const ReviewsPage: React.FC = () => {
                               </span>
                             )}
                           </div>
+                          {fw.error && (
+                            <p className="mt-1 w-full text-[11px] text-amber-800 text-pretty">
+                              {fw.error}
+                            </p>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -1183,6 +1204,24 @@ export const ReviewsPage: React.FC = () => {
                               </div>
                             )}
 
+                            {f.evidence.length > 0 && (
+                              <p className="text-[11px] text-zinc-600">
+                                Based on:{" "}
+                                {f.evidence.map((e, i) => (
+                                  <React.Fragment key={`${e.path}:${e.start_line}`}>
+                                    {i > 0 && ", "}
+                                    <Link
+                                      to={`/app/repos/${repoId}/explorer?file=${encodeURIComponent(e.path)}#L${e.start_line}-L${e.end_line}`}
+                                      className="font-mono text-emerald-700 hover:underline break-all"
+                                    >
+                                      {e.path}:{e.start_line}
+                                      {e.end_line > e.start_line && `-${e.end_line}`}
+                                    </Link>
+                                  </React.Fragment>
+                                ))}
+                              </p>
+                            )}
+
                             {/* User Note */}
                             {f.user_note && !isEditing && (
                               <div className="text-[11px] text-zinc-500 italic">
@@ -1212,13 +1251,15 @@ export const ReviewsPage: React.FC = () => {
                 <div className="p-5 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-3">
                   <h3 className="text-xs font-semibold text-zinc-700 flex items-center gap-2 text-balance">
                     <Info className="size-4 text-emerald-700" />
-                    General PR Observations & Unanchored Comments ({review.general_comments.length})
+                    About the change as a whole ({review.general_comments.length})
                   </h3>
                   <div className="space-y-2">
                     {review.general_comments.map((gc, i) => (
                       <div key={i} className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 space-y-1">
                         <div className="text-xs font-semibold text-zinc-900">{gc.title}</div>
-                        <p className="text-xs text-zinc-600">{gc.explanation}</p>
+                        <p className="text-xs text-zinc-600">
+                          {gc.comment} <span className="font-mono">({gc.path})</span>
+                        </p>
                       </div>
                     ))}
                   </div>

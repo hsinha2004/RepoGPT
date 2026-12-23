@@ -7,7 +7,6 @@ from app.services.llm.prompts.templates import (
     QA_SYSTEM_PROMPT,
     QA_USER_PROMPT,
     REFORMULATE_SYSTEM_PROMPT,
-    ROUTER_SYSTEM_PROMPT,
 )
 
 __all__ = [
@@ -19,5 +18,4 @@ __all__ = [
     "QA_SYSTEM_PROMPT",
     "QA_USER_PROMPT",
     "REFORMULATE_SYSTEM_PROMPT",
-    "ROUTER_SYSTEM_PROMPT",
 ]

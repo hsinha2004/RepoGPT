@@ -39,7 +39,8 @@ class AuditLogRepository:
             "ip": ip,
             "user_agent": user_agent,
             "metadata": metadata or {},
-            "created_at": now.isoformat(),
+            # A real date: the index that removes entries after 180 days ignores text.
+            "created_at": now,
         }
         col = self._col()
         if col is not None:
@@ -50,7 +51,7 @@ class AuditLogRepository:
 
             doc["_id"] = str(uuid.uuid4())
             _IN_MEMORY_AUDIT_LOGS.insert(0, doc)
-        return doc
+        return {**doc, "created_at": now.isoformat()}
 
     async def list_events(
         self,
@@ -81,4 +82,6 @@ class AuditLogRepository:
             if (not action or e.get("action") == action)
             and (not actor_id or e.get("actor_id") == actor_id)
         ]
-        return filtered[skip : skip + limit]
+        return [
+            {**e, "created_at": e["created_at"].isoformat()} for e in filtered[skip : skip + limit]
+        ]

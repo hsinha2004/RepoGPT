@@ -32,7 +32,6 @@ class RouterWeights(BaseModel):
 class RouterEnrich(BaseModel):
     symbol_lookup: bool = Field(default=True)
     graph_expand: bool = Field(default=False)
-    summary_scope: bool = Field(default=False)
 
 
 class RouteResult(BaseModel):
@@ -90,3 +89,4 @@ class SearchResponse(BaseModel):
     context: str
     total_candidates: int
     latency_ms: dict[str, float] = Field(default_factory=dict)
+    warnings: list[str] = Field(default_factory=list)  # parts of the search that failed

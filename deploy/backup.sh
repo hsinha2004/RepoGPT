@@ -1,77 +1,63 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# RepoGPT — Production Backup Script (§17.2)
-# Dumps MongoDB, ChromaDB, and repository storage with 7-day retention.
-# Cron Example: 0 2 * * * /opt/repogpt/deploy/backup.sh >> /var/log/repogpt_backup.log 2>&1
+# RepoGPT — backup of MongoDB, ChromaDB and the stored repositories (§17.2)
+# Keeps 7 days. Cron example, daily at 02:00:
+#   0 2 * * * /opt/repogpt/deploy/backup.sh >> /var/log/repogpt_backup.log 2>&1
+# Settings: BACKUP_DIR (default /var/backups/repogpt), BACKUP_S3_BUCKET (optional).
 # ==============================================================================
 
 set -euo pipefail
 
+cd "$(dirname "$0")/.."
+export MSYS_NO_PATHCONV=1  # Git Bash on Windows would rewrite /data
+
 BACKUP_ROOT="${BACKUP_DIR:-/var/backups/repogpt}"
 TIMESTAMP="$(date +%Y%m%d_%H%M%S)"
-TARGET_DIR="${BACKUP_ROOT}/${TIMESTAMP}"
+TARGET="${BACKUP_ROOT}/${TIMESTAMP}"
+# Only complete backups get the final name.
+WORK="${TARGET}.incomplete"
 
-echo "=========================================================="
-echo " Starting RepoGPT Backup: ${TIMESTAMP}"
-echo "=========================================================="
+umask 077
+mkdir -p "${WORK}"
+echo "RepoGPT backup ${TIMESTAMP}"
 
-mkdir -p "${TARGET_DIR}"
-
-# 1. MongoDB Backup via mongodump archive
-echo "[1/4] Dumping MongoDB database..."
-# Source environment variables for credentials
-if [ -f .env ]; then
-  # shellcheck disable=SC1091
-  set -a; source .env; set +a
+chroma="$(docker compose ps -aq chroma)"
+api="$(docker compose ps -aq api)"
+if [ -z "${chroma}" ] || [ -z "${api}" ]; then
+  echo "Error: the chroma or api container does not exist. Is RepoGPT running in $(pwd)?" >&2
+  exit 1
 fi
 
-MONGO_USER="${MONGO_ROOT_USER:-root}"
-MONGO_PASS="${MONGO_ROOT_PASSWORD:-rootpassword}"
+# The volumes of a container as a tar archive, whatever Docker calls them.
+archive() {
+  docker run --rm --volumes-from "$1:ro" redis:7-alpine tar -czf - -C /data .
+}
 
-docker compose exec -T mongo mongodump \
-  --username "${MONGO_USER}" \
-  --password "${MONGO_PASS}" \
-  --authenticationDatabase admin \
-  --archive --gzip > "${TARGET_DIR}/mongodb_${TIMESTAMP}.gz"
+echo "[1/3] MongoDB..."
+# The container knows its own administrator login.
+docker compose exec -T mongo sh -c 'mongodump --quiet --archive --gzip --authenticationDatabase admin --db "$MONGODB_DB" \
+  --username "$MONGO_INITDB_ROOT_USERNAME" --password "$MONGO_INITDB_ROOT_PASSWORD"' \
+  > "${WORK}/mongodb_${TIMESTAMP}.gz"
 
-echo "MongoDB dumped to ${TARGET_DIR}/mongodb_${TIMESTAMP}.gz ($(du -h "${TARGET_DIR}/mongodb_${TIMESTAMP}.gz" | cut -f1))"
+echo "[2/3] ChromaDB..."
+# Frozen for the copy, so that no half-written file is saved.
+trap 'docker unpause "${chroma}" >/dev/null 2>&1 || true' EXIT
+docker pause "${chroma}" >/dev/null
+archive "${chroma}" > "${WORK}/chroma_${TIMESTAMP}.tar.gz"
+docker unpause "${chroma}" >/dev/null
 
-# 2. ChromaDB Volume Backup
-echo "[2/4] Archiving ChromaDB vector storage volume..."
-CHROMA_VOL_PATH="$(docker volume inspect repogpt_chroma_data --format '{{ .Mountpoint }}' 2>/dev/null || docker volume inspect $(docker compose config --volumes | grep chroma) --format '{{ .Mountpoint }}' 2>/dev/null || echo '')"
+echo "[3/3] Repositories..."
+archive "${api}" > "${WORK}/repos_${TIMESTAMP}.tar.gz"
 
-if [ -n "$CHROMA_VOL_PATH" ] && [ -d "$CHROMA_VOL_PATH" ]; then
-  tar -czf "${TARGET_DIR}/chroma_${TIMESTAMP}.tar.gz" -C "$CHROMA_VOL_PATH" .
-  echo "ChromaDB volume archived ($(du -h "${TARGET_DIR}/chroma_${TIMESTAMP}.tar.gz" | cut -f1))"
-else
-  # Fallback to copy from running container
-  docker compose cp chroma:/chroma/chroma - | gzip > "${TARGET_DIR}/chroma_${TIMESTAMP}.tar.gz" || true
-  echo "ChromaDB container data copied."
+mv "${WORK}" "${TARGET}"
+du -h "${TARGET}"/*
+
+# Only folders that this script names.
+find "${BACKUP_ROOT}" -mindepth 1 -maxdepth 1 -type d -name '20[0-9][0-9]*_*' -mtime +7 -exec rm -rf {} +
+
+BUCKET="${BACKUP_S3_BUCKET:-$(sed -n 's/^BACKUP_S3_BUCKET=\([^ #]*\).*/\1/p' .env 2>/dev/null || true)}"
+if [ -n "${BUCKET}" ]; then
+  aws s3 sync "${TARGET}" "s3://${BUCKET}/repogpt/${TIMESTAMP}/"
 fi
 
-# 3. Repository Storage Volume Backup
-echo "[3/4] Archiving repository snapshots storage..."
-REPO_VOL_PATH="$(docker volume inspect repogpt_repo_data --format '{{ .Mountpoint }}' 2>/dev/null || docker volume inspect $(docker compose config --volumes | grep repo_data) --format '{{ .Mountpoint }}' 2>/dev/null || echo '')"
-
-if [ -n "$REPO_VOL_PATH" ] && [ -d "$REPO_VOL_PATH" ]; then
-  tar -czf "${TARGET_DIR}/repos_${TIMESTAMP}.tar.gz" -C "$REPO_VOL_PATH" .
-  echo "Repo data archived ($(du -h "${TARGET_DIR}/repos_${TIMESTAMP}.tar.gz" | cut -f1))"
-else
-  docker compose cp api:/data - | gzip > "${TARGET_DIR}/repos_${TIMESTAMP}.tar.gz" || true
-  echo "Repo data copied from container."
-fi
-
-# 4. Cleanup backups older than 7 days
-echo "[4/4] Purging backups older than 7 days..."
-find "${BACKUP_ROOT}" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} + || true
-
-# 5. Optional AWS S3 Upload
-if [ -n "${BACKUP_S3_BUCKET:-}" ]; then
-  echo "Uploading backup to AWS S3: s3://${BACKUP_S3_BUCKET}/repogpt/${TIMESTAMP}/..."
-  aws s3 sync "${TARGET_DIR}" "s3://${BACKUP_S3_BUCKET}/repogpt/${TIMESTAMP}/"
-  echo "S3 upload complete."
-fi
-
-echo "=========================================================="
-echo " Backup successfully completed at ${TARGET_DIR}"
-echo "=========================================================="
+echo "Backup complete: ${TARGET}"

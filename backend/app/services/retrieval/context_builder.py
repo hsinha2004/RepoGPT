@@ -1,18 +1,19 @@
 from __future__ import annotations
 
+from html import escape
+
 import tiktoken
 
 from app.schemas.retrieval import RetrievedChunk
 
 _encoder = tiktoken.get_encoding("cl100k_base")
 
+# Text we wrote about the code (summaries, file cards), not lines copied from a file.
+SUMMARY_TYPES = {"file_card", "module_header", "class_skeleton", "dir_summary", "overview"}
+
 
 def count_tokens(text: str) -> int:
-    try:
-        return len(_encoder.encode(text))
-    except Exception:
-        # Fallback estimation: ~4 chars per token
-        return max(1, len(text) // 4)
+    return len(_encoder.encode(text, disallowed_special=()))
 
 
 def format_chunk_lines(start_line: int, text: str) -> str:
@@ -39,25 +40,29 @@ class ContextBuilder:
     def build_context(
         self,
         candidates: list[RetrievedChunk],
+        repo_names: dict[str, str] | None = None,
+        few_files: bool = False,
     ) -> tuple[str, list[RetrievedChunk]]:
         """Deduplicates, caps per file, packs into token/chunk budget, and formats XML context.
 
+        ``repo_names`` (id -> name) labels each source when several repositories were searched.
+        ``few_files`` lifts the cap per file: the user asked about one or two files only.
         Returns (formatted_xml_string, selected_chunks).
         """
         if not candidates:
             return "<sources>\n</sources>", []
 
         selected: list[RetrievedChunk] = []
-        file_counts: dict[str, int] = {}
-        file_ranges: dict[str, list[tuple[int, int]]] = {}
+        file_counts: dict[tuple[str, str], int] = {}
+        file_ranges: dict[tuple[str, str], list[tuple[int, int]]] = {}
 
         for chunk in candidates:
             if len(selected) >= self.max_chunks:
                 break
 
-            path = chunk.path
+            path = (chunk.repo_id, chunk.path)
             cur_count = file_counts.get(path, 0)
-            if cur_count >= self.max_per_file:
+            if cur_count >= self.max_per_file and not few_files:
                 continue
 
             # Check overlap with existing selected chunks from this file
@@ -67,7 +72,9 @@ class ContextBuilder:
 
             # If heavily overlapping (> 70% overlap with an existing range), skip
             overlaps = False
-            for r_start, r_end in ranges:
+            is_summary = chunk.chunk_type in SUMMARY_TYPES
+            # A summary "covers" its whole file but shows none of its code, so it hides nothing.
+            for r_start, r_end in [] if is_summary else ranges:
                 overlap_start = max(c_start, r_start)
                 overlap_end = min(c_end, r_end)
                 if overlap_end >= overlap_start:
@@ -83,36 +90,42 @@ class ContextBuilder:
             # Accept chunk
             selected.append(chunk)
             file_counts[path] = cur_count + 1
-            if path not in file_ranges:
-                file_ranges[path] = []
-            file_ranges[path].append((c_start, c_end))
+            if not is_summary:
+                file_ranges.setdefault(path, []).append((c_start, c_end))
 
         # Format sources with S1..Sn IDs
         source_blocks: list[str] = []
         final_selected: list[RetrievedChunk] = []
         total_tokens = count_tokens("<sources>\n</sources>\n")
 
-        for idx, chunk in enumerate(selected, start=1):
-            source_id = f"S{idx}"
+        for chunk in selected:
+            source_id = f"S{len(final_selected) + 1}"
             lines_attr = f"{chunk.start_line}-{chunk.end_line}"
             symbol_attr = f' symbol="{chunk.symbol_name}"' if chunk.symbol_name else ""
             lang_attr = f' language="{chunk.language}"' if chunk.language else ""
 
-            body = format_chunk_lines(chunk.start_line, chunk.text)
+            repo_attr = f' repo="{escape(repo_names[chunk.repo_id])}"' if repo_names else ""
+
+            # Line numbers only where the text really is those lines of the file.
+            body = (
+                chunk.text
+                if chunk.chunk_type in SUMMARY_TYPES
+                else format_chunk_lines(chunk.start_line, chunk.text)
+            )
             # Escape </source> in repository content
             safe_body = body.replace("</source>", "<\\/source>")
 
             block = (
                 f'<source id="{source_id}" path="{chunk.path}" lines="{lines_attr}"'
-                f"{symbol_attr}{lang_attr}>\n"
+                f"{symbol_attr}{lang_attr}{repo_attr}>\n"
                 f"{safe_body}\n"
                 f"</source>"
             )
 
             block_tokens = count_tokens(block)
             if total_tokens + block_tokens > self.max_tokens and final_selected:
-                # Token budget reached
-                break
+                # Does not fit; a shorter one further down may.
+                continue
 
             total_tokens += block_tokens
             source_blocks.append(block)

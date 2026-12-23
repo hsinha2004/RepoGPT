@@ -20,7 +20,7 @@ RepoGPT evaluates both **retrieval fidelity**, **answer correctness**, **citatio
 ### 2.1 Retrieval Metrics
 
 #### Hit@k
-Fraction of evaluation queries where at least one ground-truth file or symbol appears in the top-$k$ retrieved chunks:
+Fraction of evaluation queries where at least one ground-truth file is among the first $k$ different files found (several pieces of one file count once):
 $$\text{Hit}@k = \frac{1}{|Q|} \sum_{q \in Q} \mathbb{I}\left( \text{rank}(q) \le k \right)$$
 
 #### Mean Reciprocal Rank (MRR)
@@ -32,7 +32,7 @@ $$\text{MRR} = \frac{1}{|Q|} \sum_{q \in Q} \frac{1}{\text{rank}_1(q)}$$
 Measures ranking quality with **graded relevance** ($\text{rel}=2$ for exact symbol matches, $\text{rel}=1$ for parent file matches, $\text{rel}=0$ for unrelated chunks):
 $$\text{DCG}@k = \sum_{i=1}^k \frac{2^{\text{rel}_i} - 1}{\log_2(i + 1)}$$
 $$\text{nDCG}@k = \frac{\text{DCG}@k}{\text{IDCG}@k}$$
-where $\text{IDCG}@k$ is the ideal DCG obtained by sorting items by true graded relevance descending.
+where $\text{IDCG}@k$ is the best possible DCG: the relevant items that were found plus every expected file that was not, best first. A search that finds one of three expected files therefore cannot score 1.0.
 
 #### Precision@k & Recall@k
 $$\text{Precision}@k = \frac{|\text{Retrieved}_k \cap \text{Relevant}|}{k}, \quad \text{Recall}@k = \frac{|\text{Retrieved}_k \cap \text{Relevant}|}{|\text{Relevant}|}$$
@@ -114,7 +114,9 @@ Results (4 December 2026):
 
 The offline result checks the pipeline end to end; only the LLM row says anything about review quality.
 
-## 5. Latest Results (4 December 2026)
+## 5. Latest Results
+
+Sections 5.1 to 5.4 were measured on 4 December 2026, with the search and the scoring of that day. Section 5.5 is the search alone, measured again after the changes of 22 December 2026.
 
 Models for every run: `repogpt-coder` (qwen2.5-coder 3B, Ollama, 8k context) writes every answer, `jinaai/jina-embeddings-v2-base-code` embeddings, fine-tuned `repogpt/rerank` reranker (top 30). No LLM judge.
 
@@ -195,3 +197,43 @@ A real open-source repository that RepoGPT was not built around (run `6b128edce5
 On a larger, unfamiliar codebase the reranker matters: it raises Hit@5 from 0.60 (keyword) to 0.93. The weak spots are the single architecture, dependency and config questions, which ask about the package as a whole or about `pyproject.toml`, `setup.py` and `README.md` rather than about code (Hit@5 0.40, 0.20 and 0.00). With one question per category these are anecdotes, not rates. 15 questions are too few for a held-out calibration fit.
 
 Full report: [`report/results-psf/report.md`](report/results-psf/report.md).
+
+### 5.5 Search measured again on 22 December 2026
+
+Chat, the search page and the benchmark now find their candidates with the same code (`app/services/retrieval/candidates.py`). The scoring was corrected at the same time:
+
+- Hit@k, MRR, Precision@k and Recall@k count different files, not pieces of files.
+- nDCG counts expected files that were not found.
+- `psf_requests.yaml` listed 18 paths that do not exist in v2.32.3 (`requests/api.py`; the real path is `src/requests/api.py`). They were removed.
+
+The numbers below are therefore **not comparable with 5.3 and 5.4**. "Before" is the old search, measured with the corrected scoring. Models: `jina-embeddings-v2-base-code` and the fine-tuned reranker. No answers were written, so answer quality and calibration were not measured again.
+
+**TaskFlow, 44 questions**
+
+| Search | Hit@1 | Hit@5 | MRR | Recall@8 |
+|---|---|---|---|---|
+| Chat (auto) | 0.795 → 0.795 | 1.000 → 1.000 | 0.880 → 0.880 | 0.978 → 0.983 |
+| keyword | 0.682 → 0.705 | 0.932 → 0.932 | 0.794 → 0.805 | 0.905 → 0.896 |
+| vector | 0.841 → 0.864 | 0.932 → 1.000 | 0.897 → 0.932 | 0.969 → 0.977 |
+| hybrid | 0.750 → 0.773 | 0.955 → 0.977 | 0.848 → 0.867 | 0.960 → 0.964 |
+
+**psf/requests, 15 questions**
+
+| Search | MRR | Recall@8 |
+|---|---|---|
+| Chat (auto) | 0.856 → 0.856 | 0.872 → 0.894 |
+| keyword | 0.573 → 0.606 | 0.800 → 0.817 |
+| vector | 0.733 → 0.789 | 0.794 → 0.828 |
+| hybrid | 0.772 → 0.817 | 0.917 → 0.894 |
+
+The first right file is found earlier or equally early everywhere. Recall@8 fell slightly in two rows: keyword on TaskFlow and hybrid on psf/requests.
+
+The check "is there enough evidence to answer" was measured too, with 12 questions about things the repositories do not have. At the limit of 0.30 it notices 34 of 36 question and repository pairs without an answer, and wrongly doubts 7 of 74 pairs with one. The limit was chosen on these same questions, so expect somewhat worse results on others.
+
+### 5.6 Questions from your own users
+
+A thumbs-down on an answer can name the files with the right answer. These questions form their own benchmark of that repository:
+
+```bash
+docker compose exec api python -m app.services.eval.cli run --benchmark feedback --no-generate --repo-id <id>
+```

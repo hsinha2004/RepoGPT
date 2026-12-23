@@ -19,6 +19,7 @@ from app.core.config import Settings
 from app.core.deps import get_current_user
 from app.db.repositories.files import FileRepository
 from app.main import create_app
+from tests.fake_mongo import FakeDatabase
 
 SAMPLE_DIFF = """--- a/app/tasks.py
 +++ b/app/tasks.py
@@ -30,70 +31,6 @@ SAMPLE_DIFF = """--- a/app/tasks.py
 """
 
 
-class MockReviewsDatabase:
-    def __init__(self) -> None:
-        self.reviews: dict[str, dict[str, Any]] = {}
-        self.repos: dict[str, dict[str, Any]] = {}
-
-    def get_collection(self, name: str) -> Any:
-        return MockReviewsCollection(self, name)
-
-    def __getattr__(self, name: str) -> Any:
-        return self.get_collection(name)
-
-    def __getitem__(self, name: str) -> Any:
-        return self.get_collection(name)
-
-
-class MockReviewsCollection:
-    def __init__(self, db: MockReviewsDatabase, name: str) -> None:
-        self.db = db
-        self.name = name
-
-    async def insert_one(self, doc: dict[str, Any]) -> Any:
-        oid = doc.get("_id") or ObjectId()
-        doc["_id"] = oid
-        self.db.reviews[str(oid)] = doc
-        return type("InsertRes", (), {"inserted_id": oid})()
-
-    async def find_one(self, query: dict[str, Any], *args: Any, **kwargs: Any) -> Any:
-        if self.name in {"repositories", "repos"}:
-            qid = str(query.get("_id", ""))
-            return self.db.repos.get(qid)
-        if self.name == "reviews":
-            qid = str(query.get("_id", ""))
-            return self.db.reviews.get(qid)
-        return None
-
-    def find(self, query: dict[str, Any], *args: Any, **kwargs: Any) -> Any:
-        repo_id = str(query.get("repo_id", ""))
-        items = [r for r in self.db.reviews.values() if str(r.get("repo_id")) == repo_id]
-
-        class MockCursor:
-            def __init__(self, data: list[dict[str, Any]]) -> None:
-                self.data = data
-
-            def sort(self, *args: Any, **kwargs: Any) -> MockCursor:
-                return self
-
-            def limit(self, *args: Any, **kwargs: Any) -> MockCursor:
-                return self
-
-            async def to_list(self, length: int) -> list[dict[str, Any]]:
-                return self.data[:length]
-
-        return MockCursor(items)
-
-    async def update_one(
-        self, query: dict[str, Any], update: dict[str, Any], *args: Any, **kwargs: Any
-    ) -> Any:
-        qid = str(query.get("_id", ""))
-        target = self.db.reviews.get(qid)
-        if target and "$set" in update:
-            target.update(update["$set"])
-        return type("UpdateRes", (), {"modified_count": 1 if target else 0})()
-
-
 @pytest.mark.asyncio
 async def test_reviews_api_end_to_end_lifecycle(monkeypatch: pytest.MonkeyPatch) -> None:
     settings = Settings(
@@ -103,21 +40,22 @@ async def test_reviews_api_end_to_end_lifecycle(monkeypatch: pytest.MonkeyPatch)
     )
     monkeypatch.setattr("app.core.config.get_settings", lambda: settings)
 
-    mock_db = MockReviewsDatabase()
+    mock_db = FakeDatabase()
     repo_id = "607f1f77bcf86cd799439011"
     user_id = "607f1f77bcf86cd799439021"
 
     # Pre-seed repository document
-    mock_db.repos[repo_id] = {
-        "_id": ObjectId(repo_id),
-        "name": "my-task-app",
-        "display_name": "Task App",
-        "owner_id": user_id,
-        "last_synced_commit": "abcdef123456",
-    }
+    await mock_db.repositories.insert_one(
+        {
+            "_id": ObjectId(repo_id),
+            "name": "my-task-app",
+            "display_name": "Task App",
+            "owner_id": user_id,
+            "last_synced_commit": "abcdef123456",
+        }
+    )
 
     # Inject mock mongo collections
-    monkeypatch.setattr(mongo, "get_collection", mock_db.get_collection)
     monkeypatch.setattr(mongo, "get_database", lambda: mock_db)
     monkeypatch.setattr(mongo, "get_mongo_client", lambda: mock_db)
     monkeypatch.setattr("app.core.deps.get_database", lambda: mock_db)
@@ -243,19 +181,20 @@ async def test_reviews_api_end_to_end_lifecycle(monkeypatch: pytest.MonkeyPatch)
 @pytest.mark.asyncio
 @respx.mock
 async def test_reviews_github_fetch_and_publish_flow(monkeypatch: pytest.MonkeyPatch) -> None:
-    mock_db = MockReviewsDatabase()
+    mock_db = FakeDatabase()
     repo_id = "607f1f77bcf86cd799439011"
     user_id = "607f1f77bcf86cd799439022"
 
-    mock_db.repos[repo_id] = {
-        "_id": ObjectId(repo_id),
-        "name": "Hello-World",
-        "display_name": "Hello-World",
-        "owner_id": user_id,
-        "commit_sha": "old_base_commit_111",
-    }
+    await mock_db.repositories.insert_one(
+        {
+            "_id": ObjectId(repo_id),
+            "name": "Hello-World",
+            "display_name": "Hello-World",
+            "owner_id": user_id,
+            "commit_sha": "old_base_commit_111",
+        }
+    )
 
-    monkeypatch.setattr(mongo, "get_collection", mock_db.get_collection)
     monkeypatch.setattr(mongo, "get_database", lambda: mock_db)
     monkeypatch.setattr(mongo, "get_mongo_client", lambda: mock_db)
     monkeypatch.setattr("app.core.deps.get_database", lambda: mock_db)

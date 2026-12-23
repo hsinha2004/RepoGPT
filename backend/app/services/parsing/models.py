@@ -54,6 +54,8 @@ class ParsedFile:
     imports: list[str] = field(default_factory=list)
     module_docstring: str | None = None
     top_level_ranges: list[tuple[int, int]] = field(default_factory=list)
+    # Code outside every function that must still be searchable (first and last line).
+    leftover_ranges: list[tuple[int, int]] = field(default_factory=list)
     entry_point_hints: list[EntryPointHint] = field(default_factory=list)
     card: str = ""
     warnings: list[str] = field(default_factory=list)

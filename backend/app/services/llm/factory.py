@@ -19,7 +19,7 @@ def get_llm_provider(settings: Settings | None = None) -> LLMProvider:
     Falls back to FakeProvider if provider is 'fake' or if API key is missing.
     """
     cfg = settings or get_settings()
-    provider_name = cfg.LLM_PROVIDER.lower()
+    provider_name = cfg.LLM_PROVIDER
     preset = PRESETS.get(provider_name, PRESETS["fake"])
 
     if provider_name == "fake":
@@ -62,7 +62,7 @@ def get_llm_provider(settings: Settings | None = None) -> LLMProvider:
 
 def resolve_model_name(settings: Settings, fast: bool = False) -> str:
     """Resolves primary or fast model name from settings or provider presets (§9.7)."""
-    provider_name = settings.LLM_PROVIDER.lower()
+    provider_name = settings.LLM_PROVIDER
     preset = PRESETS.get(provider_name, PRESETS["fake"])
 
     if fast:

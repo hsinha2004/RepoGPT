@@ -4,8 +4,13 @@ Review finding validation, deduplication, and risk scoring engine (§10.2, §10.
 
 from __future__ import annotations
 
+import re
 import uuid
 from typing import Any
+
+import structlog
+
+logger = structlog.get_logger(__name__)
 
 SEVERITY_WEIGHTS = {
     "critical": 5,
@@ -28,6 +33,13 @@ VALID_CATEGORIES = {
 }
 
 
+def _text(value: Any) -> str | None:
+    """The AI sometimes answers with a list of lines where text is expected."""
+    if isinstance(value, list):
+        value = "\n".join(str(v) for v in value)
+    return str(value) if value else None
+
+
 class ReviewValidator:
     """
     Validates, filters, dedupes, and ranks code review findings (§10.2).
@@ -37,82 +49,106 @@ class ReviewValidator:
         self.min_confidence = min_confidence
         self.max_findings = max_findings
 
+    def _normalize(
+        self,
+        item: dict[str, Any],
+        changed_lines: set[int],
+        hunks: list[tuple[int, int]],
+        contexts: dict[str, dict[str, Any]],
+    ) -> tuple[dict[str, Any], bool] | None:
+        """One raw finding in the stored shape, and whether it touches a changed line.
+
+        Returns None below the confidence threshold. Raises ValueError or TypeError when the
+        finding cannot be used, for example because it has no line number.
+        """
+        first, last = int(item["start_line"]), int(item.get("end_line") or item["start_line"])
+        start_line, end_line = min(first, last), max(first, last)
+        confidence = min(1.0, max(0.0, float(item.get("confidence") or 0.8)))
+        if confidence < self.min_confidence:
+            return None
+
+        anchored = any(ln in changed_lines for ln in range(start_line, end_line + 1))
+        exact_lines = True
+        for hunk_start, hunk_end in hunks if anchored else []:
+            # GitHub only accepts comments inside one hunk of the diff.
+            if start_line <= hunk_end and end_line >= hunk_start:
+                exact_lines = hunk_start <= start_line and end_line <= hunk_end
+                start_line, end_line = max(start_line, hunk_start), min(end_line, hunk_end)
+                break
+
+        category = str(item.get("category") or "bug").lower()
+        if category not in VALID_CATEGORIES:
+            category = "bug"
+        severity = str(item.get("severity") or "medium").lower()
+        if severity not in SEVERITY_WEIGHTS:
+            severity = "medium"
+
+        explanation = str(item.get("explanation") or "")
+        cited = list(dict.fromkeys(re.findall(r"\[(C\d+)\]", explanation)))
+        finding = {
+            "id": str(uuid.uuid4())[:8],
+            "path": item.get("path", ""),
+            "start_line": start_line,
+            "end_line": end_line,
+            "exact_lines": exact_lines,
+            "side": "RIGHT",
+            "category": category,
+            "severity": severity,
+            "title": str(item.get("title") or "")[:80] or f"Potential {category} issue",
+            "explanation": explanation,
+            "suggestion": _text(item.get("suggestion")),
+            "suggested_code": _text(item.get("suggested_code")),
+            "evidence": [
+                {k: contexts[c][k] for k in ("source_id", "path", "start_line", "end_line")}
+                for c in cited
+                if c in contexts
+            ],
+            "confidence": round(confidence, 2),
+            "origin": "static" if item.get("origin") == "static" else "llm",
+            "status": "pending",
+            "user_note": None,
+        }
+        return finding, anchored
+
     def validate_and_rank(
         self,
         raw_findings: list[dict[str, Any]],
         file_changed_lines: dict[str, set[int]],
-        valid_evidence_ids: set[str] | None = None,
+        file_hunks: dict[str, list[tuple[int, int]]] | None = None,
+        file_contexts: dict[str, list[dict[str, Any]]] | None = None,
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], str, dict[str, int]]:
         """
         Validates findings against changed hunk lines and ranks them.
         Returns:
             (validated_findings, general_comments, risk_level, stats)
         """
-        valid_evidence = valid_evidence_ids or set()
         validated: list[dict[str, Any]] = []
         general_comments: list[dict[str, Any]] = []
 
         for item in raw_findings:
             path = item.get("path", "")
-            start_line = int(item.get("start_line", 1))
-            end_line = int(item.get("end_line", start_line))
-            confidence = float(item.get("confidence", 0.8))
-
-            # Filter below confidence threshold
-            if confidence < self.min_confidence:
+            try:
+                normalized = self._normalize(
+                    item,
+                    file_changed_lines.get(path, set()),
+                    (file_hunks or {}).get(path, []),
+                    {c["source_id"]: c for c in (file_contexts or {}).get(path, [])},
+                )
+            except (KeyError, TypeError, ValueError) as exc:
+                logger.warning("review_finding_skipped", path=path, error=str(exc))
                 continue
-
-            # Check if line anchors inside a changed hunk
-            allowed_lines = file_changed_lines.get(path, set())
-            is_anchored = any(ln in allowed_lines for ln in range(start_line, end_line + 1))
-
-            category = item.get("category", "bug").lower()
-            if category not in VALID_CATEGORIES:
-                category = "bug"
-
-            severity = item.get("severity", "medium").lower()
-            if severity not in SEVERITY_WEIGHTS:
-                severity = "medium"
-
-            title = str(item.get("title", ""))[:80]
-            if not title:
-                title = f"Potential {category} issue"
-
-            # Filter evidence references
-            filtered_evidence = []
-            for ev in item.get("evidence", []):
-                sid = ev.get("source_id", "")
-                if not valid_evidence or sid in valid_evidence:
-                    filtered_evidence.append(ev)
-
-            normalized_finding = {
-                "id": item.get("id") or str(uuid.uuid4())[:8],
-                "path": path,
-                "start_line": start_line,
-                "end_line": end_line,
-                "side": "RIGHT",
-                "category": category,
-                "severity": severity,
-                "title": title,
-                "explanation": item.get("explanation", ""),
-                "suggestion": item.get("suggestion"),
-                "suggested_code": item.get("suggested_code"),
-                "evidence": filtered_evidence,
-                "confidence": round(confidence, 2),
-                "origin": item.get("origin", "llm"),
-                "status": "pending",
-                "user_note": None,
-            }
-
-            if is_anchored:
-                validated.append(normalized_finding)
+            if normalized is None:
+                continue
+            finding, anchored = normalized
+            if anchored:
+                validated.append(finding)
             else:
                 general_comments.append(
                     {
                         "path": path,
-                        "title": title,
-                        "comment": item.get("explanation", ""),
-                        "category": category,
+                        "title": finding["title"],
+                        "comment": finding["explanation"],
+                        "category": finding["category"],
                     }
                 )
 

@@ -11,6 +11,7 @@ import structlog
 from chromadb.api import ClientAPI
 
 from app.core.config import get_settings
+from app.core.errors import ServiceUnavailableError
 from app.services.indexing.vector.base import VectorMatch, VectorStore
 
 logger = structlog.get_logger(__name__)
@@ -20,6 +21,14 @@ def clean_slug(s: str) -> str:
     """Creates a Chroma-compliant identifier [a-zA-Z0-9_-]{3,63}."""
     cleaned = re.sub(r"[^a-zA-Z0-9_\-]", "_", s)
     return cleaned[:45]
+
+
+def connect() -> ClientAPI:
+    """A client of the Chroma server that has answered; raises when it is missing or too old."""
+    settings = get_settings()
+    client = chromadb.HttpClient(host=settings.CHROMA_HOST, port=settings.CHROMA_PORT)
+    client.heartbeat()
+    return client
 
 
 class ChromaVectorStore(VectorStore):
@@ -36,13 +45,18 @@ class ChromaVectorStore(VectorStore):
             self._client = client
         else:
             try:
-                self._client = chromadb.HttpClient(
-                    host=settings.CHROMA_HOST,
-                    port=settings.CHROMA_PORT,
-                )
-                self._client.heartbeat()
-            except Exception:
-                # Fallback to local in-memory or persistent client for tests / offline mode
+                self._client = connect()
+            except Exception as exc:
+                # Only tests may use a local folder: the API and the workers would both write to
+                # it, which Chroma does not support, and nobody would notice the server is unused.
+                if settings.ENVIRONMENT != "test":
+                    logger.error("chroma_unavailable", error=str(exc))
+                    raise ServiceUnavailableError(
+                        f"Cannot use the Chroma server at {settings.CHROMA_HOST}:"
+                        f"{settings.CHROMA_PORT}. Start the version named in docker-compose.yml, "
+                        "or set VECTOR_STORE=faiss.",
+                        code="VECTOR_STORE_UNAVAILABLE",
+                    ) from exc
                 import os
 
                 chroma_path = os.path.join(settings.DATA_DIR, "chroma")
@@ -77,19 +91,21 @@ class ChromaVectorStore(VectorStore):
                     cm[k] = str(v)
             clean_metas.append(cm)
 
-        self._col.upsert(
-            ids=ids,
-            embeddings=vectors,  # type: ignore[arg-type]
-            metadatas=clean_metas,  # type: ignore[arg-type]
-        )
+        # Chroma rejects a call with more than its maximum batch size (about 5,400 vectors).
+        step = self._client.get_max_batch_size()
+        for i in range(0, len(ids), step):
+            self._col.upsert(
+                ids=ids[i : i + step],
+                embeddings=vectors[i : i + step],  # type: ignore[arg-type]
+                metadatas=clean_metas[i : i + step],  # type: ignore[arg-type]
+            )
 
     def delete(self, ids: list[str]) -> None:
         if not ids:
             return
-        try:
-            self._col.delete(ids=ids)
-        except Exception:
-            pass
+        step = self._client.get_max_batch_size()
+        for i in range(0, len(ids), step):
+            self._col.delete(ids=ids[i : i + step])
 
     def query(
         self,
@@ -97,9 +113,11 @@ class ChromaVectorStore(VectorStore):
         k: int = 10,
         where: dict[str, Any] | None = None,
     ) -> list[VectorMatch]:
-        n_results = min(k, max(1, self.count()))
-        if self.count() == 0:
+        # Not self.count(): that one hides errors, and a search that cannot run must say so.
+        total = self._col.count()
+        if total == 0:
             return []
+        n_results = min(k, total)
 
         res = self._col.query(
             query_embeddings=[vector],  # type: ignore[arg-type]
@@ -130,14 +148,4 @@ class ChromaVectorStore(VectorStore):
             return 0
 
     def drop(self) -> None:
-        try:
-            self._client.delete_collection(self.collection_name)
-        except Exception:
-            pass
-        try:
-            self._col = self._client.get_or_create_collection(
-                name=self.collection_name,
-                metadata={"hnsw:space": "cosine"},
-            )
-        except Exception:
-            pass
+        self._client.delete_collection(self.collection_name)

@@ -3,13 +3,13 @@ services:
     build:
       context: .
       dockerfile: docker/caddy/Dockerfile
-    image: ghcr.io/repogpt/caddy:${IMAGE_TAG:-latest}
+    image: ghcr.io/hsinha2004/repogpt/caddy:${IMAGE_TAG:-latest}
     restart: unless-stopped
     ports:
       - "80:80"
       - "443:443"
     environment:
-      - DOMAIN=${DOMAIN:-}
+      - DOMAIN=${DOMAIN:-:80}  # no domain: plain HTTP on port 80
       - ACME_EMAIL=${ACME_EMAIL:-}
     volumes:
       - caddy_data:/data
@@ -30,7 +30,7 @@ services:
         max-file: "5"
 
   api:
-    image: ghcr.io/repogpt/api:${IMAGE_TAG:-latest}
+    image: ghcr.io/hsinha2004/repogpt/api:${IMAGE_TAG:-latest}
     read_only: true
     tmpfs:
       - /tmp
@@ -50,7 +50,7 @@ services:
         max-file: "5"
 
   worker:
-    image: ghcr.io/repogpt/api:${IMAGE_TAG:-latest}
+    image: ghcr.io/hsinha2004/repogpt/api:${IMAGE_TAG:-latest}
     read_only: true
     tmpfs:
       - /tmp

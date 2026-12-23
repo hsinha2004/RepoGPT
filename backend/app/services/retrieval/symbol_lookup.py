@@ -16,6 +16,11 @@ FILE_PATH_RE = re.compile(
     re.IGNORECASE,
 )
 CAPITALIZED_WORD_RE = re.compile(r"\b[A-Z][a-zA-Z0-9_]{2,}\b")
+# Capital letters that only start a sentence.
+SENTENCE_WORDS = set(
+    "Where What Which Who Why When How Does Did Are Can Could Should Would Will Show Find List "
+    "Tell Give Explain Describe Walk Trace The This That There And Please Has Have Was Were".split()
+)
 
 
 def extract_query_identifiers(query: str) -> list[str]:
@@ -51,7 +56,8 @@ def extract_query_identifiers(query: str) -> list[str]:
 
     # 6. Standalone capitalized class/symbol names
     for m in CAPITALIZED_WORD_RE.finditer(query):
-        add(m.group(0))
+        if m.group(0) not in SENTENCE_WORDS:
+            add(m.group(0))
 
     return identifiers
 
@@ -109,24 +115,14 @@ class SymbolLookupService:
                             matched_chunk_ranks[cid] = (3, sym)
 
         # 4. File path / basename matches
-        file_paths = [i for i in target_ids if "." in i or "/" in i or "\\" in i]
-        for fp in file_paths:
-            basename = fp.replace("\\", "/").split("/")[-1].lower()
-            # Fetch file card or symbol chunks for this file
-            file_chunks = await self.chunk_repo.list_for_repo(
-                repo_id=repo_id,
-                chunk_type="file_card",
-                limit=50,
-            )
-            for fc in file_chunks:
-                fc_path = fc.get("path", "").lower()
-                if fc_path.endswith(basename):
-                    cid = fc.get("_id") or fc.get("chunk_id")
-                    if cid and cid not in matched_chunk_ranks:
-                        matched_chunk_ranks[str(cid)] = (
-                            3,
-                            {"name": basename, "path": fc.get("path"), "kind": "file"},
-                        )
+        for name in target_ids:
+            if "." not in name and "/" not in name and "\\" not in name:
+                continue
+            tail = name.replace("\\", "/").removeprefix("./").lstrip("/")
+            for card in await self.chunk_repo.find_file_cards(repo_id, tail):
+                matched_chunk_ranks.setdefault(
+                    str(card["_id"]), (3, {"name": tail, "path": card["path"], "kind": "file"})
+                )
 
         # Sort by rank ascending
         sorted_results = sorted(

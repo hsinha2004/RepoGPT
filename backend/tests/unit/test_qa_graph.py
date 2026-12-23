@@ -15,7 +15,6 @@ def mock_retrieval_service():
     srv.keyword_search = MagicMock()
     srv.vector_search = MagicMock()
     srv.symbol_lookup = MagicMock()
-    srv.summary_scope = MagicMock()
     srv.graph_expansion = MagicMock()
     srv.reranker = MagicMock()
     srv.reranker.rerank = AsyncMock(return_value=[0.9, 0.7])
@@ -39,7 +38,6 @@ def mock_retrieval_service():
     srv.keyword_search.search = AsyncMock(return_value=[("c1", 1, 10.5)])
     srv.vector_search.search = AsyncMock(return_value=[("c1", 1, 0.88)])
     srv.symbol_lookup.lookup = AsyncMock(return_value=[])
-    srv.summary_scope.get_summary_candidates = AsyncMock(return_value=[])
     return srv
 
 

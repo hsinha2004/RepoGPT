@@ -1,6 +1,6 @@
 # RepoGPT — Agentic AI Codebase Intelligence & Autonomous Code Review
 
-[![CI](https://github.com/repogpt/repogpt/actions/workflows/ci.yml/badge.svg)](https://github.com/repogpt/repogpt/actions)
+[![CI](https://github.com/hsinha2004/RepoGPT/actions/workflows/ci.yml/badge.svg)](https://github.com/hsinha2004/RepoGPT/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/downloads/)
 [![React 19](https://img.shields.io/badge/React-19-61dafb.svg)](https://react.dev/)
@@ -48,7 +48,7 @@
 5. [Technology Stack & Architectural Trade-off Analysis](#5-technology-stack--architectural-trade-off-analysis)
 6. [Empirical Results & Benchmark Validation](#6-empirical-results--benchmark-validation)
    - [6.1 Search and answer benchmark (TaskFlow, 44 questions; psf/requests, 15)](#61-search-and-answer-benchmark-taskflow-44-questions-psfrequests-15)
-   - [6.2 Phase 2 Seeded Vulnerability PR Review Suite](#62-phase-2-seeded-vulnerability-pr-review-suite)
+   - [6.2 PR review on seeded patches](#62-pr-review-on-seeded-patches)
 7. [Installation, Reproduction & Operations Guide](#7-installation-reproduction--operations-guide)
    - [7.1 Prerequisites](#71-prerequisites)
    - [7.2 Quickstart in 4 Steps](#72-quickstart-in-4-steps)
@@ -70,9 +70,20 @@ In contemporary software engineering organizations and open-source ecosystems, d
 
 ### 1.2 The RepoGPT Solution
 RepoGPT addresses these challenges through a two-phased, agentic architecture:
-- **Phase 1: Deterministic Codebase Intelligence & Onboarding:** Ingests repositories via GitHub REST tarballs or zip archives, parses concrete syntax trees (Tree-sitter AST) across 5 primary programming languages, extracts structural symbol hierarchies, redacts recognisable secrets before indexing, and builds a vector index (ChromaDB or FAISS), a sparse lexical index (`bm25s`), and a file dependency graph (NetworkX). A LangGraph state machine orchestrates query routing, hybrid Reciprocal Rank Fusion, cross-encoder reranking, a context-sufficiency check with query reformulation, and answers whose `[S#]` citations are checked against the retrieved sources and scored with a four-factor confidence metric.
+- **Phase 1: Deterministic Codebase Intelligence & Onboarding:** Ingests repositories via GitHub REST tarballs or zip archives, parses concrete syntax trees (Tree-sitter AST) across 11 programming languages (Python, TypeScript, JavaScript, Java, Go, C, C++, C#, PHP, Ruby, Rust), extracts structural symbol hierarchies, redacts recognisable secrets before indexing, and builds a vector index (ChromaDB or FAISS), a sparse lexical index (`bm25s`), and a file dependency graph (NetworkX). A LangGraph state machine orchestrates query routing, hybrid Reciprocal Rank Fusion, cross-encoder reranking, a context-sufficiency check with query reformulation, and answers whose `[S#]` citations are checked against the retrieved sources and scored with a four-factor confidence metric.
 - **Phase 2: Context-Aware Autonomous Pull Request Review:** Ingests unified git diffs, maps touched hunks to AST symbols, retrieves code from files that import or call the changed file (1-hop blast radius), runs Ruff static analysis (including its flake8-bandit `S` security rules), flags security and logic defects, and enforces a **Human-in-the-Loop** verification workflow prior to publishing comments to GitHub.
 - **Pre-deployment Security Check:** A plain-English report for people who are not security specialists. Before deploying, it answers three questions: are passwords and API keys hidden (keys typed into code, committed `.env` or private-key files, a `.gitignore` that misses `.env`), are there common security holes (SQL built from strings, unverified login tokens, `eval`, shell commands, HTTPS checks off, debug mode on, CORS open to every site, unsafe deserialisation, raw HTML, weak password hashing), and does the project follow good habits (tests, README, lockfile, `.env.example`). Each finding says why it matters and how to fix it, and links to the file and line. It reports where a secret is, never its value, and a short AI summary is written from the finding titles only.
+
+### 1.3 Working With a Repository
+- **Ask about one file, a folder or several repositories.** A chat can be limited to chosen files, or search up to four more of your repositories. A chat can be shared with a read-only link, and the link can be turned off again.
+- **What breaks if this changes?** Every file shows the files that use it, directly or through others, and marks the tests among them.
+- **Stay up to date.** A GitHub webhook can sync a repository after every push. The repository settings then show what the last sync changed: new, removed and changed files, functions and signatures.
+- **Reviews on GitHub.** Pull requests can be reviewed when they are opened. The result can appear as a check mark on the pull request; comments are posted only after a person approves them.
+- **Known holes in packages.** The security page looks up the packages from the lock files in the public database [osv.dev](https://osv.dev) and names the version that fixes each hole. Only package names and versions leave the server.
+- **Use it from Claude Code or Cursor.** A small MCP server ([`repogpt_mcp.py`](frontend/public/repogpt_mcp.py), Python 3.9+, no other packages) lets these tools search and read your repositories with a read-only access token.
+- **Learn from bad answers.** A thumbs-down can name the files with the right answer. The question then joins the repository's search benchmark.
+
+The [user guide](docs/user-guide.md) explains each of these.
 
 ---
 
@@ -105,8 +116,9 @@ RepoGPT addresses these challenges through a two-phased, agentic architecture:
 +-------+----------------------------------+--------------------------------------------------------------+
 | ID    | Requirement Title                | Core Functional Specification                                |
 +-------+----------------------------------+--------------------------------------------------------------+
-| FR-01 | Multi-Language AST Parsing       | Parse Python, TypeScript, JavaScript, Java, and Go using     |
-|       |                                  | Tree-sitter. Extract functions, classes, imports, and calls. |
+| FR-01 | Multi-Language AST Parsing       | Parse Python, TypeScript, JavaScript, Java, Go, C, C++, C#,  |
+|       |                                  | PHP, Ruby and Rust using Tree-sitter. Extract functions,     |
+|       |                                  | classes, imports, and calls.                                 |
 | FR-02 | Entropy Secret Redaction         | Scan and redact AWS keys, GitHub PATs, JWTs, and private keys|
 |       |                                  | prior to chunking, vector embedding, or LLM exposure.        |
 | FR-03 | Multi-Index Representation       | Generate dense vector embeddings (384-d FastEmbed bge-small),|
@@ -136,8 +148,8 @@ RepoGPT addresses these challenges through a two-phased, agentic architecture:
 ```
 
 ### 2.4 Non-Functional Requirements (NFR-01 to NFR-08)
-- **NFR-01 (Performance & Latency):** Targets: index a 10,000 LOC repository in under 45 seconds; hybrid retrieval in under 120 ms (p50). Answers are generated and verified in full, then delivered progressively over SSE, so time to first token equals total answer time. These targets have not yet been measured end to end.
-- **NFR-02 (Reliability & Fault Tolerance):** LLM calls retry with exponential backoff (3 attempts). Ingestion runs as a Celery task without automatic retries; a failed job is marked failed and can be retried from the admin console. Without an LLM API key the system runs on the deterministic offline provider.
+- **NFR-01 (Performance & Latency):** Targets: index a 10,000 LOC repository in under 45 seconds; hybrid retrieval in under 120 ms (p50). Answers are streamed while the model writes them, and the citations are checked at the end. These targets have not yet been measured end to end.
+- **NFR-02 (Reliability & Fault Tolerance):** LLM calls retry with exponential backoff (3 attempts). Ingestion runs as a Celery task without automatic retries; a failed job is marked failed, and the import can be started again from the dashboard or the admin console. Without an LLM API key the system runs on the deterministic offline provider.
 - **NFR-03 (Security & Zero Code Execution):** Ingested repositories are strictly treated as inert text. Under no circumstances does RepoGPT execute, compile, build, or run user repository scripts. Personal Access Tokens are encrypted at rest with Fernet (AES-128-CBC with HMAC-SHA256) and are never sent through the job queue.
 - **NFR-04 (Scalability & Multi-Tenancy):** Backend API and Celery workers are stateless, sharing persistence across MongoDB 8, Redis 7, and ChromaDB. Data is partitioned by `repo_id`, and every repository-scoped endpoint checks the caller's role on that repository, answering 404 for anything they cannot access (covered by `test_tenant_isolation.py`).
 - **NFR-05 (Usability & Accessibility):** Frontend UI must adhere to WCAG 2.1 AA standards, featuring light and dark themes (a header toggle; the first visit follows the system setting), short page transitions that respect reduced-motion settings, responsive layouts, labelled form fields, accessible dialogs (focus trap, Escape), and keyboard access (global `Cmd+K` / `Ctrl+K` command palette).
@@ -146,7 +158,7 @@ RepoGPT addresses these challenges through a two-phased, agentic architecture:
 - **NFR-08 (Maintainability & Clean Architecture):** Layered architecture separating API routes (`app/api`), services (`app/services`), agent graphs (`app/agents`), persistence (`app/db`), schemas (`app/schemas`), and cross-cutting core (`app/core`).
 
 ### 2.5 System Constraints & Design Assumptions
-- **Language Boundaries:** Tier-1 AST parsing is guaranteed for Python, TypeScript, JavaScript, Java, and Go. Best-effort token chunking applies to other plain-text formats.
+- **Language Boundaries:** Functions, classes and imports are read in Python, TypeScript, JavaScript, Java, Go, C, C++, C#, PHP, Ruby and Rust. Calls between files are resolved most exactly in the first five. Best-effort token chunking applies to other plain-text formats.
 - **Memory Ceiling:** Default Docker Compose development profile is configured to operate within 4GB RAM total system allocation.
 - **Human Review Principle:** The automated PR review pipeline intentionally omits automated merge or commit capabilities; all findings require explicit human sign-off.
 
@@ -211,7 +223,7 @@ flowchart TD
   A([Start Ingestion: GitHub URL or ZIP]) --> B[Download Tarball / Safe Extract, links skipped]
   B --> C[Filter Files: .gitignore, Binary, Max 1 MB]
   C --> E{File Language?}
-  E -->|Python, TS, JS, Java, Go| F[Tree-Sitter AST Concrete Parsing]
+  E -->|Python, TS, JS, Java, Go, C, C++, C#, PHP, Ruby, Rust| F[Tree-Sitter AST Concrete Parsing]
   E -->|Other Supported| G[Fallback Line-Aware Window Chunking]
   F --> H[Extract Symbol Hierarchy: Classes, Functions, Calls]
   H --> D[Secret Redaction of file text]
@@ -310,13 +322,15 @@ RepoGPT persists state into MongoDB 8 utilizing typed Pydantic models. Core coll
 | Collection Name   | Primary Fields & Types                                                         |
 +-------------------+--------------------------------------------------------------------------------+
 | users             | _id, email (unique), password_hash (Argon2id), name, role ("user" | "admin"),   |
-|                   | is_active, github_pat_encrypted (Fernet), failed_login_count, locked_until     |
+|                   | is_active, github_pat_encrypted (Fernet), failed_login_count, locked_until,    |
+|                   | api_token {hash, last4}, password_reset {token_hash, expires_at}               |
 +-------------------+--------------------------------------------------------------------------------+
 | sessions          | token_hash (SHA-256 of refresh token), family_id, user_id, expires_at (TTL),   |
 |                   | replaced_by, revoked_at  (refresh rotation with reuse detection)               |
 +-------------------+--------------------------------------------------------------------------------+
 | repositories      | _id, owner_id, source {type, owner, name, ref}, commit_sha, status, stats,     |
-|                   | embedding {provider, model}, indexed_model, settings {auto_review, ignores}    |
+|                   | embedding {provider, model}, indexed_with {version}, settings {auto_review,    |
+|                   | auto_sync, commit_status, extra_ignore_patterns}                               |
 +-------------------+--------------------------------------------------------------------------------+
 | repo_members      | repo_id, user_id, role ("viewer" | "editor" | "owner")                         |
 +-------------------+--------------------------------------------------------------------------------+
@@ -327,7 +341,7 @@ RepoGPT persists state into MongoDB 8 utilizing typed Pydantic models. Core coll
 +-------------------+--------------------------------------------------------------------------------+
 | graph_edges       | repo_id, source (file), target (file), type ("imports" | "calls")              |
 +-------------------+--------------------------------------------------------------------------------+
-| conversations     | repo_id, user_id, title, message_count                                         |
+| conversations     | repo_id, extra_repo_ids, user_id, title, message_count, share_token            |
 | messages          | conversation_id, role, content, sources, citations, confidence, route, usage   |
 +-------------------+--------------------------------------------------------------------------------+
 | reviews           | repo_id, user_id, source {type, pr_url, pr_number}, status, risk_level,        |
@@ -359,7 +373,7 @@ Every generated answer gets a confidence score $C \in [0.0, 1.0]$ (`backend/app/
 
 $$Confidence = 0.35\,R + 0.20\,C + 0.15\,K + 0.30\,G$$
 
-1. **$R$ (Retrieval relevance):** mean relevance of the cited sources (or the top 3 if none are cited). A source's relevance is the sigmoid of its cross-encoder score when reranking ran, otherwise its normalised fusion score (its RRF score divided by the best score achievable from the retrievers that ran, so 1.0 means ranked first by all of them).
+1. **$R$ (Retrieval relevance):** mean relevance of the cited sources (or the top 3 if none are cited). When reranking ran, a source's relevance comes from its cross-encoder probability $p$, moved and widened because the reranker learned on web pages and gives right code low values: $\sigma\left((\ln\frac{p}{1-p} + 5)/1.5\right)$. Otherwise it is its normalised fusion score (its RRF score divided by the best score achievable from the retrievers that ran, so 1.0 means ranked first by all of them).
 2. **$C$ (Citation validity):** $\frac{|\text{citations pointing to a retrieved source}|}{|\text{citations emitted}|}$.
 3. **$K$ (Citation coverage):** fraction of paragraphs and list items that carry at least one valid citation.
 4. **$G$ (Grounding):** an LLM verdict on the whole answer against the sources: supported = 1.0, partial = 0.5, unsupported = 0. If the check is disabled or fails, $G$ is left out and the other weights are renormalised ($0.35/0.70$, $0.20/0.70$, $0.15/0.70$).
@@ -398,7 +412,7 @@ During benchmarking, the evaluation harness calculates:
 |                    | (Code Tokenizer)  |                       | tailored for camelCase/snake_case tokens.   |
 | Embeddings Engine  | FastEmbed (ONNX)  | PyTorch SentenceTrans.| CPU inference without CUDA or PyTorch in the|
 |                    | 384-d bge-small   |                       | container image.                            |
-| Code AST Parsing   | Tree-sitter       | ANTLR, PyCG           | Concrete incremental syntax trees across 5  |
+| Code AST Parsing   | Tree-sitter       | ANTLR, PyCG           | Concrete incremental syntax trees across 11 |
 |                    | Language Packs    |                       | languages with microsecond parse times.     |
 | Frontend Framework | React 19 + Vite   | Next.js, Nuxt         | Fast client-side SPA rendering; instant HMR |
 |                    | TypeScript Strict |                       | dev experience; optimized Docker static build|
@@ -437,6 +451,15 @@ Each answer gets two scores. **Strict** is the original rule: the answer mention
 | Words + meaning (hybrid) | 0.53 | 0.87 | 0.67 | 0.49 | 0.73 | 0.87 | 2.4 s |
 | Hybrid + reranker | **0.80** | **0.93** | **0.86** | **0.64** | **0.87** | **0.93** | 7.2 s |
 | Auto (router picks) | 0.73 | 0.80 | 0.78 | 0.57 | 0.80 | 0.87 | 4.5 s |
+
+**Search measured again on 22 December 2026**, after fixes to chat search, file cards, secret hiding and the scoring itself. No answers were written in this run, so it says nothing about answer quality. Both columns use the same questions, models and corrected scoring, so they can be compared with each other but not with the tables above:
+
+| Search method | TaskFlow MRR, before → after | psf/requests MRR, before → after |
+|---|---|---|
+| Chat (auto) | 0.880 → 0.880 | 0.856 → 0.856 |
+| Words only (keyword) | 0.794 → 0.805 | 0.573 → 0.606 |
+| Meaning only (vector) | 0.897 → 0.932 | 0.733 → 0.789 |
+| Words + meaning (hybrid) | 0.848 → 0.867 | 0.772 → 0.817 |
 
 How to read it:
 - **What improved since the first run:**
@@ -496,19 +519,26 @@ All settings are managed via `.env` (validated by Pydantic Settings at startup):
 
 | Variable | Description | Default / Options |
 |---|---|---|
-| `LLM_PROVIDER` | Active LLM inference provider (falls back to `fake` when no API key is set) | `gemini`, `anthropic`, `openai`, `groq`, `openrouter`, `ollama`, `fake` |
+| `LLM_PROVIDER` | Active LLM inference provider (falls back to `fake` when no API key is set) | `gemini`, `anthropic`, `openai`, `groq`, `openrouter`, `ollama`, `openai_compatible`, `fake`. An unknown name stops the app at start. |
 | `LLM_API_KEY` | Remote LLM provider API key | Required for remote APIs; empty for `ollama` / `fake` |
-| `LLM_MODEL` | Primary reasoning model name | `gemini-2.0-flash`, `claude-3-5-sonnet-20241022`, `gpt-4o` |
+| `LLM_MODEL` | Primary reasoning model name | empty: a current model of the provider is used (listed in `.env.example`) |
 | `EMBEDDING_PROVIDER` | Vector embedding engine | `fastembed` (ONNX CPU default), `openai`, `gemini`, `fake` |
 | `EMBEDDING_MODEL` | Embedding model identifier (used for new repositories; each repository keeps the model it was indexed with) | `BAAI/bge-small-en-v1.5` (384-d) |
+| `RERANKER_PROVIDER` | Model that puts the best search results first | `fastembed`, `fake`, or `none` (saves memory and time; results are a little worse on large repositories) |
 | `VECTOR_STORE` | Primary vector database | `chroma` (Containerized) or `faiss` (File-based) |
-| `ROUTER_MODE` | Retrieval router policy | `hybrid`, `heuristic`, `llm`. Routing is rule-based in every mode today; the LLM refinement step is not implemented yet. |
 | `EMBEDDING_MODEL_PATH` / `RERANKER_MODEL_PATH` | Folders of fine-tuned ONNX models (see `training/README.md`) | empty (use the downloaded models) |
 | `TUNED_PARAMS_PATH` | Search settings and confidence calibration learned by `app.services.eval.tune` | empty |
 | `FEATURE_PR_REVIEW` | Enable the Phase 2 code review API (all review routes return 404 when off) | `true` or `false` |
+| `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, … | Email account that sends password reset links | empty: "Forgot password?" says that the server cannot send email |
+| `GITHUB_WEBHOOK_SECRET` | Secret for the GitHub webhook (automatic sync and reviews) | generated by `make setup` |
+| `DEFAULT_QUOTA_…_PER_DAY` | Daily limits per user: questions, imports, syncs, reviews and tokens | see `.env.example` |
 | `JWT_SECRET` | Signing secret for access tokens (the app refuses to start in production with the placeholder) | generated by `make setup` |
 | `MONGODB_URI` | MongoDB connection URI (optional; built from `MONGO_*` values if empty) | empty |
 | `REDIS_URL` | Redis URL (optional; built from `REDIS_*` values if empty; db 0 broker, db 1 cache) | empty |
+
+Put comments in `.env` on their own lines: Docker takes text behind an empty value as the value.
+
+After an update, run `docker compose exec api python -m app.scripts.reindex`. It builds the search index again for repositories whose index was made by an older version, and says `Nothing to do` otherwise.
 
 ### 7.3.1 Run fully local (no API key)
 
@@ -575,7 +605,7 @@ make doctor
 cd frontend && npm run test:e2e
 ```
 
-The first run signs up `e2e-check@example.com` and imports the TaskFlow sample; set `E2E_EMAIL` / `E2E_PASSWORD` to use an existing account, and `E2E_SEND_CHAT=0` to skip the one test that asks the AI model a question. The suite sends more than the default 120 requests a minute, so for local runs set `RATE_LIMIT_PER_MINUTE=2000` and `RATE_LIMIT_AUTH_PER_MINUTE=100` in `.env` (as CI does) and restart the API, or tests fail with "Too many requests".
+The first run signs up `e2e-check@example.com` and imports the TaskFlow sample; set `E2E_EMAIL` / `E2E_PASSWORD` to use an existing account, `E2E_SEND_CHAT=0` to skip the tests that use the AI model, and `E2E_ADMIN_PASSWORD` to test the administration page too. Each run imports up to four small projects, so raise `DEFAULT_QUOTA_INGESTIONS_PER_DAY` when you run it often. The suite sends more than the default 120 requests a minute, so for local runs set `RATE_LIMIT_PER_MINUTE=2000` and `RATE_LIMIT_AUTH_PER_MINUTE=100` in `.env` (as CI does) and restart the API, or tests fail with "Too many requests".
 
 ---
 
