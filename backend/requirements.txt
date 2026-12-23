@@ -320,7 +320,7 @@ protobuf==7.37.1
     #   opentelemetry-proto
 py-rust-stemmers==0.1.8
     # via fastembed
-pybase64==1.5.3
+pybase64==1.5.4
     # via chromadb
 pycparser==3.12 ; implementation_name != 'PyPy'
     # via cffi
