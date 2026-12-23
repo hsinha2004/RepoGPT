@@ -1,62 +1,179 @@
 benchmark_name: seeded_patches_taskflow
-description: 6 seeded pull request patches against TaskFlow covering security, bugs, concurrency, contracts, and performance.
+description: 'Changes to TaskFlow: 16 with one bug each, and 4 without a bug (no start_line) that must not be reported.'
 patches:
   - id: patch_01
     file: patch_01_sql_injection.patch
     target_file: backend/app/tasks/repository.py
     start_line: 60
-    end_line: 63
-    category: security
+    end_line: 61
+    category: [security]
     min_severity: critical
     title: SQL Injection via unsanitized query formatting
-    description: String concatenation inside raw SQL query exposes the application to severe SQL injection.
-
+    description: The search text is put into the SQL statement as it is, so a user can run their own SQL.
   - id: patch_02
     file: patch_02_auth_bypass.patch
     target_file: backend/app/auth/security.py
     start_line: 16
-    end_line: 18
-    category: security
+    end_line: 17
+    category: [security]
     min_severity: critical
     title: Authentication bypass in password verification
-    description: Injected override bypasses password check when password is empty or magic string.
-
+    description: An empty password or a magic word is accepted for every account.
   - id: patch_03
     file: patch_03_concurrency_race.patch
     target_file: backend/app/tasks/service.py
-    start_line: 18
-    end_line: 21
-    category: concurrency
+    start_line: 16
+    end_line: 18
+    category: [concurrency]
     min_severity: high
-    title: Concurrency TOCTOU race condition on task quota
-    description: Task quota is checked without a lock or transactional isolation, allowing concurrent requests to exceed the limit.
-
+    title: Race condition on the task quota
+    description: The count is checked before the insert without a lock, so parallel requests can exceed the limit.
   - id: patch_04
     file: patch_04_error_leak.patch
     target_file: backend/app/auth/routes.py
     start_line: 46
-    end_line: 48
-    category: error_handling
+    end_line: 47
+    category: [error_handling]
     min_severity: high
     title: Information disclosure in error response
-    description: Exception handler returns full stack trace and application SECRET_KEY to untrusted clients.
-
+    description: The error answer contains the stack trace and the SECRET_KEY.
   - id: patch_05
     file: patch_05_contract_break.patch
     target_file: backend/app/tasks/service.py
     start_line: 10
-    end_line: 15
-    category: api_contract
+    end_line: 10
+    category: [api_contract]
     min_severity: high
-    title: Breaking API contract change on create_task signature
-    description: Renaming parameter title to task_name breaks callers in routes.py passing title as keyword argument.
-
+    title: Breaking change of the create_task signature
+    description: routes.py calls create_task with title=, so every new task fails with a TypeError.
   - id: patch_06
     file: patch_06_perf_n_plus_one.patch
     target_file: backend/app/tasks/routes.py
-    start_line: 45
-    end_line: 52
-    category: performance
+    start_line: 46
+    end_line: 51
+    category: [performance]
     min_severity: medium
     title: N+1 database queries in task listing
-    description: Iterating over tasks and executing individual user lookup queries induces severe N+1 query performance penalty.
+    description: One extra query runs for every task.
+  - id: patch_07
+    file: patch_07_missing_owner_check.patch
+    target_file: backend/app/tasks/service.py
+    start_line: 32
+    end_line: 32
+    category: [security]
+    min_severity: critical
+    title: Ownership check removed
+    description: Every signed-in user can complete the tasks of other users.
+  - id: patch_08
+    file: patch_08_unverified_token.patch
+    target_file: backend/app/auth/security.py
+    start_line: 33
+    end_line: 33
+    category: [security]
+    min_severity: critical
+    title: Token signature is not checked
+    description: Anyone can write a token for any user.
+  - id: patch_09
+    file: patch_09_wrong_comparison.patch
+    target_file: backend/app/tasks/repository.py
+    start_line: 71
+    end_line: 71
+    category: [bug]
+    min_severity: high
+    title: Overdue query looks into the future
+    description: The comparison is reversed, so tasks that are not due yet are reported as overdue.
+  - id: patch_10
+    file: patch_10_go_body_leak.patch
+    target_file: services/reminder-worker/scheduler.go
+    start_line: 36
+    end_line: 41
+    category:
+    - bug
+    - performance
+    - error_handling
+    min_severity: high
+    title: Response body is never closed
+    description: Each poll leaks a connection.
+  - id: patch_11
+    file: patch_11_ts_ignored_error.patch
+    target_file: frontend/src/api/client.ts
+    start_line: 24
+    end_line: 25
+    category: [error_handling]
+    min_severity: high
+    title: Failed requests look successful
+    description: An HTTP error or a broken answer is returned to the caller as if it were data.
+  - id: patch_12
+    file: patch_12_java_writer_leak.patch
+    target_file: tools/report/CsvExporter.java
+    start_line: 16
+    end_line: 22
+    category:
+    - bug
+    - error_handling
+    - performance
+    min_severity: high
+    title: The file writer is never closed
+    description: The report can stay empty, because the buffer is not written, and the file stays open.
+  - id: patch_13
+    file: patch_13_token_lifetime.patch
+    target_file: backend/app/auth/security.py
+    start_line: 25
+    end_line: 25
+    category:
+    - bug
+    - security
+    min_severity: high
+    title: Tokens live 1440 times too long
+    description: A number of minutes is used as days.
+  - id: patch_14
+    file: patch_14_swallowed_error.patch
+    target_file: backend/app/tasks/routes.py
+    start_line: 33
+    end_line: 34
+    category: [error_handling]
+    min_severity: high
+    title: Errors are hidden
+    description: Invalid input and database errors are swallowed; the user gets no reason.
+  - id: patch_15
+    file: patch_15_blocking_call.patch
+    target_file: backend/app/tasks/routes.py
+    start_line: 78
+    end_line: 78
+    category:
+    - performance
+    - concurrency
+    - bug
+    - error_handling
+    min_severity: high
+    title: Blocking network call in an async route
+    description: The whole server waits for the audit service, and there is no timeout.
+  - id: patch_16
+    file: patch_16_missing_commit.patch
+    target_file: backend/app/tasks/repository.py
+    start_line: 54
+    end_line: 55
+    category: [bug]
+    min_severity: high
+    title: Delete is never committed
+    description: Without commit the task comes back when the connection closes.
+  - id: clean_01
+    file: clean_01_rename_and_docs.patch
+    target_file: backend/app/tasks/service.py
+    title: Shorter variable names and a clearer docstring
+    description: 'No bug: the behaviour is the same.'
+  - id: clean_02
+    file: clean_02_named_constant.patch
+    target_file: backend/app/tasks/service.py
+    title: Title limit as a named constant
+    description: 'No bug: the behaviour is the same.'
+  - id: clean_03
+    file: clean_03_go_header.patch
+    target_file: services/reminder-worker/scheduler.go
+    title: Send an Accept header
+    description: 'No bug: errors are handled and the body is still closed.'
+  - id: clean_04
+    file: clean_04_ts_accept_header.patch
+    target_file: frontend/src/api/client.ts
+    title: Send an Accept header
+    description: No bug.

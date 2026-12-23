@@ -1,0 +1,15 @@
+--- a/frontend/src/api/client.ts
++++ b/frontend/src/api/client.ts
+@@ -21,10 +21,6 @@
+     headers,
+   });
+ 
+-  if (!response.ok) {
+-    const errorBody = await response.json().catch(() => ({}));
+-    throw new Error(errorBody.detail || `HTTP Error ${response.status}`);
+-  }
+-
+-  return response.json();
++  const body = await response.json().catch(() => ({}));
++  return body as T;
+ }

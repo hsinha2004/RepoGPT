@@ -478,9 +478,9 @@ How to read it:
 Reproduce: import the TaskFlow sample, then `make eval REPO_ID=<its id>` and `make eval-report` (see [docs/evaluation.md](docs/evaluation.md)).
 
 ### 6.2 PR review on seeded patches
-`eval/patches/` holds 6 seeded defects (SQL injection, auth bypass, race condition, error leak, breaking contract, N+1 query). Without an LLM key the review graph uses a **rule-based offline reviewer** whose patterns were written for this suite; it finds all 6 within the harness's ±3-line tolerance. That result checks the pipeline end to end but is **not** evidence of general review quality.
+`eval/patches/` holds 20 changes to the TaskFlow sample: 16 with one bug each (Python, Go, TypeScript and Java) and 4 without a bug, which must not be reported. Without an LLM key the review graph uses a **rule-based offline reviewer** whose patterns were written for the first 6; it finds those 6 within the harness's ±3-line tolerance. That result checks the pipeline end to end but is **not** evidence of general review quality.
 
-**The LLM review path, measured on 4 December 2026** with the local `repogpt-coder` model (qwen2.5-coder 3B), via `make eval-reviews`:
+**The LLM review path, measured on 4 December 2026** with the local `repogpt-coder` model (qwen2.5-coder 3B), on the first version of the set (6 patches, without the context a real review gets). The 20 patches have not been measured yet:
 
 | Seeded bugs found | Found with the right category | Findings that were real bugs | False alarms per 100 changed lines | Time for all 6 patches |
 |---|---|---|---|---|

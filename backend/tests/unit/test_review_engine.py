@@ -121,21 +121,15 @@ def test_review_validator_anchoring_and_deduplication() -> None:
 
 @pytest.mark.asyncio
 async def test_seeded_patches_evaluation_suite() -> None:
-    evaluator = ReviewEvaluator()
-    metrics = await evaluator.evaluate_suite("eval/patches")
+    metrics = await ReviewEvaluator().evaluate_suite("eval/patches")
+    found = {d["id"] for d in metrics.details if d["found"]}
 
-    assert metrics.patches_evaluated == 6
-    assert metrics.total_seeded == 6
-    assert metrics.matched_seeded == 6, (
-        f"Expected 6/6 matched seeded issues, got {metrics.matched_seeded}"
-    )
-    assert metrics.detection_recall == 1.0, (
-        f"Expected 100% detection recall, got {metrics.detection_recall}"
-    )
-    assert metrics.strict_recall >= 0.83, (
-        f"Expected >= 83% strict recall, got {metrics.strict_recall}"
-    )
-    assert metrics.precision > 0.0
+    assert (metrics.patches_evaluated, metrics.total_seeded, metrics.clean_patches) == (20, 16, 4)
+    # Without an AI model, the fixed rules find the six bugs they were written for, and report
+    # nothing on the patches without a bug.
+    assert found >= {f"patch_0{n}" for n in range(1, 7)}
+    assert metrics.matched_seeded == len(found)
+    assert metrics.clean_patches_flagged == 0
     assert metrics.localization_accuracy >= 0.80
 
 

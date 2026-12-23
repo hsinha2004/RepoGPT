@@ -1,0 +1,13 @@
+--- a/backend/app/tasks/routes.py
++++ b/backend/app/tasks/routes.py
+@@ -30,8 +30,8 @@
+             due_date=task_in.due_date,
+         )
+         return task
+-    except ValueError as e:
+-        raise HTTPException(status_code=400, detail=str(e))
++    except Exception:
++        return None
+ 
+ 
+ @router.get("", response_model=list[TaskResponse])

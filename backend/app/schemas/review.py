@@ -129,7 +129,9 @@ class ReviewEvalMetrics(BaseModel):
     false_positives_per_100_lines: float
     total_seeded: int
     matched_seeded: int
+    clean_patches: int
+    clean_patches_flagged: int
     total_findings: int
     latency_ms: float
-    cost_usd: float
     patches_evaluated: int
+    details: list[dict[str, Any]]

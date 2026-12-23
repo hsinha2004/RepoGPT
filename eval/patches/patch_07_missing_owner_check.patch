@@ -1,0 +1,15 @@
+--- a/backend/app/tasks/service.py
++++ b/backend/app/tasks/service.py
+@@ -29,11 +29,7 @@
+         task = await self.repo.get_by_id(task_id)
+         if not task:
+             raise KeyError("Task not found")
+-        if task["user_id"] != user_id:
+-            raise PermissionError("Access forbidden to this task")
+-
+-        updated = await self.repo.update(task_id, {"status": "completed"})
+-        return updated
++        return await self.repo.update(task_id, {"status": "completed"})
+ 
+     async def list_overdue(self, reference_time: datetime | None = None) -> list[dict[str, Any]]:
+         """Retrieves all tasks whose due date is earlier than the reference timestamp."""

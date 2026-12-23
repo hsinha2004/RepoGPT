@@ -1,0 +1,13 @@
+--- a/backend/app/tasks/service.py
++++ b/backend/app/tasks/service.py
+@@ -36,7 +36,6 @@
+         return updated
+ 
+     async def list_overdue(self, reference_time: datetime | None = None) -> list[dict[str, Any]]:
+-        """Retrieves all tasks whose due date is earlier than the reference timestamp."""
+-        ref = reference_time or datetime.now(timezone.utc)
+-        iso_str = ref.isoformat()
+-        return await self.repo.list_overdue(iso_str)
++        """Lists the open tasks whose due date is before the reference time (default: now, UTC)."""
++        reference = reference_time or datetime.now(timezone.utc)
++        return await self.repo.list_overdue(reference.isoformat())

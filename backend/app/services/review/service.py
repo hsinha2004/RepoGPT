@@ -6,6 +6,7 @@ finding persistence, and export/publishing (§10).
 from __future__ import annotations
 
 import os
+from dataclasses import asdict
 from typing import Any
 
 import structlog
@@ -265,7 +266,7 @@ class ReviewService:
                 title = f"Review {source.get('patch_filename', 'uploaded.patch')}"
                 description = ""
             parsed_diffs = self.validate_diff(SecretRedactor().redact(diff_text).redacted_text)
-            result_state = await self._run_pipeline(
+            result_state = await self.run_pipeline(
                 review_id, repo_doc, parsed_diffs, title, description
             )
             risk_level = result_state.get("risk_level", "low")
@@ -317,7 +318,7 @@ class ReviewService:
                 review_id, {}, unset=["github_token_encrypted", "diff_text"]
             )
 
-    async def _run_pipeline(
+    async def run_pipeline(
         self,
         review_id: str,
         repo_doc: dict[str, Any],
@@ -377,30 +378,7 @@ class ReviewService:
                 else []
             )
 
-            diff_dicts.append(
-                {
-                    "path": path,
-                    "old_path": pd.old_path,
-                    "is_added": pd.is_added,
-                    "is_deleted": pd.is_deleted,
-                    "is_modified": pd.is_modified,
-                    "added_line_count": pd.added_line_count,
-                    "deleted_line_count": pd.deleted_line_count,
-                    "changed_new_lines": pd.changed_new_lines,
-                    "hunks": [
-                        {
-                            "old_start": h.old_start,
-                            "old_length": h.old_length,
-                            "new_start": h.new_start,
-                            "new_length": h.new_length,
-                            "raw_lines": h.raw_lines,
-                            "added_lines": h.added_lines,
-                            "deleted_lines": h.deleted_lines,
-                        }
-                        for h in pd.hunks
-                    ],
-                }
-            )
+            diff_dicts.append(asdict(pd))
 
         state: ReviewGraphState = {
             "repo_id": repo_id,

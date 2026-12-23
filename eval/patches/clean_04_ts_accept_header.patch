@@ -1,0 +1,10 @@
+--- a/frontend/src/api/client.ts
++++ b/frontend/src/api/client.ts
+@@ -11,6 +11,7 @@
+ export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+   const headers = new Headers(options.headers || {});
+   headers.set("Content-Type", "application/json");
++  headers.set("Accept", "application/json");
+ 
+   if (currentToken) {
+     headers.set("Authorization", `Bearer ${currentToken}`);

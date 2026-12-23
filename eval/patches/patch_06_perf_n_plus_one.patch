@@ -1,6 +1,8 @@
 --- a/backend/app/tasks/routes.py
 +++ b/backend/app/tasks/routes.py
-@@ -43,3 +43,9 @@
+@@ -41,7 +41,15 @@
+ ):
+     """Lists all tasks for the authenticated user."""
      repo = TaskRepository(db)
 -    return await repo.list_by_user(current_user["id"])
 +    tasks = await repo.list_by_user(current_user["id"])
@@ -12,3 +14,6 @@
 +            t_dict["user_info"] = dict(u) if u else None
 +            enriched.append(t_dict)
 +    return enriched
+ 
+ 
+ @router.patch("/{task_id}/complete", response_model=TaskResponse)

@@ -1,9 +1,12 @@
 --- a/backend/app/tasks/service.py
 +++ b/backend/app/tasks/service.py
-@@ -16,2 +16,5 @@
+@@ -13,6 +13,9 @@
+             raise ValueError("Task title cannot be empty")
          if len(title) > 200:
              raise ValueError("Task title cannot exceed 200 characters")
 +        current_tasks = await self.repo.list_by_user(user_id)
 +        if len(current_tasks) >= 50:
 +            raise ValueError("Task quota exceeded (max 50)")
          if priority not in ["low", "medium", "high", "urgent"]:
+             priority = "medium"
+ 

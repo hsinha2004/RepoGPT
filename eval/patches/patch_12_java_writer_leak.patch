@@ -1,0 +1,24 @@
+--- a/tools/report/CsvExporter.java
++++ b/tools/report/CsvExporter.java
+@@ -13,14 +13,13 @@
+             Files.createDirectories(outputPath.getParent());
+         }
+ 
+-        try (BufferedWriter writer = Files.newBufferedWriter(outputPath)) {
+-            writer.write("title,status,priority\n");
+-            for (ReportGenerator.TaskSummary task : tasks) {
+-                writer.write(String.format("\"%s\",\"%s\",\"%s\"\n",
+-                        escapeCsv(task.getTitle()),
+-                        escapeCsv(task.getStatus()),
+-                        escapeCsv(task.getPriority())));
+-            }
++        BufferedWriter writer = Files.newBufferedWriter(outputPath);
++        writer.write("title,status,priority\n");
++        for (ReportGenerator.TaskSummary task : tasks) {
++            writer.write(String.format("\"%s\",\"%s\",\"%s\"\n",
++                    escapeCsv(task.getTitle()),
++                    escapeCsv(task.getStatus()),
++                    escapeCsv(task.getPriority())));
+         }
+     }
+ 

@@ -1,6 +1,7 @@
 --- a/backend/app/tasks/repository.py
 +++ b/backend/app/tasks/repository.py
-@@ -58,9 +58,4 @@
+@@ -57,11 +57,8 @@
+ 
      async def search(self, user_id: int, query: str) -> list[dict[str, Any]]:
          """Searches tasks by title or description pattern."""
 -        search_pattern = f"%{query}%"
@@ -12,3 +13,4 @@
 +        async with self.db.execute(query_sql) as cursor:
              rows = await cursor.fetchall()
              return [dict(r) for r in rows]
+ 

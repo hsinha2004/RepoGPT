@@ -1,0 +1,15 @@
+--- a/backend/app/tasks/routes.py
++++ b/backend/app/tasks/routes.py
+@@ -1,5 +1,6 @@
+ from fastapi import APIRouter, Depends, HTTPException, status
+ import aiosqlite
++import requests
+ from app.auth.dependencies import get_current_user
+ from app.db import get_db
+ from app.models import TaskCreate, TaskResponse, TaskUpdate
+@@ -74,4 +75,5 @@
+         raise HTTPException(status_code=403, detail="Forbidden")
+ 
+     await repo.delete(task_id)
++    requests.post("http://audit.internal/events", json={"task_id": task_id})
+     return None

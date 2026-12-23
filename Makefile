@@ -73,7 +73,7 @@ eval-report:
 	docker compose cp api:/tmp/eval-report/. docs/report/results/
 
 eval-reviews:
-	docker compose exec api python -m app.services.eval.cli reviews
+	docker compose exec api python -m app.services.eval.cli reviews --repo-id $(REPO_ID)
 
 build:
 	docker compose build

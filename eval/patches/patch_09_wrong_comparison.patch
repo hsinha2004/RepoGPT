@@ -1,0 +1,11 @@
+--- a/backend/app/tasks/repository.py
++++ b/backend/app/tasks/repository.py
+@@ -68,7 +68,7 @@
+     async def list_overdue(self, before_iso: str) -> list[dict[str, Any]]:
+         """Finds all non-completed tasks past their due date."""
+         async with self.db.execute(
+-            "SELECT t.*, u.email as user_email FROM tasks t JOIN users u ON t.user_id = u.id WHERE t.status != 'completed' AND t.due_date < ?",
++            "SELECT t.*, u.email as user_email FROM tasks t JOIN users u ON t.user_id = u.id WHERE t.status != 'completed' AND t.due_date > ?",
+             (before_iso,),
+         ) as cursor:
+             rows = await cursor.fetchall()
