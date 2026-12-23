@@ -449,7 +449,7 @@ tree-sitter==0.27.0
     # via
     #   repogpt-backend (pyproject.toml)
     #   tree-sitter-language-pack
-tree-sitter-language-pack==1.29.0
+tree-sitter-language-pack==2.2.0
     # via repogpt-backend (pyproject.toml)
 truststore==0.10.5 ; sys_platform != 'emscripten'
     # via
