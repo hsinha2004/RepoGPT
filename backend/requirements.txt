@@ -461,7 +461,7 @@ types-cffi==2.1.0.20261122
     # via types-pyopenssl
 types-pyopenssl==24.1.0.20240722
     # via types-redis
-types-pyyaml==6.0.12.20261122
+types-pyyaml==6.0.12.20261220
     # via repogpt-backend (pyproject.toml)
 types-redis==4.6.0.20241004
     # via repogpt-backend (pyproject.toml)
