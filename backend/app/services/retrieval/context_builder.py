@@ -42,11 +42,13 @@ class ContextBuilder:
         candidates: list[RetrievedChunk],
         repo_names: dict[str, str] | None = None,
         few_files: bool = False,
+        reserve: int = 0,
     ) -> tuple[str, list[RetrievedChunk]]:
         """Deduplicates, caps per file, packs into token/chunk budget, and formats XML context.
 
         ``repo_names`` (id -> name) labels each source when several repositories were searched.
         ``few_files`` lifts the cap per file: the user asked about one or two files only.
+        ``reserve`` keeps this many tokens free for text that is added afterwards.
         Returns (formatted_xml_string, selected_chunks).
         """
         if not candidates:
@@ -123,7 +125,7 @@ class ContextBuilder:
             )
 
             block_tokens = count_tokens(block)
-            if total_tokens + block_tokens > self.max_tokens and final_selected:
+            if total_tokens + block_tokens > self.max_tokens - reserve and final_selected:
                 # Does not fit; a shorter one further down may.
                 continue
 

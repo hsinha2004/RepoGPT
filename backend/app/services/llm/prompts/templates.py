@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-PROMPT_VERSION = "1.2.0"
+PROMPT_VERSION = "1.3.0"
 
 QA_SYSTEM_PROMPT = """You are RepoGPT, an assistant that explains one specific software repository to developers.
 Answer ONLY from the repository evidence in <sources>.
@@ -30,6 +30,14 @@ INSUFFICIENT_NOTE = (
     "\nRetrieval found only weak evidence. Be explicit about uncertainty and do not speculate "
     "beyond the sources."
 )
+
+FLOW_NOTE = "\nFollow the code in the order it runs, and name the function at every step."
+
+
+def answer_notes(insufficient: bool, intent: str) -> str:
+    """The extra lines after the question, for QA_USER_PROMPT."""
+    return (INSUFFICIENT_NOTE if insufficient else "") + (FLOW_NOTE if intent == "flow" else "")
+
 
 CONTEXTUALIZE_SYSTEM_PROMPT = """You are a query rewriting assistant for codebase exploration.
 Given a conversation history and a follow-up question, rewrite the follow-up question into a single self-contained, standalone question that includes all necessary context (module names, symbol names, concepts) mentioned in the history.

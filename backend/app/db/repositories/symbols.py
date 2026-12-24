@@ -93,13 +93,14 @@ class SymbolRepository:
         self,
         repo_id: str | ObjectId,
         names: list[str],
+        limit: int = 100,
     ) -> list[dict[str, Any]]:
-        """Finds symbols matching any of the lowercase names."""
+        """Finds symbols matching any of the names, in any letter case."""
         if not names:
             return []
         lowers = [n.lower() for n in names]
         cursor = self._col.find({"repo_id": str(repo_id), "name_lower": {"$in": lowers}})
-        return await cursor.to_list(length=100)
+        return await cursor.to_list(length=limit)
 
     async def search_by_prefix(
         self,

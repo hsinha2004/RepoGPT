@@ -21,10 +21,15 @@ from app.services.llm.prompts.templates import (
     CONTEXTUALIZE_SYSTEM_PROMPT,
     CONTEXTUALIZE_USER_PROMPT,
     GROUNDING_SYSTEM_PROMPT,
-    INSUFFICIENT_NOTE,
     QA_SYSTEM_PROMPT,
     QA_USER_PROMPT,
     REFORMULATE_SYSTEM_PROMPT,
+    answer_notes,
+)
+from app.services.retrieval.call_tree import (
+    CALL_TREE_INTENTS,
+    CALL_TREE_TOKENS,
+    add_call_tree,
 )
 from app.services.retrieval.candidates import (
     SearchTarget,
@@ -363,7 +368,9 @@ class QAGraphRunner:
             candidates,
             repo_names={t.repo_id: t.name for t in targets} if len(targets) > 1 else None,
             few_files=all(p is not None and len(p) < 3 for p in chosen),
+            reserve=CALL_TREE_TOKENS if route.intent in CALL_TREE_INTENTS else 0,
         )
+        context = await add_call_tree(self.retrieval, targets, route, context, selected)
         return {
             "insufficient": await evidence_is_weak(self.retrieval, self.settings, q, selected),
             "context": context.removeprefix("<sources>\n").removesuffix("\n</sources>"),
@@ -494,7 +501,7 @@ class QAGraphRunner:
             sources_xml=state.get("context", ""),
             conversation_summary="",
             standalone_question=standalone_q,
-            insufficient_note=INSUFFICIENT_NOTE if state.get("insufficient") else "",
+            insufficient_note=answer_notes(bool(state.get("insufficient")), intent),
         )
 
         text, answer_usage = await self._complete_answer(

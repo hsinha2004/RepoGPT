@@ -12,6 +12,11 @@ from app.db.repositories.graph import GraphRepository
 from app.db.repositories.repos import RepositoryRepository
 from app.db.repositories.symbols import SymbolRepository
 from app.schemas.retrieval import SearchRequest, SearchResponse
+from app.services.retrieval.call_tree import (
+    CALL_TREE_INTENTS,
+    CALL_TREE_TOKENS,
+    add_call_tree,
+)
 from app.services.retrieval.candidates import (
     SearchTarget,
     add_graph_neighbours,
@@ -115,7 +120,10 @@ class RetrievalService:
 
         t = time.perf_counter()
         candidates = await arrange_for_intent(self, [target], route, request.query, candidates)
-        context_xml, selected = self.context_builder.build_context(candidates)
+        context_xml, selected = self.context_builder.build_context(
+            candidates, reserve=CALL_TREE_TOKENS if route.intent in CALL_TREE_INTENTS else 0
+        )
+        context_xml = await add_call_tree(self, [target], route, context_xml, selected)
         lap("context", t)
 
         # The context's sources S1..Sn come first and in that order; the benchmark relies on it.

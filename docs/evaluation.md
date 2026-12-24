@@ -77,7 +77,7 @@ Evaluated across 20 changes to TaskFlow (`eval/patches/*.patch`): 16 with one se
 | **`eval/patches/expected.yaml`** | Changes to TaskFlow | 20 patches | 16 with one bug each (security, bugs, error handling, performance, concurrency, contract) in Python, Go, TypeScript and Java; 4 without a bug |
 | **`pallets_flask.yaml`**, **`encode_httpx.yaml`**, **`gorilla_mux.yaml`** | Flask, HTTPX, gorilla/mux | 14 questions each | locate, explain, flow, architecture, dependency. Use `hybrid` only: the reranker was trained on these three repositories |
 | **`eval/question_types.yaml`** | Ten other projects | 155 questions | Only the question type (section 5.7); no answers or expected files |
-| **`eval/flow_questions.yaml`** | Starlette, Click, TanStack query-core, BurntSushi/toml | 32 questions | flow (24), architecture (8), written before the search was changed (section 5.8) |
+| **`eval/flow_questions.yaml`** | Starlette, Click, TanStack query-core, BurntSushi/toml; uvicorn, pluggy, tenacity, unified, fsnotify | 57 questions | flow (49), architecture (8), written before the changes in sections 5.8 (32 questions) and 5.9 (25) |
 
 ---
 
@@ -337,7 +337,7 @@ These two types were the weakest on unknown projects. Reading the mistakes on th
 
 The AI still gets at most 8 sources. The extra time is about 1 ms.
 
-**How it was tested.** The known questions (TaskFlow, requests, Flask, HTTPX, mux) were read while the change was made, so they look too good. The 32 fair questions in `eval/flow_questions.yaml` were written and frozen before. Only their scores were looked at, never a single mistake.
+**How it was tested.** The known questions (TaskFlow, requests, Flask, HTTPX, mux) were read while the change was made, so they look too good. The first 32 questions in `eval/flow_questions.yaml` are the fair ones: they were written and frozen before. Only their scores were looked at, never a single mistake.
 
 | Needed files among the sources given to the AI | Before | After |
 |---|---|---|
@@ -359,7 +359,7 @@ The sources differ for 27 questions. The local model answered each of these twic
 
 Five questions got better, one got worse and 21 stayed the same. This is a small step, and it can still be chance. Asked again with the same sources, the model's verdict changed for only 2 of 43 questions.
 
-**Tried and dropped: following function calls.** The search also added functions that the code it found calls, two steps deep. With 4 more sources (12 in total), the known questions looked much better (flow files 0.97), but on the 32 fair questions correct answers fell from 19 to 15. When these functions replaced the weakest sources instead, the needed names in the fair sources fell from 0.78 to 0.72. The drop from 19 to 15 can be chance too, but the fair questions showed no gain. Questions that were read during the work promise too much.
+**Tried and dropped: following function calls.** The search also added functions that the code it found calls, two steps deep. With 4 more sources (12 in total), the known questions looked much better (flow files 0.97), but on the 32 fair questions correct answers fell from 19 to 15. When these functions replaced the weakest sources instead, the needed names in the fair sources fell from 0.78 to 0.72. The drop from 19 to 15 can be chance too, but the fair questions showed no gain. Questions that were read during the work promise too much. The names of these functions, without their code, do help: see section 5.9.
 
 **Limits**
 
@@ -367,7 +367,40 @@ Five questions got better, one got worse and 21 stayed the same. This is a small
 - Three of the four fair projects are published packages with almost no tests, so step 1 could hardly show an effect there.
 - The same AI assistant wrote the questions and the change.
 
-### 5.9 Questions from your own users
+### 5.9 Answers to flow questions, 24 December 2026
+
+A flow question asks what happens step by step. The search finds the place that the question names, but the steps are in the functions called from there. On the known flow questions, 63 of the 74 needed names were in the sources, and the answers named only about two thirds of what was needed.
+
+**What changed**
+
+1. **Call tree** (`call_tree.py`): below the sources, the AI gets the names of the functions that the found code calls, 3 steps deep, indented and in the order of the code. Only names, no code: about 180 tokens on average. The app reads them from the index, without an AI.
+2. **One more sentence in the prompt**, only for questions recognised as flow: "Follow the code in the order it runs, and name the function at every step."
+3. Tests and changelogs now go behind the other results for "explain" questions too.
+
+Steps 1 and 3 also apply to "explain" questions, because the app often takes a flow question for one: 10 of the 31 fair questions below. The number of sources stays at 8.
+
+**How it was tested.** The versions were compared on the known questions only. The last 25 questions in `eval/flow_questions.yaml` (uvicorn, pluggy, tenacity, unified, fsnotify) were written and frozen before the change. The final version was tested once on these and on the 6 Starlette flow questions of section 5.8. Only the scores were looked at.
+
+| 31 fair flow questions | Before | After |
+|---|---|---|
+| Correct answers | 11 | **15** |
+| Needed names in the answer (average) | 48% | 52% |
+| Needed names in the text for the AI | 86 of 125 | 91 of 125 |
+| Names in the answers that are not in the sources | 4 | 0 |
+| Prompt, tokens | 3,738 | 3,920 |
+| Median time to write the answer | 7.2 s | 6.0 s |
+
+Five questions got better, one got worse and 25 stayed the same. Chance alone gives such a result, or a clearer one, in about 2 of 10 cases, so it is a good sign and not a proof. The gain comes from the 25 new questions (8 to 13 correct); on the 6 Starlette questions it went from 3 to 2.
+
+On the 22 known flow questions, correct answers rose from 16 to 19 in the last comparison before the change was built in. The 20 known "explain" and other questions show no gain: 34 of 40 correct before and 32 after, two answers each. Asked again with the same text, 2 to 4 of 20 verdicts change.
+
+**Limits**
+
+- About half of the answers to flow questions on unknown projects are still not correct by this measure. It counts needed names, so a good answer in other words can fail.
+- The tree is read from the text of the code. A call through a variable, a callback or an event is missing, and a name that exists in several files is left out.
+- The same AI assistant wrote the questions and the change, and it had the idea for the tree before it wrote them.
+
+### 5.10 Questions from your own users
 
 A thumbs-down on an answer can name the files with the right answer. These questions form their own benchmark of that repository:
 

@@ -1,12 +1,19 @@
-# 32 questions about how code works together, to compare two versions of the search (docs/evaluation.md 5.8).
-# An AI assistant wrote and froze them before it changed the search. It made the change as well, so it knew the questions.
-# Only the scores were looked at (for three versions of the change), never single mistakes. Keep it that way.
+# 57 questions about how code works together, to compare two versions of the search or the prompt.
+# The first 32 are for docs/evaluation.md 5.8, the last 25 (uvicorn to fsnotify) for 5.9.
+# An AI assistant wrote and froze each set before it made the change. It made the change as well, so it knew the questions.
+# Only the scores were looked at, never single mistakes. Keep it that way.
+# Exception: after the test of 5.9, a live check showed the answer to a question almost like the first Starlette one.
 # files: where the answer is, as named in the published package. must_mention: words a right answer contains.
 projects:
   starlette: Starlette 1.11.2 (Python package)
   click: Click 8.5.1 (Python package)
   query-core: "@tanstack/query-core 5.108.9 (npm package, folder src)"
   toml: github.com/BurntSushi/toml v1.6.0 (Go module)
+  uvicorn: uvicorn 0.58.0 (Python package)
+  pluggy: pluggy 1.7.0 (Python package)
+  tenacity: tenacity 9.2.1 (Python package)
+  unified: unified 11.0.5 (npm package)
+  fsnotify: github.com/fsnotify/fsnotify v1.9.0 (Go module)
 questions:
   # starlette
   - {project: starlette, type: flow, question: "What happens step by step when a request comes in, until the endpoint function runs?", files: ["starlette/applications.py", "starlette/routing.py"], must_mention: ["middleware_stack", "build_middleware_stack", "matches", "handle", "request_response"]}
@@ -44,3 +51,33 @@ questions:
   - {project: toml, type: flow, question: "How do table headers and dotted keys become nested maps while parsing?", files: ["parse.go"], must_mention: ["topLevel", "addContext", "addImplicitContext", "setValue"]}
   - {project: toml, type: architecture, question: "How is the library split into lexer, parser, decoder and encoder?", files: ["lex.go", "parse.go", "decode.go", "encode.go"], must_mention: ["lexer", "parser", "Decoder", "Encoder"]}
   - {project: toml, type: architecture, question: "What are the main types of this package and what is each responsible for?", files: ["decode.go", "encode.go", "meta.go"], must_mention: ["Decoder", "Encoder", "MetaData", "Primitive"]}
+  # uvicorn
+  - {project: uvicorn, type: flow, question: "What happens from calling run() until the server accepts its first connection?", files: ["main.py", "server.py"], must_mention: ["serve", "startup", "create_server", "lifespan"]}
+  - {project: uvicorn, type: flow, question: "How does an incoming HTTP request reach the application when h11 is used?", files: ["protocols/http/h11_impl.py"], must_mention: ["data_received", "handle_events", "RequestResponseCycle", "run_asgi"]}
+  - {project: uvicorn, type: flow, question: "What happens to open connections when the server is told to stop?", files: ["server.py"], must_mention: ["should_exit", "shutdown", "_wait_tasks_to_complete", "lifespan"]}
+  - {project: uvicorn, type: flow, question: "A file changes while auto reload is on. What happens until the new code runs?", files: ["supervisors/basereload.py"], must_mention: ["should_restart", "terminate", "join", "get_subprocess"]}
+  - {project: uvicorn, type: flow, question: "What does the parent process do when one of several workers dies?", files: ["supervisors/multiprocess.py"], must_mention: ["keep_subprocess_alive", "is_alive", "kill", "STARTUP_FAILURE"]}
+  # pluggy
+  - {project: pluggy, type: flow, question: "What happens when a plugin is registered?", files: ["_manager.py"], must_mention: ["parse_hookimpl_opts", "_verify_hook", "HookCaller", "_add_hookimpl"]}
+  - {project: pluggy, type: flow, question: "How does calling a hook end up running the functions of all plugins?", files: ["_caller.py", "_execution.py"], must_mention: ["_hookexec", "_multicall", "_apply_defaults", "firstresult"]}
+  - {project: pluggy, type: flow, question: "In which order do wrappers and normal hook functions run, and what happens to the result?", files: ["_execution.py"], must_mention: ["_multicall", "teardown", "yield", "reversed"]}
+  - {project: pluggy, type: flow, question: "How does a plugin that is registered late still get a historic call?", files: ["_caller.py", "_manager.py"], must_mention: ["call_historic", "_call_history", "_maybe_apply_history", "register"]}
+  - {project: pluggy, type: flow, question: "What changes in a hook call after tracing is switched on?", files: ["_manager.py"], must_mention: ["enable_tracing", "add_hookcall_monitoring", "traced_hookexec", "_inner_hookexec"]}
+  # tenacity
+  - {project: tenacity, type: flow, question: "What happens step by step when a function decorated with retry is called and fails?", files: ["__init__.py"], must_mention: ["wrapped_f", "iter", "set_exception", "DoSleep"]}
+  - {project: tenacity, type: flow, question: "How is it decided whether to try again or to give up?", files: ["__init__.py"], must_mention: ["_begin_iter", "_post_retry_check_actions", "_post_stop_check_actions", "_run_stop"]}
+  - {project: tenacity, type: flow, question: "What happens when the last allowed attempt fails?", files: ["__init__.py"], must_mention: ["_post_stop_check_actions", "retry_error_callback", "reraise", "RetryError"]}
+  - {project: tenacity, type: flow, question: "How does the retry decorator choose between the normal and the async version?", files: ["__init__.py"], must_mention: ["is_coroutine_callable", "AsyncRetrying", "TornadoRetrying", "wraps"]}
+  - {project: tenacity, type: flow, question: "How does retrying work with a for loop and a with block?", files: ["__init__.py"], must_mention: ["__iter__", "AttemptManager", "__exit__", "prepare_for_next_attempt"]}
+  # unified
+  - {project: unified, type: flow, question: "What happens inside process() from the input to the final file?", files: ["lib/index.js"], must_mention: ["freeze", "parse", "stringify", "vfile"]}
+  - {project: unified, type: flow, question: "When are the plugins that were added with use() really started?", files: ["lib/index.js"], must_mention: ["attachers", "freeze", "transformers", "addPlugin"]}
+  - {project: unified, type: flow, question: "What happens when the same plugin is added twice with different options?", files: ["lib/index.js"], must_mention: ["addPlugin", "attachers", "extend", "isPlainObj"]}
+  - {project: unified, type: flow, question: "How does processSync return a result although process works with a callback?", files: ["lib/index.js"], must_mention: ["realDone", "bail", "assertDone", "process"]}
+  - {project: unified, type: flow, question: "How are the plugins and settings of a preset taken over?", files: ["lib/index.js"], must_mention: ["addPreset", "addList", "namespace", "extend"]}
+  # fsnotify
+  - {project: fsnotify, type: flow, question: "On Linux, what happens from NewWatcher until the first event arrives in the Events channel?", files: ["fsnotify.go", "backend_inotify.go", "shared.go"], must_mention: ["newBackend", "readEvents", "handleEvent", "sendEvent"]}
+  - {project: fsnotify, type: flow, question: "On Linux, how is a path added to a watcher?", files: ["fsnotify.go", "backend_inotify.go"], must_mention: ["AddWith", "register", "updatePath", "InotifyAddWatch"]}
+  - {project: fsnotify, type: flow, question: "On Linux, what happens when a watched file is moved away?", files: ["backend_inotify.go"], must_mention: ["handleEvent", "IN_MOVE_SELF", "removePath", "newEvent"]}
+  - {project: fsnotify, type: flow, question: "On Linux, how is a raw inotify event turned into an Event?", files: ["backend_inotify.go"], must_mention: ["readEvents", "handleEvent", "byWd", "newEvent"]}
+  - {project: fsnotify, type: flow, question: "On Linux, what happens when a watcher is closed while it is still reading?", files: ["backend_inotify.go", "shared.go"], must_mention: ["inotifyFile", "readEvents", "doneResp", "isClosed"]}

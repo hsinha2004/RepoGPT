@@ -38,9 +38,9 @@ from app.services.llm.factory import get_llm_provider, resolve_model_name
 from app.services.llm.pricing import calculate_cost
 from app.services.llm.prompts.templates import (
     EVAL_JUDGE_SYSTEM_PROMPT,
-    INSUFFICIENT_NOTE,
     QA_SYSTEM_PROMPT,
     QA_USER_PROMPT,
+    answer_notes,
 )
 from app.services.retrieval.candidates import evidence_is_weak
 from app.services.retrieval.service import RetrievalService
@@ -370,7 +370,7 @@ class EvaluationRunner:
                         sources_xml=inner_xml,
                         conversation_summary="",
                         standalone_question=q_text,
-                        insufficient_note=INSUFFICIENT_NOTE if weak else "",
+                        insufficient_note=answer_notes(bool(weak), predicted_intent),
                     )
 
                     try:

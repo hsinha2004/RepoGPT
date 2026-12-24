@@ -238,16 +238,16 @@ async def arrange_for_intent(
     query: str,
     candidates: list[RetrievedChunk],
 ) -> list[RetrievedChunk]:
-    """Flow and architecture questions: tests and changelogs last, unless the question is about them.
+    """Tests and changelogs last, unless the question is about them.
 
     For architecture, overviews of the longest source files follow the best candidates: the search
     often returns several pieces of one file and misses other main files.
     """
-    if route.intent not in ("flow", "architecture") or not candidates:
+    if route.intent not in ("explain", "flow", "architecture") or not candidates:
         return candidates
     if not ASKS_FOR_TESTS_OR_CHANGES_RE.search(query):
         candidates = sorted(candidates, key=_is_side_file)
-    if route.intent == "flow":
+    if route.intent != "architecture":
         return candidates
 
     best = candidates[:BEST_BEFORE_MAIN_FILES]
