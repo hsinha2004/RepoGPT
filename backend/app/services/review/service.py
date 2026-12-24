@@ -271,6 +271,7 @@ class ReviewService:
             )
             risk_level = result_state.get("risk_level", "low")
             findings = result_state.get("validated_findings", [])
+            not_read = len(result_state.get("failed_files", {}))
             updated = await self.review_repo.update_results(
                 review_id=review_id,
                 status="completed",
@@ -286,7 +287,8 @@ class ReviewService:
                 repo_doc,
                 report_to,
                 "failure" if risk_level in ("high", "critical") else "success",
-                f"Risk {risk_level}, {len(findings)} finding(s)",
+                f"Risk {risk_level}, {len(findings)} finding(s)"
+                + (f", {not_read} file(s) not fully reviewed" if not_read else ""),
             )
             return updated or review_doc
         except Exception as exc:

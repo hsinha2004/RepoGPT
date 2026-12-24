@@ -43,6 +43,7 @@ After updating, rebuild the containers and run `docker compose exec api python -
 - Models on Ollama that think before they answer (Qwen3.5, Granite 4.2) returned empty answers.
 - The last check of a chat answer sometimes failed and cost 13 extra seconds: the model also listed doubtful claims, which nobody used, and was cut off.
 - Reviews with a small local model lost findings or failed when the model's answer had the wrong form. Ollama now enforces the form.
+- **Reviews of long files with a local model missed bugs without a warning.** Ollama cut a prompt that was too long, so the model saw only the last part of the file. Long files are now reviewed in parts, and the review names every line range that was not reviewed.
 - The API downloaded a file on every start and did not start without internet; the file is now part of the image.
 - Rust: a comment or attribute above an item was taken as part of its signature, and public items counted as private.
 - Accepting or rejecting one review finding threw away the text being typed in another.

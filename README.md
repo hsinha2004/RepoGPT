@@ -484,6 +484,8 @@ Reproduce: import the TaskFlow sample, then `make eval REPO_ID=<its id>` and `ma
 
 "Found" means that a finding points at the right lines (±3), not that a person confirmed its text. **Both models raise false alarms:** they reported something in nearly every patch without a bug. Use the findings as hints for a human reviewer, not as a verdict. A larger hosted model (set `LLM_PROVIDER`) has not been measured.
 
+**Long files:** the local model can read about 8,000 tokens at once. RepoGPT reviews a longer change to one file in parts, so a problem that is only visible when two distant parts are read together can be missed. Lines that could not be reviewed are listed in the result.
+
 ---
 
 ## 7. Installation, Reproduction & Operations Guide

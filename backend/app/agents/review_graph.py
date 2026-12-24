@@ -6,6 +6,7 @@ Orchestrates: prepare -> review_files -> validate -> summarize.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from typing import Any, Literal, TypedDict
 
 import structlog
@@ -18,12 +19,19 @@ from app.services.llm.base import ChatMessage, LLMProvider
 from app.services.llm.factory import get_llm_provider, resolve_model_name
 from app.services.llm.structured import extract_json_from_text
 from app.services.redaction.redactor import SecretRedactor
+from app.services.retrieval.context_builder import count_tokens
 from app.services.review.validator import ReviewValidator
 
 logger = structlog.get_logger(__name__)
 
 # A file with many problems needs a longer answer than a chat question.
 REVIEW_MAX_OUTPUT_TOKENS = 4000
+
+# The local model has room for 8,192 tokens, prompt and answer together, and Ollama cuts a longer
+# prompt without an error. So a long file is reviewed in parts.
+# shortcut: fits num_ctx in deploy/ollama/Modelfile, make it a setting when models differ in it.
+LOCAL_PROMPT_TOKENS = 6000
+LOCAL_PART_TOKENS = 3000
 
 REVIEW_SYSTEM_PROMPT = """You are a meticulous senior code reviewer. Review ONE file's changes in a pull request using the
 diff and the repository context provided.
@@ -107,6 +115,9 @@ class UnreadableReplyError(ValueError):
     """The AI answered, but not with a list of findings."""
 
 
+TOO_LONG = "the change is too long for the AI model"
+
+
 def _read_findings(text: str) -> list[dict[str, Any]] | None:
     """The findings in an AI answer; None when there is no list in it."""
     data = extract_json_from_text(text)
@@ -129,6 +140,79 @@ def _numbered(hunk: dict[str, Any]) -> str:
         out.append(f"{number if new_side else '':>5} {raw.rstrip()}")
         number += new_side
     return "\n".join(out) + "\n"
+
+
+def _local_tokens(text: str) -> int:
+    """Tokens for the local model, which reads digit by digit (within 4% of what Ollama counts)."""
+    return count_tokens(text) + sum(c.isdigit() for c in text)
+
+
+def _pieces(hunk: dict[str, Any], limit: int) -> Iterator[dict[str, Any]]:
+    """The hunk in pieces of at most ``limit`` tokens, cut after an empty line where possible."""
+    rows: list[str] = hunk.get("raw_lines", [])
+    old, new, start = int(hunk.get("old_start") or 1), int(hunk.get("new_start") or 1), 0
+    while start < len(rows):
+        end, used = start, 0
+        while end < len(rows):
+            used += _local_tokens(f"{new + end - start:>5} {rows[end]}")
+            if used > limit and end > start:
+                break
+            end += 1
+        if end < len(rows):
+            middle = (start + end) // 2
+            end = next((i for i in range(end, middle, -1) if not rows[i - 1][1:].strip()), end)
+        piece = rows[start:end]
+        old_length = sum(r[:1] in (" ", "-") for r in piece)
+        new_length = sum(r[:1] in (" ", "+") for r in piece)
+        yield {
+            "old_start": old,
+            "old_length": old_length,
+            "new_start": new,
+            "new_length": new_length,
+            "raw_lines": piece,
+        }
+        old, new, start = old + old_length, new + new_length, end
+
+
+def _parts(hunks: list[dict[str, Any]], limit: int) -> list[list[dict[str, Any]]]:
+    """The hunks in groups of at most ``limit`` tokens; a longer hunk is split."""
+    parts: list[list[dict[str, Any]]] = []
+    used = 0
+    for piece in (p for h in hunks for p in _pieces(h, limit)):
+        cost = _local_tokens(_numbered(piece))
+        if not parts or used + cost > limit:
+            parts.append([])
+            used = 0
+        parts[-1].append(piece)
+        used += cost
+    return parts
+
+
+def _line_range(hunks: list[dict[str, Any]]) -> tuple[int, int]:
+    """First and last line in the new file, or in the old one when all of it was deleted."""
+    side = "new" if any(h["new_length"] for h in hunks) else "old"
+    last = hunks[-1]
+    return hunks[0][f"{side}_start"], last[f"{side}_start"] + max(1, last[f"{side}_length"]) - 1
+
+
+def _review_prompt(
+    path: str,
+    hunks: list[dict[str, Any]],
+    contexts: list[dict[str, Any]],
+    symbols: list[dict[str, Any]],
+    static_issues: list[dict[str, Any]],
+) -> str:
+    hunks_text = "\n".join(_numbered(h) for h in hunks)
+
+    user_content = f"File: {path}\n\n<diff>\n{hunks_text}\n</diff>\n\n<changed_symbols>\n{json.dumps(symbols, indent=2)}\n</changed_symbols>\n\n<context>\n{json.dumps(contexts, indent=2)}\n</context>\n"
+    if static_issues:
+        user_content += (
+            f"\n<static_analysis>\n{json.dumps(static_issues, indent=2)}\n</static_analysis>\n"
+        )
+
+    # The diff and signatures come straight from the PR, unredacted. Redaction keeps line
+    # count, so the model's line references still match, and the marker still flags a leak.
+    return SecretRedactor().redact(user_content).redacted_text
 
 
 class ReviewGraphRunner:
@@ -197,6 +281,7 @@ class ReviewGraphRunner:
 
         all_findings: list[dict[str, Any]] = []
         failed_files: dict[str, str] = {}
+        unread = 0  # files of which no part was reviewed
 
         for fd in file_diffs:
             path = fd.get("path", "")
@@ -210,22 +295,23 @@ class ReviewGraphRunner:
                 all_findings.extend(self._heuristic_review(path, hunks))
             else:
                 try:
-                    all_findings.extend(
-                        await self._llm_review_file(
-                            path,
-                            fd,
-                            file_contexts.get(path, []),
-                            file_symbols.get(path, []),
-                            static_issues,
-                        )
+                    findings, missed = await self._llm_review_parts(
+                        path,
+                        hunks,
+                        file_contexts.get(path, []),
+                        file_symbols.get(path, []),
+                        static_issues,
                     )
+                    all_findings.extend(findings)
+                    if missed:
+                        failed_files[path] = missed
                 except UnreadableReplyError as exc:
-                    logger.warning("llm_review_unreadable", path=path, reason=str(exc))
                     failed_files[path] = str(exc)
+                    unread += 1
             # After the AI's findings: for the same problem its explanation is kept.
             all_findings.extend(self._static_findings(path, static_issues))
 
-        if failed_files and len(failed_files) == sum(1 for fd in file_diffs if fd.get("hunks")):
+        if unread and unread == sum(1 for fd in file_diffs if fd.get("hunks")):
             raise UpstreamError(
                 "The AI model's answers could not be read, so nothing was reviewed. Try again, "
                 "or use a stronger model.",
@@ -409,6 +495,47 @@ class ReviewGraphRunner:
 
         return findings
 
+    async def _llm_review_parts(
+        self,
+        path: str,
+        hunks: list[dict[str, Any]],
+        contexts: list[dict[str, Any]],
+        symbols: list[dict[str, Any]],
+        static_issues: list[dict[str, Any]],
+    ) -> tuple[list[dict[str, Any]], str]:
+        """Findings for one file, and which lines were not reviewed ("" when all were).
+
+        Raises UnreadableReplyError when no part could be reviewed.
+        """
+        parts = [hunks]
+        if getattr(self.llm, "name", "") == "ollama":
+            prompt = _review_prompt(path, hunks, contexts, symbols, static_issues)
+            if _local_tokens(REVIEW_SYSTEM_PROMPT + prompt) > LOCAL_PROMPT_TOKENS:
+                parts = _parts(hunks, LOCAL_PART_TOKENS)
+
+        findings: list[dict[str, Any]] = []
+        missed: list[str] = []
+        for part in parts:
+            first, last = _line_range(part)
+            here = {"symbols": symbols, "static_issues": static_issues}
+            if len(parts) > 1:
+                here = {
+                    key: [i for i in items if i["start_line"] <= last and i["end_line"] >= first]
+                    for key, items in here.items()
+                }
+            try:
+                findings += await self._llm_review_file(path, {"hunks": part}, contexts, **here)
+            except UnreadableReplyError as exc:
+                logger.warning(
+                    "llm_review_unreadable", path=path, lines=[first, last], reason=str(exc)
+                )
+                if len(parts) == 1:
+                    raise
+                missed.append(f"lines {first}-{last}: {exc}")
+        if len(missed) == len(parts):
+            raise UnreadableReplyError("; ".join(missed))
+        return findings, "; ".join(missed)
+
     async def _llm_review_file(
         self,
         path: str,
@@ -422,17 +549,20 @@ class ReviewGraphRunner:
         Raises UnreadableReplyError when the answer cannot be used: a file that was not reviewed
         must never look like a file without problems.
         """
-        hunks_text = "\n".join(_numbered(h) for h in file_diff.get("hunks", []))
-
-        user_content = f"File: {path}\n\n<diff>\n{hunks_text}\n</diff>\n\n<changed_symbols>\n{json.dumps(symbols, indent=2)}\n</changed_symbols>\n\n<context>\n{json.dumps(contexts, indent=2)}\n</context>\n"
-        if static_issues:
-            user_content += (
-                f"\n<static_analysis>\n{json.dumps(static_issues, indent=2)}\n</static_analysis>\n"
-            )
-
-        # The diff and signatures come straight from the PR, unredacted. Redaction keeps line
-        # count, so the model's line references still match, and the marker still flags a leak.
-        user_content = SecretRedactor().redact(user_content).redacted_text
+        is_local = getattr(self.llm, "name", "") == "ollama"
+        hunks = file_diff.get("hunks", [])
+        user_content = _review_prompt(path, hunks, contexts, symbols, static_issues)
+        size = _local_tokens(REVIEW_SYSTEM_PROMPT + user_content) if is_local else 0
+        while size > LOCAL_PROMPT_TOKENS:
+            # The change itself matters most; the most useful context comes first in its list.
+            if contexts:
+                contexts = contexts[:-1]
+            elif symbols:
+                symbols = symbols[:-1]
+            else:
+                raise UnreadableReplyError(TOO_LONG)
+            user_content = _review_prompt(path, hunks, contexts, symbols, static_issues)
+            size = _local_tokens(REVIEW_SYSTEM_PROMPT + user_content)
 
         messages = [
             ChatMessage(role="system", content=REVIEW_SYSTEM_PROMPT),
@@ -443,7 +573,7 @@ class ReviewGraphRunner:
         # fail the review, not report "no findings". Only unreadable output is skipped.
         problem = ""
         # A small local model drifts from a form that is only described, so Ollama enforces it.
-        form = LocalFindings if getattr(self.llm, "name", "") == "ollama" else None
+        form = LocalFindings if is_local else None
         for _attempt in range(2):
             try:
                 resp = await self.llm.complete(
@@ -457,6 +587,9 @@ class ReviewGraphRunner:
                 raise UnreadableReplyError(
                     "the AI's answer was not in the expected format"
                 ) from exc
+            if is_local and resp.usage.prompt_tokens < 0.7 * size:
+                # This model has less room than ours, and Ollama cut the prompt.
+                raise UnreadableReplyError(TOO_LONG)
             if resp.finish_reason in ("length", "max_tokens"):
                 problem = "the AI's answer was cut off"
                 continue
@@ -534,7 +667,7 @@ class ReviewGraphRunner:
             f"- **Total Actionable Findings:** {len(findings)}",
         ]
         if failed_files:
-            names = ", ".join(f"`{p}`" for p in failed_files)
+            names = ", ".join(f"`{p}` ({why})" for p, why in failed_files.items())
             summary_lines.append(f"- **Not reviewed ({len(failed_files)}):** {names}")
 
         if findings:

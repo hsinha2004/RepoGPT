@@ -116,6 +116,8 @@ Results with a local model (24 December 2026, all 20 patches, same steps as a re
 | `repogpt-qwen3.5` (Qwen3.5 4B, current) | 88% (14/16) | 63% (10/16) | 81% | 36 | 4 of 4 | 177 s |
 | `repogpt-coder` (Qwen2.5-Coder 3B, before) | 81% (13/16) | 63% (10/16) | 81% | 16 | 3 of 4 | 81 s |
 
+The Qwen3.5 run was repeated on the same day, after long files began to be reviewed in parts: the same recall, strict recall and precision, with 32 findings, 3 of 4 clean patches flagged and 141 s. The model's answers differ a little from run to run. No patch of this set is long enough to be split.
+
 A bug counts as found when a finding points at its lines; nobody has checked by hand that the text describes the bug. Both models report something in nearly every patch without a bug. A second step in which the model judges its own findings was tried: it removed the false alarms, but also most of the real bugs (6 of 16 found), so it is not used.
 
 Without a model, the rule-based offline reviewer finds the 6 bugs of the first version of the set. Its patterns were written for them, so this only shows that the pipeline works, not how good reviews are.

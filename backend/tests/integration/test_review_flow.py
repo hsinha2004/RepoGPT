@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from types import SimpleNamespace
 from typing import Any
 
@@ -12,7 +13,7 @@ import pytest
 import respx
 from bson import ObjectId
 
-from app.agents.review_graph import ReviewGraphRunner
+from app.agents.review_graph import ReviewGraphRunner, _local_tokens
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.db.repositories.files import FileRepository
@@ -158,6 +159,84 @@ async def test_unreadable_answers_are_not_reported_as_clean(
     doc = await service(tmp_path, broken).create_review_from_diff(REPO, USER, DIFF)
     assert doc["status"] == "failed"
     assert "could not be read" in doc["error"]
+
+
+class LocalLLM:
+    """Like Ollama: reads ``room`` tokens and cuts a longer prompt without an error."""
+
+    name = "ollama"
+
+    def __init__(self, room: int = 8192, unreadable: str = "nothing") -> None:
+        self.room, self.unreadable = room, unreadable
+        self.read: list[str] = []
+
+    async def complete(self, messages: list[Any], **_: Any) -> Any:
+        prompt = messages[1].content
+        size = _local_tokens(messages[0].content + prompt)
+        if size > self.room:
+            size = self.room // 2
+        else:
+            self.read.append(prompt)
+        bug = re.search(r"^ *(\d+) \+.*letmein", prompt, re.M)
+        found = [finding(start_line=int(bug[1]), end_line=int(bug[1]))] if bug else []
+        text = "Sorry." if self.unreadable in prompt else json.dumps(found)
+        return SimpleNamespace(
+            text=text, finish_reason="stop", usage=SimpleNamespace(prompt_tokens=size)
+        )
+
+
+def long_diff(functions: int = 80) -> str:
+    """A new file of 8 lines per function, with a bug in the first one."""
+    lines = ['if password == "letmein": ok = True']
+    for i in range(functions):
+        lines += [f"def total_{i}(orders, month):", "    total = 0.0", "    for order in orders:"]
+        lines += ['        if order["paid"] and order["month"] == month:']
+        lines += ['            total += order["amount"]', "    return round(total, 2)", "", ""]
+    added = "".join(f"+{line}\n" for line in lines)
+    return f"--- /dev/null\n+++ b/long.py\n@@ -0,0 +1,{len(lines)} @@\n{added}"
+
+
+async def test_a_long_file_is_reviewed_in_parts(db: FakeDatabase, tmp_path: Any) -> None:
+    """Ollama cut a file of 725 lines to its last quarter; the review said low risk."""
+    llm = LocalLLM()
+    doc = await service(tmp_path, llm).create_review_from_diff(REPO, USER, long_diff())
+    assert doc["status"] == "completed", doc["error"]
+    assert [f["start_line"] for f in doc["findings"] if f["origin"] == "llm"] == [1]
+    assert "Not reviewed" not in doc["summary"]
+    assert len(llm.read) > 1
+    # The model saw every line once, with its number in the whole file.
+    seen = [int(n) for p in llm.read for n in re.findall(r"^ *(\d+) \+", p, re.M)]
+    assert seen == list(range(1, 642))
+    # A part starts with a function, not in the middle of one.
+    assert all(re.search(r"@@\n +\d+ \+(def|if|$)", p, re.M) for p in llm.read)
+
+
+async def test_a_part_that_was_not_reviewed_is_named(db: FakeDatabase, tmp_path: Any) -> None:
+    llm = LocalLLM(unreadable="def total_79(")
+    doc = await service(tmp_path, llm).create_review_from_diff(REPO, USER, long_diff())
+    assert doc["status"] == "completed"
+    assert [f["start_line"] for f in doc["findings"] if f["origin"] == "llm"] == [1]
+    error = doc["file_walkthrough"][0]["error"]
+    assert re.fullmatch(r"Not reviewed: lines \d+-641: the AI's answer was not .*", error), error
+    assert "Not reviewed (1):** `long.py` (lines " in doc["summary"]
+
+
+async def test_a_prompt_cut_by_the_model_is_not_reported_as_clean(
+    db: FakeDatabase, tmp_path: Any
+) -> None:
+    too_long = "the change is too long for the AI model"
+    # A model with less room than ours reads only the short last part.
+    small = LocalLLM(room=2048)
+    doc = await service(tmp_path, small).create_review_from_diff(REPO, USER, long_diff())
+    error = doc["file_walkthrough"][0]["error"]
+    assert error.startswith("Not reviewed: lines 1-"), error
+    assert error.count(too_long) >= 3
+    assert len(small.read) == 1
+
+    # One line that is too long can not be split.
+    huge = f"--- a/other.py\n+++ b/other.py\n@@ -1,1 +1,1 @@\n-x = 1\n+x = '{'ab ' * 9000}'\n"
+    doc = await service(tmp_path, LocalLLM()).create_review_from_diff(REPO, USER, huge)
+    assert doc["file_walkthrough"][0]["error"] == f"Not reviewed: lines 1-1: {too_long}."
 
 
 async def test_uploaded_patch_is_stored_without_secrets_and_then_removed(
