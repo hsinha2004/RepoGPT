@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import Awaitable
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any
 
 import structlog
@@ -12,6 +14,7 @@ import structlog
 from app.core.config import Settings
 from app.schemas.retrieval import RankScores, RetrievedChunk, RouteResult
 from app.services.chat.confidence import candidate_relevance
+from app.services.ingestion.filter import classify_file_kind
 from app.services.retrieval.fusion import FusedCandidate, reciprocal_rank_fusion
 
 if TYPE_CHECKING:
@@ -22,6 +25,15 @@ logger = structlog.get_logger(__name__)
 # The user's own question counts double against the extra queries made from it.
 EXTRA_QUERY_WEIGHT = 0.5
 GRAPH_WEIGHT = 0.8
+# Architecture questions: overviews of this many main files follow the best candidates.
+MAIN_FILES = 3
+BEST_BEFORE_MAIN_FILES = 5
+CHANGELOG_RE = re.compile(
+    r"(changelog|changes|history|news|releases?|release[-_]notes)(\.(md|rst|txt))?$", re.I
+)
+ASKS_FOR_TESTS_OR_CHANGES_RE = re.compile(
+    r"\b(tests?|tested|testing|changelog|changed|releases?|version)\b", re.I
+)
 WARNINGS = {
     "bm25_results": "Keyword search is not available right now, so results may be worse.",
     "vector_results": "Meaning search is not available right now, so only exact words were matched.",
@@ -210,6 +222,48 @@ async def rerank(
         c.rerank_score = round(float(score), 4)
     top.sort(key=lambda c: c.rerank_score or 0.0, reverse=True)
     return top + rest, []
+
+
+def _is_side_file(chunk: RetrievedChunk) -> bool:
+    """Tests and lists of changes mention everything and explain little."""
+    return classify_file_kind(chunk.path, chunk.language) == "test" or bool(
+        CHANGELOG_RE.match(PurePosixPath(chunk.path).name)
+    )
+
+
+async def arrange_for_intent(
+    retrieval: RetrievalService,
+    targets: list[SearchTarget],
+    route: RouteResult,
+    query: str,
+    candidates: list[RetrievedChunk],
+) -> list[RetrievedChunk]:
+    """Flow and architecture questions: tests and changelogs last, unless the question is about them.
+
+    For architecture, overviews of the longest source files follow the best candidates: the search
+    often returns several pieces of one file and misses other main files.
+    """
+    if route.intent not in ("flow", "architecture") or not candidates:
+        return candidates
+    if not ASKS_FOR_TESTS_OR_CHANGES_RE.search(query):
+        candidates = sorted(candidates, key=_is_side_file)
+    if route.intent == "flow":
+        return candidates
+
+    best = candidates[:BEST_BEFORE_MAIN_FILES]
+    have = {(c.repo_id, c.path) for c in best}
+    cards: list[RetrievedChunk] = []
+    for target in targets:
+        cards += [
+            _chunk(doc, target, str(doc["_id"]))
+            for doc in await retrieval.chunk_repo.longest_file_cards(target.repo_id)
+            if target.holds(doc["path"])
+            and (target.repo_id, doc["path"]) not in have
+            and classify_file_kind(doc["path"], doc.get("language") or "") == "code"
+        ][: max(1, MAIN_FILES // len(targets))]
+    cards = cards[:MAIN_FILES]
+    added = {c.chunk_id for c in cards}
+    return best + cards + [c for c in candidates[len(best) :] if c.chunk_id not in added]
 
 
 async def evidence_is_weak(

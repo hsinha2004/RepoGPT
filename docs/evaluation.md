@@ -77,6 +77,7 @@ Evaluated across 20 changes to TaskFlow (`eval/patches/*.patch`): 16 with one se
 | **`eval/patches/expected.yaml`** | Changes to TaskFlow | 20 patches | 16 with one bug each (security, bugs, error handling, performance, concurrency, contract) in Python, Go, TypeScript and Java; 4 without a bug |
 | **`pallets_flask.yaml`**, **`encode_httpx.yaml`**, **`gorilla_mux.yaml`** | Flask, HTTPX, gorilla/mux | 14 questions each | locate, explain, flow, architecture, dependency. Use `hybrid` only: the reranker was trained on these three repositories |
 | **`eval/question_types.yaml`** | Ten other projects | 155 questions | Only the question type (section 5.7); no answers or expected files |
+| **`eval/flow_questions.yaml`** | Starlette, Click, TanStack query-core, BurntSushi/toml | 32 questions | flow (24), architecture (8), written before the search was changed (section 5.8) |
 
 ---
 
@@ -325,7 +326,48 @@ Only the `held_out` row is a fair measure: the mistakes in all other rows were r
 
 The search is a little better and the answers are at least not worse. A difference of 3 answers can be chance.
 
-### 5.8 Questions from your own users
+### 5.8 Search for flow and architecture questions, 24 December 2026
+
+These two types were the weakest on unknown projects. Reading the mistakes on the known questions showed why: tests and changelogs took places among the 8 sources, and for architecture questions the search returned several pieces of one file and missed other main files.
+
+**What changed** (`arrange_for_intent` in `candidates.py`), only for these two types:
+
+1. Tests and changelogs go behind the other results, unless the question is about them.
+2. For architecture, overviews of the 3 longest source files that are missing take places 6 to 8.
+
+The AI still gets at most 8 sources. The extra time is about 1 ms.
+
+**How it was tested.** The known questions (TaskFlow, requests, Flask, HTTPX, mux) were read while the change was made, so they look too good. The 32 fair questions in `eval/flow_questions.yaml` were written and frozen before. Only their scores were looked at, never a single mistake.
+
+| Needed files among the sources given to the AI | Before | After |
+|---|---|---|
+| Flow, known (22) | 0.79 | 0.84 |
+| Architecture, known (9) | 0.74 | 0.94 |
+| Flow, fair (24) | 0.81 | 0.85 |
+| Architecture, fair (8) | 0.51 | 0.60 |
+
+The share of needed names (functions, classes) in the sources is unchanged on the fair questions (0.78). On the known ones it went from 0.84 to 0.87 for flow, and from 0.92 to 0.87 for architecture.
+
+The sources differ for 27 questions. The local model answered each of these twice with the old and twice with the new sources:
+
+| Correct answers | Before | After |
+|---|---|---|
+| Known questions (17) | 25 of 34 | 29 of 34 |
+| Fair questions (10) | 14 of 20 | 15 of 20 |
+| Together (27) | 39 of 54 | **44 of 54** |
+| Median time to write the answer | 8.9 s | 7.9 s |
+
+Five questions got better, one got worse and 21 stayed the same. This is a small step, and it can still be chance. Asked again with the same sources, the model's verdict changed for only 2 of 43 questions.
+
+**Tried and dropped: following function calls.** The search also added functions that the code it found calls, two steps deep. With 4 more sources (12 in total), the known questions looked much better (flow files 0.97), but on the 32 fair questions correct answers fell from 19 to 15. When these functions replaced the weakest sources instead, the needed names in the fair sources fell from 0.78 to 0.72. The drop from 19 to 15 can be chance too, but the fair questions showed no gain. Questions that were read during the work promise too much.
+
+**Limits**
+
+- The fair questions chose between three versions of the change, so they are a little less fair now.
+- Three of the four fair projects are published packages with almost no tests, so step 1 could hardly show an effect there.
+- The same AI assistant wrote the questions and the change.
+
+### 5.9 Questions from your own users
 
 A thumbs-down on an answer can name the files with the right answer. These questions form their own benchmark of that repository:
 

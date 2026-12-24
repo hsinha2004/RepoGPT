@@ -1,0 +1,46 @@
+# 32 questions about how code works together, to compare two versions of the search (docs/evaluation.md 5.8).
+# An AI assistant wrote and froze them before it changed the search. It made the change as well, so it knew the questions.
+# Only the scores were looked at (for three versions of the change), never single mistakes. Keep it that way.
+# files: where the answer is, as named in the published package. must_mention: words a right answer contains.
+projects:
+  starlette: Starlette 1.11.2 (Python package)
+  click: Click 8.5.1 (Python package)
+  query-core: "@tanstack/query-core 5.108.9 (npm package, folder src)"
+  toml: github.com/BurntSushi/toml v1.6.0 (Go module)
+questions:
+  # starlette
+  - {project: starlette, type: flow, question: "What happens step by step when a request comes in, until the endpoint function runs?", files: ["starlette/applications.py", "starlette/routing.py"], must_mention: ["middleware_stack", "build_middleware_stack", "matches", "handle", "request_response"]}
+  - {project: starlette, type: flow, question: "How does an HTTPException raised in an endpoint become a response?", files: ["starlette/_exception_handler.py", "starlette/middleware/exceptions.py"], must_mention: ["wrap_app_handling_exceptions", "_lookup_exception_handler", "http_exception", "ExceptionMiddleware"]}
+  - {project: starlette, type: flow, question: "What happens inside BaseHTTPMiddleware after dispatch calls call_next?", files: ["starlette/middleware/base.py"], must_mention: ["recv_stream", "task_group", "_StreamingResponse", "body_stream"]}
+  - {project: starlette, type: flow, question: "How does StaticFiles turn the path of a URL into a file response?", files: ["starlette/staticfiles.py"], must_mention: ["get_path", "get_response", "lookup_path", "file_response"]}
+  - {project: starlette, type: flow, question: "How is an uploaded form read from the request and split into fields and files?", files: ["starlette/requests.py", "starlette/formparsers.py"], must_mention: ["_get_form", "MultiPartParser", "parse", "on_part_data", "UploadFile"]}
+  - {project: starlette, type: flow, question: "When does a background task run, and how is it started after the response?", files: ["starlette/responses.py", "starlette/background.py"], must_mention: ["background", "BackgroundTasks", "run_in_threadpool"]}
+  - {project: starlette, type: architecture, question: "What are the main parts of Starlette and what is each responsible for?", files: ["starlette/applications.py", "starlette/routing.py", "starlette/requests.py", "starlette/responses.py"], must_mention: ["Starlette", "Router", "Request", "Response", "middleware"]}
+  - {project: starlette, type: architecture, question: "How are the middleware layers arranged around the router?", files: ["starlette/applications.py", "starlette/middleware/errors.py", "starlette/middleware/exceptions.py"], must_mention: ["ServerErrorMiddleware", "user_middleware", "ExceptionMiddleware", "build_middleware_stack"]}
+  # click
+  - {project: click, type: flow, question: "What happens step by step when a command is started from the terminal, until its callback runs?", files: ["click/core.py"], must_mention: ["main", "make_context", "parse_args", "invoke"]}
+  - {project: click, type: flow, question: "How does a group find and run the right subcommand?", files: ["click/core.py"], must_mention: ["resolve_command", "get_command", "make_context", "invoked_subcommand"]}
+  - {project: click, type: flow, question: "In which order does an option look for its value: command line, environment variable, default, prompt?", files: ["click/core.py"], must_mention: ["consume_value", "value_from_envvar", "lookup_default", "get_default", "prompt_for_value"]}
+  - {project: click, type: flow, question: "How does the raw text of an option become the Python value that the function receives?", files: ["click/core.py", "click/types.py"], must_mention: ["handle_parse_result", "process_value", "type_cast_value", "convert"]}
+  - {project: click, type: flow, question: "What happens when the user presses Tab for shell completion?", files: ["click/shell_completion.py", "click/core.py"], must_mention: ["_main_shell_completion", "shell_complete", "get_completion_class", "get_completions"]}
+  - {project: click, type: flow, question: "How does a wrong option value end up as an error message and an exit code?", files: ["click/core.py", "click/exceptions.py", "click/types.py"], must_mention: ["BadParameter", "UsageError", "show", "exit_code"]}
+  - {project: click, type: architecture, question: "How is Click divided into modules?", files: ["click/core.py", "click/decorators.py", "click/types.py", "click/parser.py"], must_mention: ["core", "decorators", "types", "parser", "termui"]}
+  - {project: click, type: architecture, question: "How do Context, Command, Group, Option and Argument relate to each other?", files: ["click/core.py"], must_mention: ["Parameter", "Command", "Context", "parent"]}
+  # query-core
+  - {project: query-core, type: flow, question: "What happens when fetchQuery is called, until the data is in the cache?", files: ["src/queryClient.ts", "src/query.ts", "src/queryCache.ts"], must_mention: ["build", "isStaleByTime", "fetch", "setData"]}
+  - {project: query-core, type: flow, question: "How does a failed request get retried?", files: ["src/retryer.ts", "src/query.ts"], must_mention: ["createRetryer", "failureCount", "retryDelay", "shouldRetry", "sleep"]}
+  - {project: query-core, type: flow, question: "What happens after invalidateQueries is called?", files: ["src/queryClient.ts", "src/query.ts"], must_mention: ["notifyManager", "findAll", "invalidate", "refetchQueries"]}
+  - {project: query-core, type: flow, question: "How does the window getting focus lead to a refetch?", files: ["src/focusManager.ts", "src/queryClient.ts", "src/queryCache.ts", "src/query.ts"], must_mention: ["focusManager", "onFocus", "shouldFetchOnWindowFocus", "refetch"]}
+  - {project: query-core, type: flow, question: "What happens step by step when a mutation is executed?", files: ["src/mutation.ts", "src/mutationObserver.ts"], must_mention: ["onMutate", "mutationFn", "onSuccess", "onSettled", "createRetryer"]}
+  - {project: query-core, type: flow, question: "How does a change in the state of a query reach its observers?", files: ["src/query.ts", "src/queryObserver.ts", "src/notifyManager.ts"], must_mention: ["dispatch", "onQueryUpdate", "updateResult", "notifyManager"]}
+  - {project: query-core, type: architecture, question: "What are the main building blocks of the query core and how do they fit together?", files: ["src/queryClient.ts", "src/queryCache.ts", "src/query.ts", "src/queryObserver.ts"], must_mention: ["QueryClient", "QueryCache", "Query", "QueryObserver", "MutationCache"]}
+  - {project: query-core, type: architecture, question: "How is the code for mutations organised compared to the code for queries?", files: ["src/mutation.ts", "src/mutationCache.ts", "src/query.ts", "src/queryCache.ts"], must_mention: ["MutationCache", "MutationObserver", "QueryCache", "Removable"]}
+  # toml
+  - {project: toml, type: flow, question: "What happens when Decode is called, until the fields of the struct are filled?", files: ["decode.go", "parse.go"], must_mention: ["parse", "unify", "unifyStruct", "MetaData"]}
+  - {project: toml, type: flow, question: "How does the text of a TOML file become tokens and then a map?", files: ["lex.go", "parse.go"], must_mention: ["lex", "nextItem", "topLevel", "setValue"]}
+  - {project: toml, type: flow, question: "How is a Go struct written out as TOML text?", files: ["encode.go"], must_mention: ["Encode", "safeEncode", "eStruct", "eTable", "writeKeyValue"]}
+  - {project: toml, type: flow, question: "How does a syntax error in the file reach the caller with a line number?", files: ["parse.go", "lex.go", "error.go"], must_mention: ["ParseError", "Position", "recover", "itemError"]}
+  - {project: toml, type: flow, question: "How are the keys of the file matched with the fields of a struct?", files: ["decode.go", "type_fields.go"], must_mention: ["unifyStruct", "cachedTypeFields", "typeFields", "EqualFold"]}
+  - {project: toml, type: flow, question: "How do table headers and dotted keys become nested maps while parsing?", files: ["parse.go"], must_mention: ["topLevel", "addContext", "addImplicitContext", "setValue"]}
+  - {project: toml, type: architecture, question: "How is the library split into lexer, parser, decoder and encoder?", files: ["lex.go", "parse.go", "decode.go", "encode.go"], must_mention: ["lexer", "parser", "Decoder", "Encoder"]}
+  - {project: toml, type: architecture, question: "What are the main types of this package and what is each responsible for?", files: ["decode.go", "encode.go", "meta.go"], must_mention: ["Decoder", "Encoder", "MetaData", "Primitive"]}

@@ -118,7 +118,7 @@ stateDiagram-v2
 1. **`contextualize`**: Turns a follow-up question into one that can be understood alone.
 2. **`route`**: Finds the intent (`locate`, `explain`, `flow`, `architecture`, `dependency`, `config`, `general`, `out_of_scope`) and the search strategy.
 3. **`retrieve`**, **`graph_expand`**, **`rerank`**: Collect candidate chunks, add neighbours from the dependency graph where useful, and sort them.
-4. **`assess`**: Builds the context (at most 6,000 tokens) and checks whether the evidence fits the question. The threshold is explained in the README, section on confidence.
+4. **`assess`**: For flow and architecture questions, moves tests and changelogs behind the other results; architecture questions also get overviews of the longest source files. Then builds the context (at most 8 sources and 6,000 tokens) and checks whether the evidence fits the question. The threshold is explained in the README, section on confidence.
 5. **`reformulate`**: If the evidence is weak, searches once more with a new query.
 6. **`generate`**: Streams the Markdown answer with `[S#]` citations.
 7. **`verify`**: Removes citations that point to no retrieved source.

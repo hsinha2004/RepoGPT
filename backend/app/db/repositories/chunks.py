@@ -99,6 +99,17 @@ class ChunkRepository:
         ).limit(limit)
         return await cursor.to_list(length=limit)
 
+    async def longest_file_cards(
+        self, repo_id: str | ObjectId, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        """File cards of the files with the most lines."""
+        cursor = (
+            self._col.find({"repo_id": str(repo_id), "chunk_type": "file_card"})
+            .sort("end_line", -1)
+            .limit(limit)
+        )
+        return await cursor.to_list(length=limit)
+
     async def get_chunks_for_files(
         self,
         repo_id: str | ObjectId,

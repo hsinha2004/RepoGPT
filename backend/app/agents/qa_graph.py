@@ -29,6 +29,7 @@ from app.services.llm.prompts.templates import (
 from app.services.retrieval.candidates import (
     SearchTarget,
     add_graph_neighbours,
+    arrange_for_intent,
     evidence_is_weak,
     find_candidates,
     rerank,
@@ -355,12 +356,14 @@ class QAGraphRunner:
         )
         targets = self._targets(state)
         chosen = [t.paths for t in targets]
+        q = state.get("standalone_question") or state["question"]
+        route = RouteResult(**state["route"])
+        candidates = await arrange_for_intent(self.retrieval, targets, route, q, candidates)
         context, selected = self.context_builder.build_context(
             candidates,
             repo_names={t.repo_id: t.name for t in targets} if len(targets) > 1 else None,
             few_files=all(p is not None and len(p) < 3 for p in chosen),
         )
-        q = state.get("standalone_question") or state["question"]
         return {
             "insufficient": await evidence_is_weak(self.retrieval, self.settings, q, selected),
             "context": context.removeprefix("<sources>\n").removesuffix("\n</sources>"),

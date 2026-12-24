@@ -15,6 +15,7 @@ from app.schemas.retrieval import SearchRequest, SearchResponse
 from app.services.retrieval.candidates import (
     SearchTarget,
     add_graph_neighbours,
+    arrange_for_intent,
     find_candidates,
     rerank,
 )
@@ -113,6 +114,7 @@ class RetrievalService:
             lap("rerank", t)
 
         t = time.perf_counter()
+        candidates = await arrange_for_intent(self, [target], route, request.query, candidates)
         context_xml, selected = self.context_builder.build_context(candidates)
         lap("context", t)
 
