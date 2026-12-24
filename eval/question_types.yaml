@@ -1,0 +1,173 @@
+# Questions with their type, to measure how well the app recognises the type (test_router.py).
+# The local model (Qwen3.5 4B) wrote them for ten projects; names of people and unclear questions were removed. An
+# AI assistant, not a person, then checked every type, before any rule was tried on them.
+# The same assistant wrote the rules, so it had seen all questions once. Many name files that do not exist: only the wording counts.
+#   dev:       may be read and used to improve the rules
+#   held_out:  only its score may be looked at, never its mistakes. Otherwise it stops being a fair test.
+dev:
+  # Django
+  - {type: locate, question: "Hey, where exactly in the code do we find the logic for rendering custom email templates?"}
+  - {type: locate, question: "I'm trying to figure out which view function handles the admin user registration flow."}
+  - {type: locate, question: "Is `django.contrib.auth`'s password hashing implementation actually located inside the `password_hash.py` file or somewhere else?"}
+  - {type: explain, question: "Hey, I'm trying to get `django.contrib.auth.models.User` to save a custom field without it hitting the db twice, why does the proxy model override that?"}
+  - {type: explain, question: "Could someone clarify what exactly the `Formsets` class does in forms/views.py when processing multiple forms at once?"}
+  - {type: explain, question: "What's the reasoning behind using `settings.CORS_ALLOWED_ORIGINS` as an admin option for CORS handling instead of just setting it globally?"}
+  - {type: flow, question: "Hey, I'm tracing how Django loads settings from `settings.py` down to the WSGI handler; can you walk me through the exact execution flow?"}
+  - {type: config, question: "Yo, does anyone know if I should modify `conf.py` first or `setup.cfg` before running migrations to get Django's database setup right?"}
+  - {type: architecture, question: "I'm trying to get my head around how Django actually fits together as one big system rather than just the model files I've been looking at."}
+  - {type: architecture, question: "Hey, could you point me toward a good overview of the actual folder structure and what the heavy lifter modules like wsgi.py do?"}
+  - {type: architecture, question: "Just curious about the overall tech stack since I know the main parts but don't fully grasp how all those different tools talk to each other."}
+  - {type: dependency, question: "Hey does the auth app actually pull anything extra when using **user_model.py**?"}
+  - {type: dependency, question: "Which files in **core.management.commands** are calling **collectstatic**?"}
+  - {type: config, question: "Hey, have you figured out how to initialize the new virtualenv in the root directory yet?"}
+  - {type: config, question: "What's the best way to configure those Django env vars so I don't hardcode secrets in git?"}
+  # Express
+  - {type: locate, question: "Hey, I'm trying to find where the route middleware registration actually happens in Express?"}
+  - {type: locate, question: "Where exactly is the request handler logic defined? I can't seem to locate it."}
+  - {type: locate, question: "Yo, did someone move the body parsing config out of lib/ or is it still sitting there?"}
+  - {type: explain, question: "Is there a specific reason why `express.static` uses the `acceptRanges` option instead of just serving files as-is?"}
+  - {type: explain, question: "Does the built-in error handler need to be registered with `app.use()` or is that something custom frameworks do?"}
+  - {type: flow, question: "Hey, I'm trying to trace how a middleware gets attached to an app instance, can you walk me through the setup process?"}
+  - {type: flow, question: "So if I want to debug request handling for vhost routes, what steps do I need to follow from the router module to the actual handler execution?"}
+  - {type: flow, question: "Whoa, I saw `router.js` being imported from `lib`, but how does the lifecycle flow from initialization down to the final response sending?"}
+  - {type: architecture, question: "I'm still confused about how `server.js` ties everything from the config files to the database models."}
+  - {type: dependency, question: "Can someone point out which file actually calls `lib/session/store.js` to initialize the session store?"}
+  - {type: dependency, question: "I'm trying to figure out what specific module dependency `src/config/database.js` is pulling in for the pool setup."}
+  - {type: config, question: "What's the best way to initialize and install the Express server dependencies before I start coding?"}
+  - {type: config, question: "Hey, which environment variables do we need to set up in `.env` to run the app on production?"}
+  - {type: config, question: "Is there a specific Docker Compose file or deployment script for hosting this Express instance?"}
+  # Redis
+  - {type: locate, question: "Where is the code that handles `dictExpand` so I can start tweaking it?"}
+  - {type: locate, question: "Hey, does anyone know which file contains the `server.c` main loop logic?"}
+  - {type: locate, question: "I'm trying to find where `redisModule_Call` gets initialized in `module.c`."}
+  - {type: explain, question: "Hey does anyone know what `sdiffstrings` actually returns compared to the older diff functions?"}
+  - {type: explain, question: "Since Redis 6, what is the purpose of the optional `skipemptysubdirs` flag in `rmdir`?"}
+  - {type: explain, question: "I'm confused why the main loop in `dict.c` uses a linear scan instead of a hash map for iteration."}
+  - {type: flow, question: "Hey, I'm trying to trace the memory allocator flow from redis-server.c back to zmalloc.c but my head is spinning about where all the calls go."}
+  - {type: flow, question: "Could someone walk me through the init sequence in redis.conf so I know exactly which files I should be looking at first to debug this crash?"}
+  - {type: flow, question: "I need to understand how commands propagate from the client to the server side, specifically tracing the path from networkIO.c into the main event loop and eventually hitting my handler."}
+  - {type: architecture, question: "Is there a high-level overview doc somewhere that explains what these top-level modules are actually supposed to do?"}
+  - {type: dependency, question: "Hey, I'm trying to figure out which module actually depends on `redis/cluster.c` so I can track down the dependency."}
+  - {type: dependency, question: "Quick question: does `axelrod.h` or any other network package import `rdb.h`, or is it only linked statically?"}
+  - {type: dependency, question: "Just checking if `server.h` pulls in any of the ACL modules directly, because I don't see the include statements."}
+  - {type: config, question: "Hey, have I got the right `redis.conf` settings for my latest Docker compose setup?"}
+  - {type: config, question: "Does running `make install` automatically set any critical environment variables for production?"}
+  # Celery
+  - {type: locate, question: "Haha so where exactly is the `beat` scheduler logic defined? I'm looking through `celery/worker/main.py` but can't find it."}
+  - {type: locate, question: "I need to find out which file actually handles the Redis connection pooling, does it live in `celery/backends/redis.py`?"}
+  - {type: locate, question: "Can anyone point me to the specific class that registers tasks? Is it in `celery/apps/__init__.py` or somewhere deeper?"}
+  - {type: explain, question: "hey, I'm trying to wrap my head around how the `Celery Worker` decides which queue to pull from when multiple brokers are configured - what's the actual logic there?"}
+  - {type: explain, question: "quick question on the serializer selection mechanism in `celery.application.Celery`, why does it default to JSON instead of pickle and how exactly is that choice baked in?"}
+  - {type: explain, question: "what if i'm confused about the difference between a real worker process and a beat task, specifically how does `beat` know which worker group to send a periodic job to?"}
+  - {type: config, question: "Hey does anyone know if I need to override any config in celery_app.py before actually starting the worker?"}
+  - {type: flow, question: "Just tracing how a task moves from my entry_point.py through the broker to where it gets executed on the node."}
+  - {type: flow, question: "I'm trying to figure out the exact lifecycle of a result object, does it flow back through the database or just stay in memory?"}
+  - {type: locate, question: "Hey, can you point me to where Celery actually runs the tasks? I think there's a separate process manager running alongside `celery.worker`."}
+  - {type: architecture, question: "What exactly separates the broker from the backend storage, and do they live in different folders?"}
+  - {type: dependency, question: "just spotted `backend.py` is importing `kombu`, does the whole worker orchestration chain depend on that?"}
+  - {type: dependency, question: "Hey anyone track where exactly ` Celery.worker.autoscale` gets called from within the source tree?"}
+  - {type: config, question: "Hey, does Celery 5+ require Redis on startup or can I just skip that init block if my tasks are local?"}
+  - {type: config, question: "What's the best way to handle the CELERY_BROKER_URL env var when deploying on Kubernetes?"}
+  # a React and FastAPI online shop
+  - {type: locate, question: "Hey, where exactly is the cart discount logic defined in shop-frontend?"}
+  - {type: locate, question: "Can you point me to the file that handles the user profile API endpoint in shop-backend?"}
+  - {type: locate, question: "I think I need to find the product inventory function, is it inside models.py or somewhere else?"}
+  - {type: explain, question: "Hey, can someone explain what that `calculate_total` function in `cart.py` actually does since the math looks weird compared to Stripe docs?"}
+  - {type: explain, question: "Wait, why does the `InventoryManager` class decide which products are 'out of stock' before checking if they have pending orders?"}
+  - {type: flow, question: "Hey, I'm tracing the product creation flow from the frontend checkout to the database insert - can someone guide me through the steps?"}
+  - {type: flow, question: "I need to follow the order of operations to go from reading a user's address in `users.py` back to shipping rates calculated in `shipping_service.py`."}
+  - {type: flow, question: "Walk me through the exact sequence of files I should open to handle a payment refund, starting with the FastAPI endpoint."}
+  - {type: architecture, question: "Can someone point me toward how exactly FastAPI and React talk to each other in this stack?"}
+  - {type: architecture, question: "What's the folder structure for the checkout module since it feels like the only thing that ties everything together?"}
+  - {type: dependency, question: "Hey, does anyone know which module pulls in the `payment_processor` service? I'm trying to understand where it's being imported from."}
+  - {type: dependency, question: "Could someone tell me what packages are depended on by the `cart/utils.py` file so far?"}
+  - {type: dependency, question: "I've been digging through `api/routers/products.py` and I need to figure out if it depends on the `inventory_service` or another module instead."}
+  - {type: config, question: "Hey, I'm struggling to get the FastAPI backend up after cloning the repo - did I forget to create a .env file first?"}
+  - {type: config, question: "Just wondering if there's a specific `docker-compose.yml` setup for the React frontend that matches the backend environment variables?"}
+  - {type: config, question: "Oh wow, this project uses Postgres but my `.env.example` is missing the DB_URL; how do you usually seed the initial shop data?"}
+held_out:
+  # FastAPI
+  - {type: locate, question: "Hey, where exactly are the middleware hooks defined in FastAPI?"}
+  - {type: locate, question: "Can you point me to the specific file that contains the request lifecycle events?"}
+  - {type: locate, question: "Who owns the Router class and which module should I check?"}
+  - {type: explain, question: "Hey, what exactly does `router.add_api_route` do since I just saw it in the app.py file?"}
+  - {type: explain, question: "I'm confused about why `FastAPI(...)` accepts those config options instead of a simple `__init__`, how does that actually decide settings?"}
+  - {type: flow, question: "hey wanna walk me through how we actually load the config from .env before hitting up_fastapi in main.py?"}
+  - {type: flow, question: "I need to trace where the router registry gets merged in startup_sequence, does that depend on deps_providers or just standard models?"}
+  - {type: flow, question: "just checking if the exception handling logic starts at router_registry.py and bubbles up through middleware or something?"}
+  - {type: architecture, question: "So, how are we actually splitting the `fastapi` core package from the separate extensions like `openapi`, `datastructures` and `testclient`?"}
+  - {type: architecture, question: "If I look at the repo structure, do the `fastapi` and `starlette` folders handle the routing while something else manages the OpenAPI specs automatically?"}
+  - {type: architecture, question: "Is there a main entry point in the root folder that ties all those separate libraries together so they work seamlessly as one framework?"}
+  - {type: dependency, question: "Hey anyone know if `Router` in `fastapi/routes.py` is ever explicitly imported by the main entry points like `main.py`?"}
+  - {type: dependency, question: "Quick question: does the `FastAPI` class itself depend on any specific middleware packages besides the core stdlib ones?"}
+  - {type: dependency, question: "What imports `core/config.py` and which other modules actually need access to those settings?"}
+  - {type: config, question: "Hey, just trying to get the Docker Compose setup running for local dev and I'm getting a weird error with uvicorn on startup."}
+  - {type: config, question: "Could someone clarify how do I configure FastAPI's root path in `main.py` so it works behind a reverse proxy?"}
+  - {type: config, question: "Does anyone have experience setting up `.env` files for production? How do we access the SECRET_KEY variable without hardcoding it?"}
+  # Gin
+  - {type: locate, question: "Hey, where exactly is the `ServeMux` configured in `engine.go`?"}
+  - {type: locate, question: "Can you point me to the file that handles the middleware chaining logic?"}
+  - {type: locate, question: "So where in `ctx.go` do we actually set up the context values?"}
+  - {type: explain, question: "What does `Context.Request` actually point to under the hood?"}
+  - {type: explain, question: "Why was `SetDefaultWriter` implemented as a global variable instead of using context?"}
+  - {type: explain, question: "Cool, so is the middleware chain executed synchronously like `ServeHTTP` suggests?"}
+  - {type: flow, question: "Hey team, I'm diving into the router logic and can't figure out how the context flows from `gin.go` all the way through to `context.go`?"}
+  - {type: flow, question: "Oh man, I'm getting lost in the middlewares registry again - what's the exact order of operations from registration down to execution?"}
+  - {type: architecture, question: "Hey, since I'm new to this repo, could you clarify how the router, middleware, and handlers are organized in `pkg/core` vs `web`?"}
+  - {type: dependency, question: "I noticed some middleware is calling `logger.Logger` but which specific routes actually depend on it?"}
+  - {type: dependency, question: "Hey quick question, what exactly imports `context.Context` in the `render/html.go` file so we don't break anything?"}
+  - {type: dependency, question: "Who is responsible for importing `github.com/gin-gonic/gin` in that test setup?"}
+  - {type: config, question: "Hey, what's the exact docker-compose command to spin up the gin backend with all dependencies?"}
+  - {type: config, question: "I need to know which ENV vars are required for Gin to start accepting requests in production mode."}
+  - {type: config, question: "Is there a specific startup config file I should point the bin/main.go script at before running?"}
+  # Scrapy
+  - {type: locate, question: "Hey, where exactly is that spider middleware defined in Scrapy? I can't seem to find the right file."}
+  - {type: locate, question: "Quick question: who created `Item` classes and which module are they actually located in?"}
+  - {type: locate, question: "Does anyone know which function handles request deduplication since I'm looking at `Scheduler`. Thanks."}
+  - {type: explain, question: "hey, does Scrapy's `CrawlSpider` actually follow external links by default, or is that logic handled inside the `SpiderMiddleware`?"}
+  - {type: explain, question: "I've been messing with the `ItemLoader` class but I'm still confused about whether it parses HTML automatically or just grabs text."}
+  - {type: explain, question: "why is `DOWNLOAD_DELAY` configured as an integer instead of a float like we do everywhere else in Scrapy?"}
+  - {type: flow, question: "Hi team, could you walk me through the pipeline for `scrapy.core.scheduler` starting from `spiders.py`?"}
+  - {type: flow, question: "What's the exact flow when I configure a custom middleware in `settings.py` and trace it through the engine?"}
+  - {type: flow, question: "I need to understand how data moves from the request queue in `engine.py` all the way to the pipeline in `pipeline.py`."}
+  - {type: architecture, question: "Hey, does anyone know what's up with `scrapy` vs the `core`, I'm trying to figure out where everything actually lives?"}
+  - {type: architecture, question: "Just curious about the overall tech stack here, are we still relying on lxml for parsing everywhere?"}
+  - {type: dependency, question: "Who actually calls the `extract()` method from `ItemPipeline` so it runs automatically during a crawl?"}
+  - {type: locate, question: "Which module is responsible for loading the custom middleware classes defined in my `pipeline.py` file?"}
+  - {type: dependency, question: "Does anyone use `scrapy.downloadermiddlewares.cookiepolicy` or do I need to handle that manually elsewhere?"}
+  - {type: config, question: "Hey, should I set up `BOTNAME` in `settings.py` before running scrapy shell?"}
+  - {type: config, question: "I'm getting connection errors on the custom pipeline - did you configure any `DOWNLOADER_MIDDLEWARES` in the prod env?"}
+  - {type: config, question: "What's the exact docker command to spin up Scrapy with Celery workers so we can scale this out?"}
+  # Vue.js
+  - {type: locate, question: "Hey, where exactly is the `VueConfig` initialization logic? I can't seem to find it in `src/config/main.ts`."}
+  - {type: locate, question: "Is the `useStylingEngine` hook actually implemented in the `hooks/core.ts` file or does it rely on something from `composables/extra`?"}
+  - {type: locate, question: "I'm trying to locate the component registration list but searching through all `components/*.ts` files isn't working."}
+  - {type: explain, question: "Hey, I'm a bit confused about how `useTemplateRef` actually decides when to return the DOM element - can you walk me through that logic?"}
+  - {type: explain, question: "Since the docs don't explicitly state it, why is the TypeScript config for a `<component>` set to `'true'` by default instead of just letting me use any type?"}
+  - {type: explain, question: "Can someone explain the difference between `createApp()` and `createCSSProperties()`? It seems weird that one takes app logic while the other handles styles directly in this way."}
+  - {type: architecture, question: "Hey, I'm still getting my head around the monorepo structure - how are the core runtime, SFC templates, and the CLI modules actually organized in `packages/`?"}
+  - {type: architecture, question: "Can you explain how the compiler passes connect the different TypeScript types across all the packages so everything plays nice together?"}
+  - {type: architecture, question: "What's the best way to navigate between the engine implementation in `packages/core` and the UI components without getting lost in the build scripts?"}
+  - {type: dependency, question: "Hey, can someone tell me if `Pinia` is imported or used directly in the root `App.vue`?"}
+  - {type: dependency, question: "Quick question: which file actually calls the `Nuxt` build hooks so I know where to add my custom config?"}
+  - {type: dependency, question: "Does anyone know if we're still relying on the legacy `Vue 2` imports in any of the middleware modules?"}
+  - {type: config, question: "Hey, what's the quickest way to spin up the dev server with Vite for Vue 3?"}
+  - {type: config, question: "I'm trying to read the .env file but I don't see it in the root - where should I create this config file?"}
+  - {type: config, question: "Does the build command for production automatically handle those vite-env d.ts files correctly?"}
+  # a Spring Boot hospital booking app in Java
+  - {type: locate, question: "Hey, where is the logic for calculating hospital room rates defined in?"}
+  - {type: locate, question: "Where exactly is the service layer for managing doctor availability stored so I can patch it up?"}
+  - {type: explain, question: "Hey, I don't get how the `BookingValidator` decides to reject a slot if the patient is already rescheduled in another department?"}
+  - {type: explain, question: "What's the actual reason behind using `@Transactional(readOnly = true)` on the `PatientRepository` instead of just making it a read-only SQL query?"}
+  - {type: explain, question: "Just want to understand why the config class has this specific flag for disabling OAuth2 if we're only testing locally right now?"}
+  - {type: flow, question: "Hey, can someone walk me through the pipeline from `BookingService.java` all the way to where the DB logs get flushed?"}
+  - {type: flow, question: "So I need to trace the flow starting at `PatientRegisterController`, does it eventually reach `AppointmentScheduler.xml` before finishing?"}
+  - {type: flow, question: "Just trying to figure out if a request sent to `HealthCheckEndpoint` actually gets processed inside `DatabaseConnectionPool.java` or if I'm missing a step somewhere."}
+  - {type: architecture, question: "Hey guys, what's the high-level architecture like and how does the Spring Boot app orchestrate all those modules for patient registration?"}
+  - {type: architecture, question: "So, can someone show me the folder structure to see where the API controllers live versus the actual booking logic?"}
+  - {type: architecture, question: "What specific libraries are we relying on here for security and scheduling since I haven't had much experience with this stack?"}
+  - {type: dependency, question: "Hey does the booking endpoint in `ControllerBookings.java` actually call the legacy Java 8 payment library or something newer?"}
+  - {type: dependency, question: "Need to know which module imports the `Icd10Utils` class so I don't duplicate code."}
+  - {type: config, question: "hey quick, what specific command do we run to spin up the docker containers for the billing service and patient portal?"}
+  - {type: config, question: "I'm stuck on the prod env vars in the README - do I set DB_URL to postgresql:// or should that come from the .env.example template?"}
+  - {type: config, question: "what's the exact gradle task to rebuild the monolith if we want to redeploy just after the patch release?"}

@@ -76,6 +76,7 @@ Evaluated across 20 changes to TaskFlow (`eval/patches/*.patch`): 16 with one se
 | **`psf_requests.yaml`** | psf/requests (v2.32.3) | 15 questions | locate (10), explain (1), flow (1), architecture (1), dependency (1), config (1) |
 | **`eval/patches/expected.yaml`** | Changes to TaskFlow | 20 patches | 16 with one bug each (security, bugs, error handling, performance, concurrency, contract) in Python, Go, TypeScript and Java; 4 without a bug |
 | **`pallets_flask.yaml`**, **`encode_httpx.yaml`**, **`gorilla_mux.yaml`** | Flask, HTTPX, gorilla/mux | 14 questions each | locate, explain, flow, architecture, dependency. Use `hybrid` only: the reranker was trained on these three repositories |
+| **`eval/question_types.yaml`** | Ten other projects | 155 questions | Only the question type (section 5.7); no answers or expected files |
 
 ---
 
@@ -191,7 +192,7 @@ By category on the three new sets, before → now: locate 8 → 8 of 9, explain 
 
 - **The new model is better at explaining and at following a request**, and about twice as slow or more. The times above are the search and the answer only; the chat also rewrites follow-up questions and checks the finished answer. Six questions in the running app: first words after 4 to 6 seconds, complete after 8 to 15.
 - **TaskFlow is too easy now.** Its questions helped to improve RepoGPT, and nearly all answers are correct. The three new sets say more about an unknown repository: 64% correct.
-- **The question type is often guessed wrong on the new sets** (18 of 42 right, on TaskFlow 39 of 44). It decides how the search signals are weighted, so this is a good place for the next improvement.
+- **The question type was often guessed wrong on the new sets** (18 of 42 right, on TaskFlow 39 of 44). The rules were rewritten after these runs, see 5.7. The `auto` rows above still show the earlier rules.
 - **Confidence** is too low on TaskFlow (0.71 on average, 97% correct) and about right on the new sets (0.67 and 64%). A calibration fitted on TaskFlow would make it too high elsewhere, so none is used.
 - **Not checked:** no person has read a sample of the answers. The scoring looks for expected words and files, so it can accept an answer with a wrong detail.
 
@@ -296,7 +297,35 @@ The first right file is found earlier or equally early everywhere. Recall@8 fell
 
 The check "is there enough evidence to answer" was measured too, with 12 questions about things the repositories do not have. At the limit of 0.30 it notices 34 of 36 question and repository pairs without an answer, and wrongly doubts 7 of 74 pairs with one. The limit was chosen on these same questions, so expect somewhat worse results on others.
 
-### 5.7 Questions from your own users
+### 5.7 Question types, 24 December 2026
+
+The app sorts every question into a type (locate, explain, flow, architecture, dependency, config) with fixed rules. With the `auto` strategy, the type decides how to search. The old rules were written around TaskFlow and often failed elsewhere, so they were replaced.
+
+To test this fairly, the local model wrote questions about ten other projects. 155 of them are in `eval/question_types.yaml`: 75 (`dev`) were used to write the new rules, and for the other 80 (`held_out`) only the score was looked at, never the mistakes.
+
+| Questions | Old rules | New rules |
+|---|---|---|
+| **held_out (80)** | 29 (36%) | **68 (85%)** |
+| dev (75), used to write the rules | 32 (43%) | 73 (97%) |
+| TaskFlow (44) | 39 | 44 |
+| psf/requests (15) | 13 | 14 |
+| Flask, HTTPX, gorilla/mux (42) | 18 | 38 |
+
+Only the `held_out` row is a fair measure: the mistakes in all other rows were read while the rules were written. Two limits remain even there. A model wrote the questions, so real users may ask differently. And the AI assistant that wrote the rules had also checked the types, so it had seen every question once. The weak spot is architecture: 6 of 12 right in `held_out`.
+
+**Does it help?** For 26 of the 101 benchmark questions the new rules choose another type. These were searched with `auto` again, and the local model answered each of them twice per set of rules:
+
+| 26 questions | Old rules | New rules |
+|---|---|---|
+| Right file in the top 5 | 0.85 | 0.88 |
+| MRR | 0.589 | 0.664 |
+| Expected files among the sources given to the model | 0.705 | 0.731 |
+| Correct answers | 37 of 52 | 40 of 52 |
+| Median time to write the answer | 7.1 s | 7.1 s |
+
+The search is a little better and the answers are at least not worse. A difference of 3 answers can be chance.
+
+### 5.8 Questions from your own users
 
 A thumbs-down on an answer can name the files with the right answer. These questions form their own benchmark of that repository:
 

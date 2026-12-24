@@ -1,6 +1,6 @@
 name: encode-httpx
 description: Questions about encode/httpx. Written by reading the code, after the search and the prompts were finished;
-  not used to tune anything.
+  not used to tune anything before 24 December 2026; since then the question-type rules know them.
 repo:
   type: github
   url: encode/httpx

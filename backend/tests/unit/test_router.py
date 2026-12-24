@@ -1,6 +1,8 @@
 import time
+from pathlib import Path
 
 import pytest
+import yaml
 
 from app.services.retrieval.router import route_heuristically, route_query
 
@@ -90,9 +92,20 @@ def test_router_heuristics_table(query: str, expected_intent: str) -> None:
     )
 
 
+@pytest.mark.parametrize("half,at_least", [("dev", 0.9), ("held_out", 0.8)])
+def test_question_types_of_other_projects(half: str, at_least: float) -> None:
+    """The rules were written with dev; held_out only measures them (old rules: 36%)."""
+    file = Path(__file__).parents[3] / "eval" / "question_types.yaml"
+    rows = yaml.safe_load(file.read_text(encoding="utf-8"))[half]
+    right = sum(route_heuristically(r["question"]).intent == r["type"] for r in rows)
+    assert right / len(rows) >= at_least, f"{half}: only {right} of {len(rows)}"
+
+
 def test_a_long_message_is_routed_quickly() -> None:
     start = time.perf_counter()
-    for text in ("who won" + " " * 3900 + "(", "who won " + "a " * 1900 + "("):
+    long = ["who won" + " " * 3900 + "(", "who won " + "a " * 1900 + "("]
+    long += [words * 400 for words in ("how and ", "what is ", "from x ", "find the ", "command ")]
+    for text in long:
         route_heuristically(text)
     assert time.perf_counter() - start < 1.0
 

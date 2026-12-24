@@ -464,10 +464,11 @@ Each answer gets two scores. **Strict**: the answer mentions at least 60% of the
 How to read it:
 - **The larger model explains better.** On TaskFlow, "explain" questions went from 70% to 93% correct, "how does a request flow" from 53% to 90% and architecture from 72% to 92% (all search methods together; the search also improved a little in between).
 - **It is slower.** A typical answer now takes about 4 seconds on TaskFlow and 7 to 9 seconds on larger repositories, roughly twice as long as before or more. The chat needs a few seconds more, because it also rewrites follow-up questions and checks the finished answer against the code (§7.3.1).
-- **Expect less on an unknown repository.** The three new question sets are the fairest check: they were never used to improve RepoGPT, and the reranker, which was trained on these projects, is off here. 27 of 42 answers are correct (17 with the old model). "Where is X" works (8 of 9), "how does it flow" is the weak spot (7 of 15).
+- **Expect less on an unknown repository.** The three new question sets are the fairest check: they had not been used to improve RepoGPT before this run, and the reranker, which was trained on these projects, is off here. 27 of 42 answers are correct (17 with the old model). "Where is X" works (8 of 9), "how does it flow" is the weak spot (7 of 15).
 - **psf/requests did not get better.** The best result was 0.93 with the old model and is 0.87 now. With 15 questions, that is one question.
 - **The right file is nearly always found** on TaskFlow (95–100% in the top 5). On psf/requests, the reranker puts it first more often.
 - **Confidence is a hint, not a probability.** On TaskFlow it is now too low (about 0.71 on average, although 97% of the answers are correct); on the three new repositories it fits better (0.67 and 64%). It is therefore left as it is.
+- **Question types are recognised better now.** The app sorts questions into types such as "where is" and "how does it flow", and Auto uses the type to choose how to search. New rules get 68 of 80 questions about other projects right (85%), the old ones 29 (36%). The Auto rows above were measured with the old rules. Details: [docs/evaluation.md §5.7](docs/evaluation.md).
 - **Limits:** few questions, most of them "where is X"; the scoring looks for expected words and files, so a person should also read a sample of the answers.
 
 Reproduce: import the TaskFlow sample, then `make eval REPO_ID=<its id>` and `make eval-report` (see [docs/evaluation.md](docs/evaluation.md)).
