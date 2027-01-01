@@ -16,9 +16,9 @@ annotated-doc==0.0.7
     # via
     #   fastapi
     #   typer
-annotated-types==0.8.0
+annotated-types==0.9.0
     # via pydantic
-anthropic==2.23.0
+anthropic==2.25.0
     # via repogpt-backend (pyproject.toml)
 anyio==4.16.0
     # via
@@ -45,7 +45,7 @@ bcrypt==5.1.0
     # via chromadb
 billiard==4.3.2
     # via celery
-bm25s==0.3.17
+bm25s==0.3.18
     # via repogpt-backend (pyproject.toml)
 build==1.6.1
     # via chromadb
@@ -89,7 +89,7 @@ colorama==0.4.6 ; os_name == 'nt' or sys_platform == 'win32'
     #   pytest
     #   tqdm
     #   typer
-coverage==7.18.0
+coverage==7.18.1
     # via pytest-cov
 cryptography==51.0.1
     # via
@@ -106,7 +106,7 @@ durationpy==0.12
     # via kubernetes
 faiss-cpu==1.16.1
     # via repogpt-backend (pyproject.toml)
-fastapi==0.168.3
+fastapi==0.170.3
     # via repogpt-backend (pyproject.toml)
 fastembed==0.10.0
     # via repogpt-backend (pyproject.toml)
@@ -135,7 +135,7 @@ hf-xet==1.8.2 ; platform_machine == 'AMD64' or platform_machine == 'aarch64' or 
     # via huggingface-hub
 httpcore==1.0.9
     # via httpx
-httpcore2==2.18.1 ; sys_platform != 'emscripten'
+httpcore2==2.18.4 ; sys_platform != 'emscripten'
     # via httpx2
 httptools==0.9.0
     # via uvicorn
@@ -147,7 +147,7 @@ httpx==0.29.0
     #   langchain-core
     #   langgraph-sdk
     #   respx
-httpx2==2.18.1
+httpx2==2.18.4
     # via
     #   anthropic
     #   langsmith
@@ -175,7 +175,7 @@ jiter==0.21.0
     #   openai
 jsonpatch==1.49
     # via langchain-core
-jsonpointer==3.12
+jsonpointer==3.13
     # via
     #   jsonpatch
     #   langchain-core
@@ -187,7 +187,7 @@ kombu==5.7.0
     # via celery
 kubernetes==37.0.3
     # via chromadb
-langchain-core==1.9.6
+langchain-core==1.9.8
     # via
     #   langgraph
     #   langgraph-checkpoint
@@ -207,7 +207,7 @@ langgraph-prebuilt==1.2.0
     # via langgraph
 langgraph-sdk==0.4.17
     # via langgraph
-langsmith==0.18.0
+langsmith==0.18.4
     # via langchain-core
 librt==0.17.0 ; platform_python_implementation != 'PyPy'
     # via mypy
@@ -238,7 +238,7 @@ mypy-extensions==1.2.0
     #   mypy
 networkx==3.7
     # via repogpt-backend (pyproject.toml)
-numpy==2.5.5
+numpy==2.6.0
     # via
     #   bm25s
     #   chromadb
@@ -253,7 +253,7 @@ onnxruntime==1.32.0
     # via
     #   chromadb
     #   fastembed
-openai==3.74.1
+openai==3.76.1
     # via repogpt-backend (pyproject.toml)
 opentelemetry-api==1.46.2
     # via
@@ -322,7 +322,7 @@ protobuf==7.37.1
     #   opentelemetry-proto
 py-rust-stemmers==0.1.8
     # via fastembed
-pybase64==1.5.3
+pybase64==1.6.0
     # via chromadb
 pycparser==3.12 ; implementation_name != 'PyPy'
     # via cffi
@@ -345,7 +345,7 @@ pydantic-settings==2.16.4
     # via
     #   repogpt-backend (pyproject.toml)
     #   chromadb
-pygments==2.21.0
+pygments==2.21.1
     # via
     #   pytest
     #   rich
@@ -366,11 +366,11 @@ pytest-asyncio==1.5.0
     # via repogpt-backend (pyproject.toml)
 pytest-cov==7.1.0
     # via repogpt-backend (pyproject.toml)
-python-dateutil==2.9.0.post0
+python-dateutil==4.0.0
     # via
     #   celery
     #   kubernetes
-python-dotenv==1.2.4
+python-dotenv==1.2.5
     # via
     #   pydantic-settings
     #   uvicorn
@@ -390,7 +390,7 @@ referencing==0.37.0
     # via
     #   jsonschema
     #   jsonschema-specifications
-regex==2026.12.19
+regex==2026.12.31
     # via tiktoken
 requests==2.34.2
     # via
@@ -410,7 +410,7 @@ rich==15.0.0
     # via
     #   chromadb
     #   typer
-rpds-py==2026.9.1
+rpds-py==2026.12.2
     # via
     #   jsonschema
     #   referencing
@@ -438,7 +438,7 @@ tenacity==9.2.1
     #   langchain-core
 tiktoken==0.14.0
     # via repogpt-backend (pyproject.toml)
-tokenizers==0.23.3
+tokenizers==1.0.1
     # via
     #   chromadb
     #   fastembed
@@ -451,24 +451,24 @@ tree-sitter==0.27.0
     # via
     #   repogpt-backend (pyproject.toml)
     #   tree-sitter-language-pack
-tree-sitter-language-pack==1.29.0
+tree-sitter-language-pack==2.3.0
     # via repogpt-backend (pyproject.toml)
 truststore==0.10.5 ; sys_platform != 'emscripten'
     # via
     #   anthropic
     #   httpcore2
     #   httpx2
-typer==0.29.5
+typer==0.31.0
     # via chromadb
 types-cffi==2.1.0.20261220
     # via types-pyopenssl
 types-pyopenssl==24.1.0.20240722
     # via types-redis
-types-pyyaml==6.0.12.20261220
+types-pyyaml==6.0.12.20261229
     # via repogpt-backend (pyproject.toml)
 types-redis==4.6.0.20241004
     # via repogpt-backend (pyproject.toml)
-types-setuptools==84.2.0.20261204
+types-setuptools==84.2.0.20261229
     # via types-cffi
 typing-extensions==4.16.0
     # via
